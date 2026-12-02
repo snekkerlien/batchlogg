@@ -14,3 +14,7 @@ test("search engine metadata points to the production domain", () => {
     assert.equal(new URL(entry.url).origin, siteUrl);
   }
 });
+
+test("the card installation guide is not listed in the sitemap", () => {
+  assert.ok(!sitemap().some((entry) => new URL(entry.url).pathname === "/install"));
+});

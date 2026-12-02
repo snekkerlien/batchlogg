@@ -6602,5 +6602,15 @@
   "Could not update vessel visibility. Please try again.": "Could not update vessel visibility. Please try again.",
   "Could not complete account deletion. Please contact support.": "Could not complete account deletion. Please contact support.",
   "Could not verify your password. Please try again.": "Could not verify your password. Please try again.",
-  "The signed-in account changed. Please try again.": "The signed-in account changed. Please try again."
+  "The signed-in account changed. Please try again.": "The signed-in account changed. Please try again.",
+  "Keep Batchlogg on your home screen": "Keep Batchlogg on your home screen",
+  "Add a shortcut to Batchlogg so your brewing workspace is easy to find. No app store needed.": "Add a shortcut to Batchlogg so your brewing workspace is easy to find. No app store needed.",
+  "Choose your device": "Choose your device",
+  "Open Batchlogg in Safari, then tap the Share button.": "Open Batchlogg in Safari, then tap the Share button.",
+  "Scroll down and tap Add to Home Screen. You may need to tap Edit Actions to add it to the menu.": "Scroll down and tap Add to Home Screen. You may need to tap Edit Actions to add it to the menu.",
+  "If Open as Web App is available, turn it on, then tap Add.": "If Open as Web App is available, turn it on, then tap Add.",
+  "Open Batchlogg in Chrome, then tap the three-dot menu.": "Open Batchlogg in Chrome, then tap the three-dot menu.",
+  "Tap Add to Home screen or Install app, then follow the prompts.": "Tap Add to Home screen or Install app, then follow the prompts.",
+  "Confirm the name and add Batchlogg to your home screen.": "Confirm the name and add Batchlogg to your home screen.",
+  "Menu names can vary by device and browser version. A home-screen shortcut may open in your browser.": "Menu names can vary by device and browser version. A home-screen shortcut may open in your browser."
 }

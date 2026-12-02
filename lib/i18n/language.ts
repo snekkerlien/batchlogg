@@ -19,6 +19,10 @@ export function languageStorageKey(userId?: string): string {
   return userId ? `batchlog-language:${userId}` : "batchlog-language";
 }
 
+export function getInitialLanguage(userId: string | undefined, stored: string | null): SiteLanguage {
+  return userId && isAvailableSiteLanguage(stored) ? stored : "en";
+}
+
 export function getPageLanguage(language: SiteLanguage, pathname: string): SiteLanguage {
   return pathname === "/admin" || pathname.startsWith("/admin/") ? "en" : language;
 }

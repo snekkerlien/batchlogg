@@ -50,6 +50,9 @@ currently enabled after locale coverage, dynamic error, persistence, build, and
 live language-switch checks. Admin screens and user-generated text are outside
 that translation scope.
 
+Logged-out visitors always use English. Signed-in users can choose a language;
+their preference is saved to their profile and cached per account in the browser.
+
 Generated Academy math questions use named templates in the locale files and
 interpolate their measurements at display time. Their English prompts remain
 unchanged as the identifiers used by saved progress. Other Academy questions

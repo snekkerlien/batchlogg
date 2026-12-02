@@ -17,6 +17,7 @@ import { savePreferredLanguage } from "@/app/actions/userPreferences";
 import {
   isAvailableSiteLanguage,
   getPageLanguage,
+  getInitialLanguage,
   languageStorageKey,
   type SiteLanguage,
 } from "@/lib/i18n/language";
@@ -45,10 +46,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     if (!isAvailableSiteLanguage(next)) {
       throw new Error("This language is not available yet");
     }
+    if (!activeUserId.current && next !== "en") {
+      throw new Error("Language preferences require a signed-in account.");
+    }
     revision.current += 1;
     currentLanguage.current = next;
     setLanguageState(next);
-    window.localStorage.setItem(languageStorageKey(activeUserId.current), next);
+    if (activeUserId.current) {
+      window.localStorage.setItem(languageStorageKey(activeUserId.current), next);
+    }
   }, []);
 
   useEffect(() => {
@@ -57,12 +63,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (authLoading) return;
-    const stored = window.localStorage.getItem(languageStorageKey(userId));
-    applyLanguage(isAvailableSiteLanguage(stored) ? stored : "en");
+    const stored = userId ? window.localStorage.getItem(languageStorageKey(userId)) : null;
+    applyLanguage(getInitialLanguage(userId, stored));
     setSaveError("");
 
     function onStorage(event: StorageEvent) {
-      if (activeUserId.current !== userId || event.key !== languageStorageKey(userId) || !isAvailableSiteLanguage(event.newValue)) return;
+      if (!userId || activeUserId.current !== userId || event.key !== languageStorageKey(userId) || !isAvailableSiteLanguage(event.newValue)) return;
       revision.current += 1;
       currentLanguage.current = event.newValue;
       setLanguageState(event.newValue);

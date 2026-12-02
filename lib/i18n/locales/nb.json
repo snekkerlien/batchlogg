@@ -6602,5 +6602,15 @@
   "Could not update vessel visibility. Please try again.": "Kunne ikke oppdatere synligheten for gjæringskaret. Prøv igjen.",
   "Could not complete account deletion. Please contact support.": "Kunne ikke fullføre slettingen av kontoen. Kontakt kundestøtte.",
   "Could not verify your password. Please try again.": "Kunne ikke bekrefte passordet. Prøv igjen.",
-  "The signed-in account changed. Please try again.": "Kontoen som er logget inn, ble endret. Prøv igjen."
+  "The signed-in account changed. Please try again.": "Kontoen som er logget inn, ble endret. Prøv igjen.",
+  "Keep Batchlogg on your home screen": "Ha Batchlogg på hjemskjermen",
+  "Add a shortcut to Batchlogg so your brewing workspace is easy to find. No app store needed.": "Legg til en snarvei til Batchlogg, så er bryggeverktøyene dine enkle å finne. Du trenger ingen appbutikk.",
+  "Choose your device": "Velg enheten din",
+  "Open Batchlogg in Safari, then tap the Share button.": "Åpne Batchlogg i Safari og trykk på Del-knappen.",
+  "Scroll down and tap Add to Home Screen. You may need to tap Edit Actions to add it to the menu.": "Rull ned og trykk på Legg til på Hjem-skjerm. Du må kanskje trykke på Rediger handlinger for å legge det til i menyen.",
+  "If Open as Web App is available, turn it on, then tap Add.": "Hvis Åpne som nettapp er tilgjengelig, slår du det på og trykker på Legg til.",
+  "Open Batchlogg in Chrome, then tap the three-dot menu.": "Åpne Batchlogg i Chrome og trykk på menyen med tre prikker.",
+  "Tap Add to Home screen or Install app, then follow the prompts.": "Trykk på Legg til på startskjermen eller Installer app, og følg deretter instruksjonene.",
+  "Confirm the name and add Batchlogg to your home screen.": "Bekreft navnet og legg Batchlogg til på startskjermen.",
+  "Menu names can vary by device and browser version. A home-screen shortcut may open in your browser.": "Menynavn kan variere mellom enheter og nettleserversjoner. En snarvei på startskjermen kan åpnes i nettleseren."
 }

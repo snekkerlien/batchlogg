@@ -303,7 +303,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
         )}
         <div className="relative z-[80] mx-auto max-w-3xl space-y-2 px-3 pt-12 empty:hidden">
           {!isBannedPage && <SiteAnnouncementBanner />}
-          {!isBannedPage && pathname !== "/" && <SiteStatusBanner />}
+          {!isBannedPage && pathname !== "/" && pathname !== "/install" && <SiteStatusBanner />}
           {!isBannedPage && <MuteCountdownBanner />}
           {desktopActionError && (
             <p role="alert" className="rounded-lg bg-red-950/80 p-3 text-center text-sm text-red-200">
