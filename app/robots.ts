@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const siteUrl = "https://batchlogg.vercel.app";
+const siteUrl = "https://batchlogg.com";
 
 export default function robots(): MetadataRoute.Robots {
   return {

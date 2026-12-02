@@ -13,6 +13,28 @@ npm run dev
 
 The app uses Next.js and Supabase. Configure the required environment variables in `.env.local` before running it locally.
 
+## Production domain
+
+The public site is `https://batchlogg.com`. Set `NEXT_PUBLIC_APP_URL` to that
+origin in Vercel's production environment and redeploy; billing return URLs,
+business invitation links, calendar exports, product QR codes, and staff email
+links use this setting. Keep separate values for local and preview environments
+where appropriate.
+
+In Supabase Auth, set the Site URL to the production origin and allow
+`https://batchlogg.com/auth/reset` and `https://batchlogg.com/business/manage`
+as redirect URLs. Keep any existing redirect URLs needed during the transition.
+Check the Stripe webhook endpoint separately if it should use the new domain;
+updating it may require updating `STRIPE_WEBHOOK_SECRET`. Avoid enabling
+duplicate webhook deliveries. Verify sign-in, password reset, invitations,
+checkout, and the billing portal after deploying.
+
+The BrewCompanion recipe generator calls a separately hosted Cloudflare Worker.
+Its CORS configuration must allow `https://batchlogg.com` before the generator
+can be used from the new domain. Deploying the Next.js app does not update that
+worker. The desktop shell also requires a new release to use the new domain;
+existing installations continue to use their configured URL until updated.
+
 ## Localization
 
 English and Norwegian Bokmål are available in the interface. Whenever a change

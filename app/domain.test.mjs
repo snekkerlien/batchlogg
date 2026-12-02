@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import robots from "./robots.ts";
+import sitemap from "./sitemap.ts";
+
+test("search engine metadata points to the production domain", () => {
+  const siteUrl = "https://batchlogg.com";
+  const robotsMetadata = robots();
+
+  assert.equal(robotsMetadata.host, siteUrl);
+  assert.equal(robotsMetadata.sitemap, `${siteUrl}/sitemap.xml`);
+  assert.ok(sitemap().length > 0);
+  for (const entry of sitemap()) {
+    assert.equal(new URL(entry.url).origin, siteUrl);
+  }
+});

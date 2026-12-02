@@ -117,7 +117,7 @@ export async function GET() {
   }
 
   const batchNames = new Map((batches ?? []).map((batch) => [batch.id, batch.name || "Batch"]));
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.vercel.app").replace(/\/+$/, "");
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.com").replace(/\/+$/, "");
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",

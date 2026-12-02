@@ -22,7 +22,7 @@ const app = express();
 
 // CORS + JSON parsing
 app.use(cors({
-  origin: "https://batchlogg.vercel.app",
+  origin: ["https://batchlogg.com", "https://batchlogg.vercel.app"],
   methods: ["POST"],
   allowedHeaders: ["Content-Type"]
 }));

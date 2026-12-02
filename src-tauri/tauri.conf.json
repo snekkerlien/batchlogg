@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://batchlogg.vercel.app"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://batchlogg.com"
     }
   },
   "plugins": {

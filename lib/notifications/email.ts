@@ -62,7 +62,7 @@ export async function sendStaffNotification(
     throw new Error("No Developer accounts with email addresses were found");
   }
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.vercel.app")
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.com")
     .replace(/\/+$/, "");
   const text = `${notification.text}\n\nReview: ${appUrl}${notification.path}`;
 

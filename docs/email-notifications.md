@@ -24,7 +24,7 @@ accounts with the Developer role.
 
    `RESEND_FROM_EMAIL` must use an address on the verified Resend domain.
    `NEXT_PUBLIC_APP_URL` is optional; it sets the review-link base URL and
-   defaults to `https://batchlogg.vercel.app`.
+   defaults to `https://batchlogg.com`.
 4. Only enable `EMAIL_NOTIFICATIONS_ENABLED=true` once you have a verified
    sending domain and are ready to send. Restart the development server or
    redeploy after changing environment variables.

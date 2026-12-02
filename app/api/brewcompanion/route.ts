@@ -19,7 +19,7 @@ export async function POST(req: Request) {
       "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
       "HTTP-Referer": process.env.NODE_ENV === "development"
         ? "http://localhost:3000"
-        : "https://batchlogg.vercel.app",
+        : "https://batchlogg.com",
       "X-Title": "BrewCompanion"
     },
     body: JSON.stringify({

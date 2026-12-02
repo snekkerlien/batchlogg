@@ -639,7 +639,7 @@ const sharingSection = isOwner ? (
     onClick={async () => {
       setShowQR(true);
 
-      const url = `https://batchlogg.vercel.app/kar/${kar.id}`;
+      const url = `https://batchlogg.com/kar/${kar.id}`;
 
       // Generer ren QR som PNG
       const png = await QRCode.toDataURL(url, {

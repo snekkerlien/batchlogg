@@ -5,7 +5,7 @@ import ClientLayout from "./(ui)/ClientLayout";
 import Background from "./Background";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://batchlogg.vercel.app"),
+  metadataBase: new URL("https://batchlogg.com"),
   applicationName: "Batchlogg",
   title: {
     default: "Batchlogg",

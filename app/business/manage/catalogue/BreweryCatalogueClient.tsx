@@ -17,7 +17,7 @@ import { BREWERY_PRODUCT_CATEGORIES } from "@/lib/brewery/productCategories";
 
 const inputClass = "mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-white";
 const publicAppOrigin = new URL(
-  process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.vercel.app"
+  process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.com"
 ).origin;
 const categories = BREWERY_PRODUCT_CATEGORIES;
 const beverageCategories = categories.filter(([value]) =>

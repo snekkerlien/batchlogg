@@ -3,7 +3,7 @@
   "identifier": "remote-issue-tracker",
   "description": "Allow the hosted Batchlogg app to open external links, save downloads, and toggle fullscreen.",
   "remote": {
-    "urls": ["https://batchlogg.vercel.app/*"]
+    "urls": ["https://batchlogg.com/*"]
   },
   "local": false,
   "windows": ["main"],
