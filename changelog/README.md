@@ -25,6 +25,9 @@ through the site changelog unless explicitly asked.
 
 ## Pushing to Git or Tauri
 
+Only push to production. Do not push to preview branches or deployments; they
+are not necessary.
+
 Whenever a task includes pushing changes to Git and/or publishing a Tauri
 build, record the push in the dated internal log, even if the task does not
 otherwise ask for a changelog entry. Note the date and time, which destination
@@ -38,7 +41,7 @@ and Tauri were updated at different times or to different revisions, record a
 separate baseline for each destination. Do not claim a push succeeded unless
 the command or release operation confirmed it.
 
-After a requested push, also provide a public-facing changelog in the response
+After a requested push, also provide a public-facing changelog and a fitting title in the response
 for the user to paste into the site's admin content form. Ask whether the
 changes belong to a new version or an existing version, and which version
 to use if it is not already clear. Include only changes that directly affect
