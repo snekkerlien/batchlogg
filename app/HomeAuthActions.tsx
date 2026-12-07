@@ -110,13 +110,15 @@ export default function HomeAuthActions() {
 
   if (!session) {
     return (
-      <div className="mt-6 flex flex-col gap-4">
-        <Link href="/auth/login" className="block rounded-lg bg-blue-600 p-3 font-semibold hover:bg-blue-700">
-          {t("Log in")}
-        </Link>
-        <Link href="/auth/signup" className="block rounded-lg bg-green-600 p-3 font-semibold hover:bg-green-700">
-          {t("Sign up")}
-        </Link>
+      <div className="mt-6 flex flex-col gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link href="/auth/signup" className="block rounded-lg bg-green-600 p-3 font-semibold text-white transition hover:bg-green-500">
+            {t("Sign up")}
+          </Link>
+          <Link href="/auth/login" className="block rounded-lg border border-white/25 bg-white/5 p-3 font-semibold text-white transition hover:bg-white/10">
+            {t("Log in")}
+          </Link>
+        </div>
         <Link
           href="/download-app"
           className="text-sm font-medium text-white/70 underline decoration-white/30 underline-offset-4 hover:text-white"

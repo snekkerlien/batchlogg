@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import HomeAuthActions from "./HomeAuthActions";
+import HomeWorkflow from "./HomeWorkflow";
 import TranslatedText from "./components/TranslatedText";
 
 export const metadata: Metadata = {
@@ -9,6 +11,42 @@ export const metadata: Metadata = {
     "Track brewing batches, refine recipes, manage inventory, calculate ABV, and connect with other brewers using Batchlogg.",
   alternates: { canonical: "/" },
 };
+
+const icon = (path: ReactNode) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>
+);
+
+const exploreLinks = [
+  {
+    href: "/recipes",
+    title: "Public brewing recipes",
+    text: "Browse recipes their brewers have chosen to share publicly.",
+    cta: "Browse recipes →",
+    icon: icon(<><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5" /></>),
+  },
+  {
+    href: "/abv-tools",
+    title: "Brewing calculators",
+    text: "Calculate ABV, dilution, target strength, original gravity, and bottle counts.",
+    cta: "Open ABV tools →",
+    icon: icon(<><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2" /></>),
+  },
+  {
+    href: "/community/forum",
+    title: "Community forum",
+    text: "Read brewing discussions without signing in. Create a free account to post or reply.",
+    cta: "Explore discussions →",
+    icon: icon(<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />),
+  },
+  {
+    href: "/contact",
+    title: "Questions and feedback",
+    text: "Find the right way to get in touch, with or without a Batchlogg account.",
+    cta: "Contact Batchlogg →",
+    icon: icon(<><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>),
+  },
+];
 
 export default function Home() {
   return (
@@ -29,7 +67,7 @@ export default function Home() {
         ))}
       </div>
 
-      <section className="relative z-10 w-full max-w-3xl space-y-6 rounded-xl border border-white/10 bg-black/40 p-10 text-center backdrop-blur-md">
+      <section className="relative z-10 w-full max-w-3xl space-y-6 rounded-2xl border border-white/10 bg-black/40 p-8 text-center backdrop-blur-md sm:p-10">
         <h1 className="text-5xl font-bold">Batchlogg</h1>
         <p className="mx-auto max-w-2xl text-lg opacity-80">
           <TranslatedText text="The complete brewing workspace for tracking batches, refining recipes, managing inventory, and connecting with the brewers around you." />
@@ -38,106 +76,50 @@ export default function Home() {
       </section>
 
       <section
-        aria-labelledby="explore-heading"
-        className="relative z-10 mt-10 w-full max-w-4xl rounded-xl border border-green-300/20 bg-black/50 p-6 backdrop-blur-md sm:p-8"
+        aria-labelledby="workflow-heading"
+        className="relative z-10 mt-8 w-full max-w-4xl rounded-2xl border border-white/10 bg-black/40 p-6 text-center backdrop-blur-md sm:p-8"
       >
-        <div className="mb-6 text-center">
-          <h2 id="explore-heading" className="text-2xl font-bold text-green-300 sm:text-3xl">
-            <TranslatedText text="Explore Batchlogg — no account needed" />
-          </h2>
-          <p className="mx-auto mt-3 max-w-2xl text-white/75">
-            <TranslatedText text="Try the brewing tools, browse recipes people have chosen to share, and see what the community is discussing. Sign in only when you want to join in or manage your own brewing." />
-          </p>
-        </div>
-        <ul className="public-explore-grid grid gap-4 sm:grid-cols-2">
-          <li>
-            <Link
-              href="/recipes"
-              className="block h-full rounded-lg border border-white/10 bg-white/5 p-5 transition hover:border-green-300/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-300"
-            >
-              <h3 className="text-lg font-semibold"><TranslatedText text="Public brewing recipes" /></h3>
-              <p className="mt-2 text-sm text-white/70">
-                <TranslatedText text="Browse recipes their brewers have chosen to share publicly." />
-              </p>
-              <span className="mt-4 inline-block text-sm font-semibold text-green-300">
-                <TranslatedText text="Browse recipes →" />
-              </span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/abv-tools"
-              className="block h-full rounded-lg border border-white/10 bg-white/5 p-5 transition hover:border-green-300/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-300"
-            >
-              <h3 className="text-lg font-semibold"><TranslatedText text="Brewing calculators" /></h3>
-              <p className="mt-2 text-sm text-white/70">
-                <TranslatedText text="Calculate ABV, dilution, target strength, original gravity, and bottle counts." />
-              </p>
-              <span className="mt-4 inline-block text-sm font-semibold text-green-300">
-                <TranslatedText text="Open ABV tools →" />
-              </span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/community/forum"
-              className="block h-full rounded-lg border border-white/10 bg-white/5 p-5 transition hover:border-green-300/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-300"
-            >
-              <h3 className="text-lg font-semibold"><TranslatedText text="Community forum" /></h3>
-              <p className="mt-2 text-sm text-white/70">
-                <TranslatedText text="Read brewing discussions without signing in. Create a free account to post or reply." />
-              </p>
-              <span className="mt-4 inline-block text-sm font-semibold text-green-300">
-                <TranslatedText text="Explore discussions →" />
-              </span>
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/contact"
-              className="block h-full rounded-lg border border-white/10 bg-white/5 p-5 transition hover:border-green-300/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-300"
-            >
-              <h3 className="text-lg font-semibold"><TranslatedText text="Questions and feedback" /></h3>
-              <p className="mt-2 text-sm text-white/70">
-                <TranslatedText text="Find the right way to get in touch, with or without a Batchlogg account." />
-              </p>
-              <span className="mt-4 inline-block text-sm font-semibold text-green-300">
-                <TranslatedText text="Contact Batchlogg →" />
-              </span>
-            </Link>
-          </li>
-        </ul>
-      </section>
-
-      <section className="relative z-10 mt-12 w-full max-w-4xl rounded-xl border border-white/10 bg-black/30 p-6 text-center backdrop-blur-md sm:p-8">
-        <h2 className="text-2xl font-bold text-green-300 sm:text-3xl">
+        <h2 id="workflow-heading" className="text-2xl font-bold text-green-300 sm:text-3xl">
           <TranslatedText text="Plan a brew. Track every step. Improve the next." />
         </h2>
         <p className="mx-auto mt-3 max-w-2xl text-white/75">
           <TranslatedText text="Keep your recipes, batches, and brewing notes together so every brew is easier to manage and learn from." />
         </p>
-        <ul className="mt-8 grid gap-4 text-left sm:grid-cols-3">
-          <li className="rounded-lg border border-white/10 bg-white/5 p-5">
-            <h3 className="font-semibold text-green-200"><TranslatedText text="Plan" /></h3>
-            <p className="mt-2 text-sm text-white/70">
-              <TranslatedText text="Build recipes and keep your ingredients ready for brew day." />
-            </p>
-          </li>
-          <li className="rounded-lg border border-white/10 bg-white/5 p-5">
-            <h3 className="font-semibold text-green-200"><TranslatedText text="Brew" /></h3>
-            <p className="mt-2 text-sm text-white/70">
-              <TranslatedText text="Track vessels, fermentation stages, measurements, and notes." />
-            </p>
-          </li>
-          <li className="rounded-lg border border-white/10 bg-white/5 p-5">
-            <h3 className="font-semibold text-green-200"><TranslatedText text="Improve" /></h3>
-            <p className="mt-2 text-sm text-white/70">
-              <TranslatedText text="Revisit batch history and use what you learned in your next recipe." />
-            </p>
-          </li>
-        </ul>
+        <HomeWorkflow />
+        <p className="mx-auto mt-8 max-w-xl text-sm text-white/60">
+          <TranslatedText text="Whatever you brew, and however you brew it, Batchlogg keeps it organised." />
+        </p>
       </section>
 
+      <section
+        aria-labelledby="explore-heading"
+        className="relative z-10 mt-8 w-full max-w-4xl rounded-2xl border border-white/10 bg-black/40 p-6 backdrop-blur-md sm:p-8"
+      >
+        <h2 id="explore-heading" className="mb-6 text-center text-2xl font-bold text-green-300 sm:text-3xl">
+          <TranslatedText text="Explore Batchlogg — no account needed" />
+        </h2>
+        <ul className="public-explore-grid grid gap-4 sm:grid-cols-2">
+          {exploreLinks.map((item) => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                className="group flex h-full gap-4 rounded-xl border border-white/10 bg-white/5 p-5 transition hover:-translate-y-0.5 hover:border-green-300/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-300"
+              >
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-green-500/10 text-green-300 transition group-hover:bg-green-500/20">
+                  {item.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-lg font-semibold"><TranslatedText text={item.title} /></span>
+                  <span className="mt-1 block text-sm text-white/70"><TranslatedText text={item.text} /></span>
+                  <span className="mt-3 inline-block text-sm font-semibold text-green-300 transition group-hover:translate-x-1">
+                    <TranslatedText text={item.cta} />
+                  </span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }

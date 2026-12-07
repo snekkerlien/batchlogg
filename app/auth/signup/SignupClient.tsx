@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "../../../lib/supabase/supabaseBrowser";
 import { inferAcquisitionSource } from "@/lib/analytics/acquisitionSource";
 import FormField from "@/app/components/FormField";
 import AuthRequiredLabel from "../AuthRequiredLabel";
+import AuthShell, { AuthError, authInputClass, authLinkClass, authPrimaryButtonClass, authSecondaryButtonClass } from "../AuthShell";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { SIGNUP_AUTH_CODE_KEYS, translateAuthApiError, translateAuthCode } from "@/lib/i18n/apiErrors";
 
@@ -14,7 +15,7 @@ type SignupStep = "username" | "credentials";
 export default function SignupClient() {
   const { t } = useTranslation();
   const router = useRouter();
-  const [step, setStep] = useState<SignupStep>("username");
+  const [step, setStep] = useState<SignupStep>("credentials");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,6 +26,44 @@ export default function SignupClient() {
   >(null);
   const [checkingUsername, setCheckingUsername] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
+  const [availability, setAvailability] = useState<"available" | "taken" | "error">("error");
+  const [checkedName, setCheckedName] = useState("");
+  const candidateName = username.trim().toLowerCase();
+  const availabilityStatus = !candidateName
+    ? "idle"
+    : candidateName === checkedName
+      ? availability
+      : "checking";
+
+  useEffect(() => {
+    if (step !== "username") return;
+    const candidate = username.trim().toLowerCase();
+    if (!candidate || candidate.length > 64) return;
+    if (candidate === checkedName) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/api/profile/username-availability?username=${encodeURIComponent(candidate)}`,
+          { cache: "no-store" }
+        );
+        const result = await response.json();
+        if (cancelled) return;
+        setAvailability(!response.ok ? "error" : result.available ? "available" : "taken");
+        setCheckedName(candidate);
+      } catch {
+        if (cancelled) return;
+        setAvailability("error");
+        setCheckedName(candidate);
+      }
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username, step, checkedName]);
 
   function validatePassword(value: string) {
     if (value.length < 8) {
@@ -36,21 +75,44 @@ export default function SignupClient() {
     return "";
   }
 
-  async function handleUsernameSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleCredentialsSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setErrorField(null);
 
+    if (!email.trim() || !password || !confirmPassword) {
+      setError(t("All fields are required."));
+      setErrorField(!email.trim() ? "email" : !password ? "password" : "confirmPassword");
+      return;
+    }
+
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      setError(passwordError);
+      setErrorField("password");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError(t("Passwords do not match."));
+      setErrorField("confirmPassword");
+      return;
+    }
+
+    setStep("username");
+  }
+
+  async function checkUsername(): Promise<string | null> {
     const normalizedUsername = username.trim().toLowerCase();
     if (!normalizedUsername) {
       setError(t("Please choose a username."));
       setErrorField("username");
-      return;
+      return null;
     }
     if (normalizedUsername.length > 64) {
       setError(t("Username must be 64 characters or fewer."));
       setErrorField("username");
-      return;
+      return null;
     }
 
     setCheckingUsername(true);
@@ -67,11 +129,11 @@ export default function SignupClient() {
       if (!result.available) {
         setError(t("That username is already taken. Please choose another."));
         setErrorField("username");
-        return;
+        return null;
       }
 
       setUsername(normalizedUsername);
-      setStep("credentials");
+      return normalizedUsername;
     } catch (availabilityError) {
       console.error("Could not check username availability", availabilityError);
       setError(
@@ -80,6 +142,7 @@ export default function SignupClient() {
           : t("Could not check username availability. Please try again.")
       );
       setErrorField("username");
+      return null;
     } finally {
       setCheckingUsername(false);
     }
@@ -90,31 +153,10 @@ export default function SignupClient() {
     setError("");
     setErrorField(null);
 
+    const username = await checkUsername();
+    if (!username) return;
+
     const normalizedEmail = email.trim();
-    if (!username || !normalizedEmail || !password || !confirmPassword) {
-      setError(t("All fields are required."));
-      setErrorField(
-        !normalizedEmail
-          ? "email"
-          : !password
-            ? "password"
-            : "confirmPassword"
-      );
-      return;
-    }
-
-    const passwordError = validatePassword(password);
-    if (passwordError) {
-      setError(passwordError);
-      setErrorField("password");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError(t("Passwords do not match."));
-      setErrorField("confirmPassword");
-      return;
-    }
 
     setCreatingAccount(true);
     try {
@@ -194,24 +236,23 @@ export default function SignupClient() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-6">
+    <AuthShell
+      title={t("Create new account")}
+      subtitle={t("Join Batchlogg and start tracking your brews.")}
+    >
       <form
-        onSubmit={step === "username" ? handleUsernameSubmit : handleSignup}
-        className="bg-black/60 backdrop-blur-md p-8 rounded-xl w-full max-w-sm border border-white/10 space-y-4"
+        onSubmit={step === "username" ? handleSignup : handleCredentialsSubmit}
+        className="space-y-4"
       >
-        <a
-          href="/"
-          className="block text-center text-sm text-blue-300 hover:text-blue-200 mb-2"
-        >
-          🏠 {t("Back to homepage")}
-        </a>
-
-        <h2 className="text-2xl font-bold text-center">{t("Create new account")}</h2>
+        <div className="flex gap-2" aria-hidden="true">
+          <span className="h-1.5 flex-1 rounded-full bg-green-500" />
+          <span className={`h-1.5 flex-1 rounded-full ${step === "username" ? "bg-green-500" : "bg-white/15"}`} />
+        </div>
 
         {step === "username" ? (
-          <>
-            <p className="text-center text-sm text-white/70">
-              {t("Step 1 of 2: Choose a username")}
+          <Fragment key="username-step">
+            <p className="text-sm font-medium text-white/70">
+              {t("Step 2 of 2: Choose a username")}
             </p>
             <FormField id="signup-username" label={<AuthRequiredLabel text="Username" />}>
               <input
@@ -222,28 +263,66 @@ export default function SignupClient() {
                 maxLength={64}
                 autoComplete="username"
                 required
-                disabled={checkingUsername}
+                autoFocus
+                disabled={checkingUsername || creatingAccount}
                 aria-invalid={errorField === "username"}
                 aria-describedby={error ? "signup-error" : undefined}
-                onChange={(event) => setUsername(event.target.value)}
-                className="w-full rounded-lg border border-white/20 bg-black/40 px-4 py-3 focus:border-green-400 focus:outline-none"
+                onChange={(event) => {
+                  setUsername(event.target.value);
+                  setError("");
+                  setErrorField(null);
+                }}
+                className={authInputClass}
               />
             </FormField>
+            {availabilityStatus !== "idle" && (
+              <p
+                role="status"
+                className={`text-sm ${
+                  availabilityStatus === "available"
+                    ? "text-green-300"
+                    : availabilityStatus === "checking"
+                      ? "text-white/60"
+                      : "text-red-300"
+                }`}
+              >
+                {availabilityStatus === "checking"
+                  ? t("Checking…")
+                  : availabilityStatus === "available"
+                    ? `${t("Username")} “${candidateName}” ${t("is available.")}`
+                    : availabilityStatus === "taken"
+                      ? t("That username is already taken. Please choose another.")
+                      : t("Could not check username availability.")}
+              </p>
+            )}
             <button
               type="submit"
-              disabled={checkingUsername}
-              className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-60 p-3 rounded-lg font-semibold"
+              disabled={checkingUsername || creatingAccount || availabilityStatus === "taken"}
+              className={authPrimaryButtonClass}
             >
-              {checkingUsername ? t("Checking…") : t("Check username")}
+              {checkingUsername
+                ? t("Checking…")
+                : creatingAccount
+                  ? t("Creating account…")
+                  : t("Create account")}
             </button>
-          </>
+            <button
+              type="button"
+              disabled={checkingUsername || creatingAccount}
+              onClick={() => {
+                setError("");
+                setErrorField(null);
+                setStep("credentials");
+              }}
+              className={authSecondaryButtonClass}
+            >
+              {t("Back")}
+            </button>
+          </Fragment>
         ) : (
-          <>
-            <p className="text-center text-sm text-white/70">
-              {t("Step 2 of 2: Add your email and password")}
-            </p>
-            <p className="text-center text-sm text-green-300">
-              {t("Username")} “{username}” {t("is available.")}
+          <Fragment key="credentials-step">
+            <p className="text-sm font-medium text-white/70">
+              {t("Step 1 of 2: Add your email and password")}
             </p>
             <FormField id="signup-email" label={<AuthRequiredLabel text="Email address" />}>
               <input
@@ -257,7 +336,7 @@ export default function SignupClient() {
                 aria-invalid={errorField === "email"}
                 aria-describedby={error ? "signup-error" : undefined}
                 onChange={(event) => setEmail(event.target.value)}
-                className="w-full rounded-lg border border-white/20 bg-black/40 px-4 py-3 focus:border-green-400 focus:outline-none"
+                className={authInputClass}
               />
             </FormField>
             <FormField
@@ -276,7 +355,7 @@ export default function SignupClient() {
                 aria-invalid={errorField === "password"}
                 aria-describedby={error ? "signup-error" : undefined}
                 onChange={(event) => setPassword(event.target.value)}
-                className="w-full rounded-lg border border-white/20 bg-black/40 px-4 py-3 focus:border-green-400 focus:outline-none"
+                className={authInputClass}
               />
             </FormField>
             <FormField id="signup-confirm-password" label={<AuthRequiredLabel text="Confirm password" />}>
@@ -291,43 +370,24 @@ export default function SignupClient() {
                 aria-invalid={errorField === "confirmPassword"}
                 aria-describedby={error ? "signup-error" : undefined}
                 onChange={(event) => setConfirmPassword(event.target.value)}
-                className="w-full rounded-lg border border-white/20 bg-black/40 px-4 py-3 focus:border-green-400 focus:outline-none"
+                className={authInputClass}
               />
             </FormField>
-            <button
-              type="submit"
-              disabled={creatingAccount}
-              className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-60 p-3 rounded-lg font-semibold"
-            >
-              {creatingAccount ? t("Creating account…") : t("Create account")}
+            <button type="submit" className={authPrimaryButtonClass}>
+              {t("Continue")}
             </button>
-            <button
-              type="button"
-              disabled={creatingAccount}
-              onClick={() => {
-                setError("");
-                setStep("username");
-              }}
-              className="w-full bg-white/10 hover:bg-white/20 p-3 rounded-lg font-semibold"
-            >
-              {t("Back")}
-            </button>
-          </>
+          </Fragment>
         )}
 
-        {error && (
-          <p id="signup-error" role="alert" className="text-red-400 text-sm text-center">
-            {error}
-          </p>
-        )}
+        {error && <AuthError id="signup-error">{error}</AuthError>}
 
-        <a
-          href="/auth/login"
-          className="block text-center text-sm text-blue-300 hover:text-blue-200 mt-2"
-        >
-          {t("Already have an account? Log in")}
-        </a>
+        <p className="border-t border-white/10 pt-4 text-center text-sm text-white/65">
+          {t("Already have an account?")}{" "}
+          <a href="/auth/login" className={authLinkClass}>
+            {t("Log in")}
+          </a>
+        </p>
       </form>
-    </main>
+    </AuthShell>
   );
 }

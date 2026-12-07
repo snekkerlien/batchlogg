@@ -301,7 +301,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
             <BatchGuide />
           </Suspense>
         )}
-        <div className="relative z-[80] mx-auto max-w-3xl space-y-2 px-3 pt-12 empty:hidden">
+        <div className="relative z-[80] mx-auto max-w-3xl space-y-2 px-3 pt-2 empty:hidden">
           {!isBannedPage && <SiteAnnouncementBanner />}
           {!isBannedPage && pathname !== "/" && pathname !== "/install" && <SiteStatusBanner />}
           {!isBannedPage && <MuteCountdownBanner />}
