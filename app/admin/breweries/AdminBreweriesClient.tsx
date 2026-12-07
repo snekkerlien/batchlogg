@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import { businessTypeLabel } from "@/lib/brewery/business";
@@ -131,7 +132,7 @@ export default function AdminBreweriesClient() {
                   </div>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <label className="text-xs text-white/55">Optional grant note<input maxLength={1000} value={grantNote} onChange={(event) => setGrantNote(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2 text-sm text-white" /></label>
-                    <label className="text-xs text-white/55">Optional grant expiration<input type="datetime-local" value={grantExpiry} onChange={(event) => setGrantExpiry(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2 text-sm text-white" /></label>
+                    <label className="text-xs text-white/55">Optional grant expiration<DatePickerInput type="datetime-local" value={grantExpiry} onValueChange={setGrantExpiry} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2 text-sm text-white" /></label>
                   </div>
                 </li>
               ))}</ul>}
@@ -162,7 +163,7 @@ export default function AdminBreweriesClient() {
                     </div>
                     {!manualGrantActive && <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       <label className="text-xs text-white/55">Optional grant note<input maxLength={1000} value={grantNote} onChange={(event) => setGrantNote(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2 text-sm text-white" /></label>
-                      <label className="text-xs text-white/55">Optional grant expiration<input type="datetime-local" value={grantExpiry} onChange={(event) => setGrantExpiry(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2 text-sm text-white" /></label>
+                      <label className="text-xs text-white/55">Optional grant expiration<DatePickerInput type="datetime-local" value={grantExpiry} onValueChange={setGrantExpiry} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2 text-sm text-white" /></label>
                     </div>}
                   </li>
                 );

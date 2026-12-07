@@ -1,7 +1,7 @@
 import type { RecipePresentationData } from "@/app/components/RecipePresentation";
 
 export const PUBLIC_RECIPE_DETAILS =
-  "id, user_id, source_recipe_id, name, type, og, fg, abv, volume, ibu, ebc, ingredients, malts, hops, dry_hops, boil_volume, boil_time, yeast, honey_type, honey_amount, base_liquid, base_liquid_amount, fruits, juice_type, sugar_amount, steps, additives, full_process, notes, had_secondary, secondary_additions, secondary_notes, created_at, copyright_free";
+  "id, user_id, source_recipe_id, name, type, og, fg, abv, volume, ibu, ebc, ingredients, malts, hops, dry_hops, boil_volume, boil_time, yeast, yeast_package_count, honey_type, honey_amount, base_liquid, base_liquid_amount, fruits, juice_type, sugar_amount, steps, additives, full_process, notes, had_secondary, secondary_additions, secondary_notes, created_at, copyright_free";
 
 export type PublicRecipeSummary = Pick<
   RecipePresentationData,

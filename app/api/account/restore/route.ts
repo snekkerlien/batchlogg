@@ -3,6 +3,7 @@ import JSZip from "jszip";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { isAccentColor } from "@/lib/theme/accentColor";
 import { isSiteLanguage } from "@/lib/i18n/language";
+import { parseMenuPreferences } from "@/lib/navigation/menuLayout";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ const PROFILE_FIELDS = [
   "batch_reminders_enabled",
   "games_enabled",
   "guides_enabled",
+  "menu_preferences",
   "snus_is_true",
   "max_vessels",
 ] as const;
@@ -279,6 +281,8 @@ function safeProfileValues(profile: JsonRecord): JsonRecord {
       if (value === "metric" || value === "imperial") values[field] = value;
     } else if (field === "preferred_language") {
       if (isSiteLanguage(value)) values[field] = value;
+    } else if (field === "menu_preferences") {
+      values[field] = value === null ? null : parseMenuPreferences(value);
     } else if (field === "max_vessels") {
       if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 100) {
         values[field] = value;

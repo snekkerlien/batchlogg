@@ -24,6 +24,13 @@ function hasText(value: string | null | undefined): value is string {
   return Boolean(value?.trim());
 }
 
+function YeastPackageCount({ count }: { count: number | null | undefined }) {
+  const { t } = useTranslation();
+  return count == null ? null : (
+    <p><strong>{t("Yeast package count")}:</strong> {count}</p>
+  );
+}
+
 export type BatchRecipeDetails = Pick<Batch, "type"> & Partial<Omit<Batch, "type">>;
 
 function RecipeSection({ title, children }: { title: string; children: ReactNode }) {
@@ -49,25 +56,27 @@ export default function BatchRecipeCard({
     batch.type === "Wine" || batch.type === "Cider" || batch.type === "Seltzer";
   const hasBeerDetails = Boolean(
     batch.kit_url || batch.malts?.length || batch.hops?.length || batch.dry_hops?.length ||
-    batch.boil_time != null || batch.boil_volume_l != null || (isBeerOrBraggot && hasText(batch.yeast)) ||
+    batch.boil_time != null || batch.boil_volume_l != null ||
+    (isBeerOrBraggot && (hasText(batch.yeast) || batch.yeast_package_count != null)) ||
     (batch.type === "Braggot" && (hasText(batch.honey_type) || batch.honey_amount != null))
   );
   const hasMeadDetails = Boolean(
     (batch.base_liquid || batch.base_liquid_amount != null) ||
-    (batch.type === "Mead" && (hasText(batch.yeast) || batch.fruits?.length)) ||
+    (batch.type === "Mead" && (hasText(batch.yeast) || batch.yeast_package_count != null || batch.fruits?.length)) ||
     ((batch.type === "Mead" || batch.type === "Braggot") &&
       (hasText(batch.honey_type) || batch.honey_amount != null))
   );
   const hasJuiceDetails = Boolean(
     isWineCiderOrSeltzer &&
-    (hasText(batch.juice_type) || batch.sugar_amount != null || hasText(batch.yeast))
+    (hasText(batch.juice_type) || batch.sugar_amount != null || hasText(batch.yeast) || batch.yeast_package_count != null)
   );
   const hasOtherDetails = Boolean(
     batch.type === "Other" &&
     (batch.other_style ||
       batch.ingredients?.length ||
       batch.steps?.length ||
-      hasText(batch.yeast))
+      hasText(batch.yeast) ||
+      batch.yeast_package_count != null)
   );
 
   return (
@@ -169,6 +178,7 @@ export default function BatchRecipeCard({
             )}
             {batch.boil_time != null && <p><strong>{t("Total boil time")}:</strong> {batch.boil_time} min</p>}
             {isBeerOrBraggot && hasText(batch.yeast) && <p><strong>{t("Yeast")}:</strong> {batch.yeast}</p>}
+            <YeastPackageCount count={batch.yeast_package_count} />
           </RecipeSection>
         )}
 
@@ -197,6 +207,7 @@ export default function BatchRecipeCard({
               </ul>
             )}
             {hasText(batch.yeast) && <p><strong>{t("Yeast")}:</strong> {batch.yeast}</p>}
+            <YeastPackageCount count={batch.yeast_package_count} />
           </RecipeSection>
         )}
 
@@ -205,6 +216,7 @@ export default function BatchRecipeCard({
             {hasText(batch.juice_type) && <p><strong>{t(batch.type === "Wine" ? "Must / juice" : "Juice")}:</strong> {batch.juice_type}</p>}
             {batch.sugar_amount != null && <p><strong>{t("Sugar added")}:</strong> <Qty kind="kg" value={batch.sugar_amount} /></p>}
             {hasText(batch.yeast) && <p><strong>{t("Yeast")}:</strong> {batch.yeast}</p>}
+            <YeastPackageCount count={batch.yeast_package_count} />
           </RecipeSection>
         )}
 
@@ -233,6 +245,7 @@ export default function BatchRecipeCard({
               </ol>
             )}
             {hasText(batch.yeast) && <p><strong>{t("Yeast")}:</strong> {batch.yeast}</p>}
+            <YeastPackageCount count={batch.yeast_package_count} />
           </RecipeSection>
         )}
 

@@ -1,13 +1,26 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import NotificationBell from "@/app/components/NotificationBell";
 import PublicNavigationLinks from "@/app/components/PublicNavigationLinks";
+import BackButton from "@/app/components/BackButton";
+import PageHeading from "@/app/components/PageHeading";
 import { useAuthContext } from "@/app/providers/AuthProvider";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import MenuCustomizer from "@/app/components/MenuCustomizer";
+import {
+  MAX_MENU_PRESETS,
+  mergeMenuLayout,
+  parseMenuPreferences,
+  visibleMenuGroups,
+  type MenuGroup,
+  type MenuLayout,
+  type MenuPreferences,
+} from "@/lib/navigation/menuLayout";
 
 export default function MenuOverlay({ current }: { current: string }) {
   return (
@@ -17,7 +30,15 @@ export default function MenuOverlay({ current }: { current: string }) {
   );
 }
 
-function MenuOverlayContent({ current }: { current: string }) {
+export function MenuEditorPage() {
+  return (
+    <Suspense fallback={null}>
+      <MenuOverlayContent current="menu-customization" editorPage />
+    </Suspense>
+  );
+}
+
+function MenuOverlayContent({ current, editorPage = false }: { current: string; editorPage?: boolean }) {
   const { user, loading } = useAuthContext();
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -29,8 +50,18 @@ function MenuOverlayContent({ current }: { current: string }) {
   const [isDeveloper, setIsDeveloper] = useState(false);
   const [breweryReviewsEnabled, setBreweryReviewsEnabled] = useState(false);
   const [businessAccountsEnabled, setBusinessAccountsEnabled] = useState(false);
+  const [preferences, setPreferences] = useState<MenuPreferences | null>(null);
+  const [preferenceError, setPreferenceError] = useState("");
+  const [savingPreferences, setSavingPreferences] = useState(false);
+  const [editingPreset, setEditingPreset] = useState<string | null | undefined>(undefined);
+  const [confirmDeletePreset, setConfirmDeletePreset] = useState(false);
+  const [loadVersion, setLoadVersion] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const [menuPosition, setMenuPosition] = useState<{ top: number; right: number; maxWidth: number } | null>(null);
+  const currentUserId = useRef<string | null>(null);
+  currentUserId.current = user?.id ?? null;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -39,34 +70,101 @@ function MenuOverlayContent({ current }: { current: string }) {
     if (!menuOpen) return;
     let activeGroup: string | null = null;
     if (current === "admin" || current === "kegs") {
-      activeGroup = isModerator && !isAdmin ? null : "Admin";
+      activeGroup = isModerator && !isAdmin ? null : "admin";
     } else if (current === "recipes") {
       activeGroup = pathname.startsWith("/my-recipes")
         ? null
-        : "Community";
+        : "community";
     } else if (current === "brewery") {
-      activeGroup = pathname.startsWith("/business/manage") ? "Account" : "More tools";
+      activeGroup = pathname.startsWith("/business/manage") ? "account" : "tools";
     } else {
       const groupByCurrent: Record<string, string> = {
-        "shopping-list": "More tools",
-        "brew-insights": "More tools",
-        abvtools: "More tools",
-        breweries: "More tools",
-        games: "More tools",
-        profiles: "Community",
-        friends: "Community",
-        messages: "Community",
-        forum: "Community",
-        account: "Account",
-        settings: "Account",
+        "shopping-list": "tools",
+        "brew-insights": "tools",
+        abvtools: "tools",
+        breweries: "tools",
+        games: "tools",
+        profiles: "community",
+        friends: "community",
+        messages: "community",
+        forum: "community",
+        account: "account",
+        settings: "account",
       };
       activeGroup = groupByCurrent[current] ?? null;
     }
+    const activePreset = preferences?.presets.find((preset) => preset.id === preferences.activeId);
+    if (activePreset) {
+      const match = activePreset.layout.groups
+        .flatMap((group) => group.items.map((href) => ({ group, href })))
+        .filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`))
+        .sort((a, b) => b.href.length - a.href.length)[0];
+      if (match) {
+        activeGroup = match.group.id;
+      }
+    }
     setExpandedGroups(activeGroup ? [activeGroup] : []);
-  }, [menuOpen, current, pathname, isAdmin, isModerator, canManageKegs]);
+  }, [menuOpen, current, pathname, isAdmin, isModerator, canManageKegs, preferences]);
+
+  useEffect(() => {
+    let active = true;
+    setPreferences(null);
+    setPreferenceError("");
+    setEditingPreset(undefined);
+    setConfirmDeletePreset(false);
+    if (!user?.id) return () => { active = false; };
+
+    async function loadMenuPreferences() {
+      try {
+        const { data, error } = await supabaseBrowser
+          .from("profiles")
+          .select("menu_preferences")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (!active) return;
+        if (error || !data) {
+          console.error("Could not load menu presets", error);
+          setPreferenceError(
+            error && ["42703", "PGRST204"].includes(error.code ?? "")
+              ? "Apply the menu presets database migration to customize the menu."
+              : "Could not load menu presets. Please try again."
+          );
+          return;
+        }
+        setPreferences(parseMenuPreferences(data.menu_preferences));
+      } catch (error) {
+        console.error("Could not read menu presets", error);
+        if (active) setPreferenceError("Could not load menu presets. Please try again.");
+      }
+    }
+
+    loadMenuPreferences();
+    window.addEventListener("batchlogg-profile-restored", loadMenuPreferences);
+    return () => {
+      active = false;
+      window.removeEventListener("batchlogg-profile-restored", loadMenuPreferences);
+    };
+  }, [user?.id, loadVersion]);
 
   useEffect(() => {
     if (!menuOpen) return;
+
+    function updatePosition() {
+      const bounds = menuButtonRef.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const viewportWidth = document.documentElement.clientWidth;
+      const right = Math.max(8, viewportWidth - bounds.right);
+      const next = {
+        top: bounds.bottom + window.scrollY + 8,
+        right,
+        maxWidth: Math.max(0, viewportWidth - right - 8),
+      };
+      setMenuPosition((previous) =>
+        previous && previous.top === next.top && previous.right === next.right && previous.maxWidth === next.maxWidth
+          ? previous
+          : next
+      );
+    }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -75,8 +173,19 @@ function MenuOverlayContent({ current }: { current: string }) {
       }
     }
 
+    updatePosition();
+    const observer = new ResizeObserver(updatePosition);
+    observer.observe(document.documentElement);
+    if (menuButtonRef.current) observer.observe(menuButtonRef.current);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      document.removeEventListener("keydown", handleKeyDown);
+      observer.disconnect();
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -155,7 +264,9 @@ function MenuOverlayContent({ current }: { current: string }) {
     function handleClickOutside(e: MouseEvent) {
       if (
         menuRef.current &&
-        !(e.target instanceof Node && menuRef.current.contains(e.target))
+        e.target instanceof Node &&
+        !menuRef.current.contains(e.target) &&
+        !dropdownRef.current?.contains(e.target)
       ) {
         setMenuOpen(false);
       }
@@ -174,7 +285,52 @@ function MenuOverlayContent({ current }: { current: string }) {
     router.replace("/");
   }
 
+  async function saveMenuPreferences(next: MenuPreferences) {
+    const userId = currentUserId.current;
+    if (!userId || savingPreferences) return false;
+    setSavingPreferences(true);
+    setPreferenceError("");
+    try {
+      const validated = parseMenuPreferences(next);
+      const { data: { session }, error: sessionError } = await supabaseBrowser.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session || session.user.id !== userId) throw new Error("The signed-in account changed");
+      const { data, error } = await supabaseBrowser
+        .from("profiles")
+        .update({ menu_preferences: validated })
+        .eq("id", userId)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Profile not found");
+      if (currentUserId.current !== userId) return false;
+      setPreferences(validated);
+      return true;
+    } catch (error) {
+      console.error("Could not save menu presets", error);
+      if (currentUserId.current === userId) {
+        setPreferenceError("Could not save menu presets. Please try again.");
+      }
+      return false;
+    } finally {
+      setSavingPreferences(false);
+    }
+  }
+
   if (!user) {
+    if (editorPage) {
+      return (
+        <main className="min-h-screen px-4 py-10 text-white">
+          <div className="relative mx-auto w-full max-w-3xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 text-center backdrop-blur-md">
+            <div className="absolute left-4 top-3"><BackButton /></div>
+            <PageHeading title={t("Edit menu")} />
+            <p className="mt-6">
+              {loading ? t("Loading…") : <Link className="text-green-200 underline" href="/auth/login">{t("Log in")}</Link>}
+            </p>
+          </div>
+        </main>
+      );
+    }
     return (
       <nav       aria-label={t("Public site navigation")} className="flex justify-end text-sm">
         <PublicNavigationLinks
@@ -192,12 +348,9 @@ function MenuOverlayContent({ current }: { current: string }) {
     { href: "/inventory", label: "Inventory", key: "inventory" },
     { href: "/calendar", label: "Brew calendar", key: "calendar" },
   ];
-  const groups: {
-    label: string;
-    labelHref?: string;
-    items: { href: string; label: string; key: string }[];
-  }[] = [
+  const groups: MenuGroup[] = [
     {
+      id: "tools",
       label: "More tools",
       items: [
         { href: "/shopping-list", label: "Shopping list", key: "shopping-list" },
@@ -212,6 +365,7 @@ function MenuOverlayContent({ current }: { current: string }) {
       ],
     },
     {
+      id: "community",
       label: "Community",
       items: [
         { href: "/members", label: "Members", key: "profiles" },
@@ -224,6 +378,7 @@ function MenuOverlayContent({ current }: { current: string }) {
     ...(isAdmin || isModerator || canManageKegs
       ? [
           {
+            id: "admin",
             label: isModerator && !isAdmin ? "Moderation" : "Admin",
             ...(isModerator && !isAdmin ? { labelHref: "/admin/moderation" } : {}),
             items: [
@@ -248,6 +403,7 @@ function MenuOverlayContent({ current }: { current: string }) {
         ]
       : []),
     {
+      id: "account",
       label: "Account",
       items: [
         { href: "/my-account", label: "My account", key: "account" },
@@ -258,6 +414,28 @@ function MenuOverlayContent({ current }: { current: string }) {
       ],
     },
   ];
+  const defaults: MenuGroup[] = [
+    { id: "brewing", label: "Brewing", items: primaryItems },
+    ...groups,
+  ];
+  const activePreset = preferences?.presets.find((preset) => preset.id === preferences.activeId);
+  const layout = mergeMenuLayout(activePreset?.layout ?? null, defaults);
+  const editedPreset = editingPreset ? preferences?.presets.find((preset) => preset.id === editingPreset) : undefined;
+  const displayedGroups: MenuGroup[] = activePreset
+    ? visibleMenuGroups(layout, defaults)
+    : defaults;
+
+  async function savePreset(name: string, nextLayout: MenuLayout) {
+    if (!preferences) return;
+    const id = editingPreset ?? crypto.randomUUID();
+    const preset = { id, name, layout: nextLayout };
+    const presets = editingPreset
+      ? preferences.presets.map((entry) => entry.id === id ? preset : entry)
+      : [...preferences.presets, preset];
+    if (await saveMenuPreferences({ version: 1, activeId: id, presets })) {
+      setEditingPreset(undefined);
+    }
+  }
 
   function isActiveItem(item: { href: string; key: string }) {
     if (current === "admin" && isModerator && !isAdmin) {
@@ -270,7 +448,7 @@ function MenuOverlayContent({ current }: { current: string }) {
       (pathname === item.href || pathname.startsWith(`${item.href}/`));
   }
 
-  return (
+  const menu = (
     <div ref={menuRef} className="relative inline-flex">
       <div className="flex items-center gap-2">
         <NotificationBell onOpen={() => setMenuOpen(false)} />
@@ -301,64 +479,38 @@ function MenuOverlayContent({ current }: { current: string }) {
         </button>
       </div>
 
-      {menuOpen && (
+      {menuOpen && menuPosition && createPortal(
         <div
           id="navigation-menu"
+          ref={dropdownRef}
           className="
-            menu-overlay-dropdown
-            absolute right-0 top-full mt-2
+            absolute
             bg-black/90 backdrop-blur-md
             border border-white/20
             rounded-lg shadow-xl
             p-3 sm:p-4
-            text-left
-            z-50
-            w-[min(20rem,calc(100vw-1rem))]
-            max-h-[calc(100dvh-5rem)]
-            overflow-y-auto
-            sm:max-h-[calc(100dvh-5rem)]
+            text-left text-white
+            z-[70]
+            w-80
           "
           data-menu-dropdown
-          style={{ scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}
+          style={{ top: menuPosition.top, right: menuPosition.right, maxWidth: menuPosition.maxWidth }}
         >
-          <section aria-labelledby="workspace-menu-heading" className="mb-2 border-b border-white/10 pb-2">
-            <h2
-              id="workspace-menu-heading"
-              className="px-3 pb-1 text-xs font-semibold text-zinc-400"
-            >
-              {t("Brewing")}
-            </h2>
-            <nav aria-label={t("Brewing navigation")} className="flex flex-col">
-              {primaryItems.map((item) => (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  onClick={() => setMenuOpen(false)}
-                  aria-current={isActiveItem(item) ? "page" : undefined}
-                  className={`flex min-h-10 items-center border-l-2 px-3 py-2 text-sm font-medium transition-colors hover:bg-white/5 hover:text-green-300 ${
-                    isActiveItem(item)
-                      ? "border-green-400 bg-white/5 text-green-300"
-                      : "border-transparent text-white/90"
-                  }`}
-                >
-                  {pathname.startsWith("/admin") ? item.label : t(item.label)}
-                </Link>
-              ))}
-            </nav>
-          </section>
-
           <div>
-            {groups.map((group) => {
-              const expanded = expandedGroups.includes(group.label);
+            {displayedGroups.map((group) => {
+              const expanded = group.id === "brewing" || expandedGroups.includes(group.id);
+              const groupLabel = group.id.startsWith("custom-") ? group.label : t(group.label);
               const containsCurrentItem =
                 group.items.some(isActiveItem) ||
                 Boolean(group.labelHref && pathname.startsWith("/admin"));
               return (
                 <section
-                  key={group.label}
+                  key={group.id}
                   className="border-b border-white/10 py-1 last:border-b-0"
                 >
-                  {group.labelHref ? (
+                  {group.id === "brewing" ? (
+                    <h2 className="px-3 pb-1 text-xs font-semibold text-zinc-400">{groupLabel}</h2>
+                  ) : group.labelHref ? (
                     <div className="flex min-h-10 items-center rounded-md hover:bg-white/5">
                       <Link
                         href={group.labelHref}
@@ -368,7 +520,7 @@ function MenuOverlayContent({ current }: { current: string }) {
                           containsCurrentItem ? "text-green-300" : "text-white/80"
                         }`}
                       >
-                        {pathname.startsWith("/admin") ? group.label : t(group.label)}
+                        {groupLabel}
                       </Link>
                       <button
                         type="button"
@@ -376,13 +528,13 @@ function MenuOverlayContent({ current }: { current: string }) {
                           ? `${expanded ? "Collapse" : "Expand"} ${group.label} menu`
                           : t(`${expanded ? "Collapse" : "Expand"} {group} menu`).replace(
                               "{group}",
-                              t(group.label)
+                              groupLabel
                             )}
                         aria-expanded={expanded}
                         onClick={() => setExpandedGroups((previous) =>
                           expanded
-                            ? previous.filter((label) => label !== group.label)
-                            : [group.label]
+                            ? previous.filter((id) => id !== group.id)
+                            : [group.id]
                         )}
                         className="flex min-h-10 min-w-11 items-center justify-center rounded-md px-3 text-sm text-white/50 transition-colors hover:text-white"
                       >
@@ -395,26 +547,25 @@ function MenuOverlayContent({ current }: { current: string }) {
                       aria-expanded={expanded}
                       onClick={() => setExpandedGroups((previous) =>
                         expanded
-                          ? previous.filter((label) => label !== group.label)
-                          : [group.label]
+                          ? previous.filter((id) => id !== group.id)
+                          : [group.id]
                       )}
                       className={`flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-white/5 ${
                         containsCurrentItem ? "text-green-300" : "text-white/80"
                       }`}
                     >
-                      {pathname.startsWith("/admin") ? group.label : t(group.label)}
+                      {groupLabel}
                       <span aria-hidden="true" className="ml-3 text-sm text-white/50">
                         {expanded ? "−" : "+"}
                       </span>
                     </button>
                   )}
                   {expanded && (
-                    <nav aria-label={pathname.startsWith("/admin")
-                      ? `${group.label} navigation`
-                      : t("{group} navigation").replace("{group}", t(group.label))} className="pb-1 pl-3">
+                    <nav aria-label={t("{group} navigation").replace("{group}", groupLabel)}
+                      className={group.id === "brewing" ? "flex flex-col pb-1" : "pb-1 pl-3"}>
                       {group.items.map((item) => (
                         <Link
-                          key={item.key}
+                          key={item.href}
                           href={
                             item.key === "messages"
                               ? (() => {
@@ -430,7 +581,7 @@ function MenuOverlayContent({ current }: { current: string }) {
                           }
                           onClick={() => setMenuOpen(false)}
                           aria-current={isActiveItem(item) ? "page" : undefined}
-                          className={`flex min-h-10 items-center rounded-md border-l-2 px-3 py-2 text-sm transition-colors hover:bg-white/5 hover:text-green-300 ${
+                          className={`flex min-h-10 items-center rounded-md border-l-2 px-3 py-2 text-sm transition-colors hover:bg-white/5 hover:text-green-300 ${group.id === "brewing" ? "font-medium" : ""} ${
                             isActiveItem(item)
                               ? "border-green-400 bg-white/5 text-green-300"
                               : "border-transparent text-white/90"
@@ -462,8 +613,124 @@ function MenuOverlayContent({ current }: { current: string }) {
               {t("Log out")}
             </button>
           </div>
-        </div>
+
+          <div className="flex justify-center border-t border-white/10 pt-2">
+            <Link
+              href="/menu-customization"
+              onClick={() => setMenuOpen(false)}
+              aria-label={t("Edit menu")}
+              className="rounded border border-white/20 px-2 py-1 text-xs text-white/70 hover:bg-white/10"
+            >
+              {t("Edit")}
+            </Link>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
+  );
+
+  if (!editorPage) return menu;
+
+  return (
+    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+      <div className={`relative mx-auto w-full rounded-xl border border-white/10 bg-black/60 p-4 pt-16 backdrop-blur-md sm:p-8 sm:pt-16 ${editingPreset !== undefined ? "max-w-5xl" : "max-w-3xl"}`}>
+        <div className="absolute left-4 top-3 z-20"><BackButton /></div>
+        <div className="absolute right-4 top-3 z-20">{menu}</div>
+        <PageHeading
+          title={t("Edit menu")}
+          subtitle={t("Choose what appears in your menu and organize it your way.")}
+        />
+        <div className={`mx-auto ${editingPreset !== undefined ? "max-w-4xl" : "max-w-xl"}`}>
+            {editingPreset !== undefined && preferences ? (
+              <MenuCustomizer
+                key={editingPreset ?? "new"}
+                initialLayout={editedPreset ? mergeMenuLayout(editedPreset.layout, defaults) : layout}
+                initialName={editedPreset?.name ?? ""}
+                defaults={defaults}
+                saving={savingPreferences}
+                onSave={savePreset}
+                onCancel={() => setEditingPreset(undefined)}
+              />
+            ) : (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-6 text-center sm:px-8 sm:py-8">
+              {preferences ? (
+                <>
+                  <div className="space-y-3">
+                    <span id="menu-preset-heading" className="block text-lg font-semibold text-white">{t("Browse your menu overlay presets")}</span>
+                    <span className="block text-sm text-white/60">{t("You can save up to three custom menu presets.")}</span>
+                    {preferences.presets.length > 0 && (
+                    <div role="group" aria-labelledby="menu-preset-heading" className="flex flex-wrap justify-center gap-2">
+                      {[{ id: "", name: t("Default menu") }, ...preferences.presets].map((preset) => {
+                        const selected = (preferences.activeId ?? "") === preset.id;
+                        return (
+                          <button key={preset.id || "default"} type="button" aria-pressed={selected} disabled={savingPreferences}
+                            onClick={() => {
+                              setConfirmDeletePreset(false);
+                              if (!selected) void saveMenuPreferences({ ...preferences, activeId: preset.id || null });
+                            }}
+                            className={`min-h-10 max-w-full break-words rounded-lg border px-4 py-2 text-sm font-semibold transition disabled:opacity-50 ${selected ? "border-green-400/60 bg-green-700 text-white" : "border-white/20 bg-white/5 text-white/80 hover:bg-white/10"}`}>
+                            {preset.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    )}
+                  </div>
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    {activePreset ? (
+                      <>
+                        <button type="button" disabled={savingPreferences} onClick={() => setEditingPreset(activePreset.id)}
+                          className="min-h-11 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-600 disabled:opacity-40">
+                          {t("Edit preset")}
+                        </button>
+                        <button type="button" disabled={savingPreferences} onClick={() => setConfirmDeletePreset(true)}
+                          className="min-h-11 rounded-lg border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white/85 transition hover:bg-white/10 disabled:opacity-40">
+                          {t("Delete preset")}
+                        </button>
+                      </>
+                    ) : null}
+                    <button type="button" disabled={savingPreferences || preferences.presets.length >= MAX_MENU_PRESETS}
+                      onClick={() => setEditingPreset(null)}
+                      className={activePreset
+                        ? "min-h-11 rounded-lg border border-white/20 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white/85 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        : "min-h-11 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-40"}>
+                      {activePreset ? t("New preset") : t("Customize menu")}
+                    </button>
+                  </div>
+                  {confirmDeletePreset && activePreset && (
+                    <div className="mt-5 space-y-3 rounded-lg border border-red-300/20 bg-red-950/20 p-4 text-sm">
+                      <p>{t("Delete this preset? The default menu will be used.")}</p>
+                      <div className="flex justify-center gap-2">
+                        <button type="button" disabled={savingPreferences}
+                          onClick={async () => {
+                            if (await saveMenuPreferences({
+                              ...preferences, activeId: null,
+                              presets: preferences.presets.filter((entry) => entry.id !== activePreset.id),
+                            })) setConfirmDeletePreset(false);
+                          }}
+                          className="min-h-10 rounded-lg border border-red-300/40 px-4 py-2 text-red-200 hover:bg-red-900/30 disabled:opacity-40">
+                          {t("Delete preset")}
+                        </button>
+                        <button type="button" disabled={savingPreferences} onClick={() => setConfirmDeletePreset(false)}
+                          className="min-h-10 rounded-lg border border-white/20 px-4 py-2 hover:bg-white/10">{t("Cancel")}</button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : preferenceError ? (
+                <button type="button" onClick={() => setLoadVersion((version) => version + 1)}
+                  className="text-sm text-green-200 underline">{t("Retry")}</button>
+              ) : (
+                <p className="text-sm text-white/60">{t("Loading menu presets…")}</p>
+              )}
+            </div>
+            )}
+            {preferenceError && (
+              <p role="alert" className={`mt-3 text-sm text-red-300 ${editingPreset === undefined ? "text-center" : ""}`}>{t(preferenceError)}</p>
+            )}
+          </div>
+      </div>
+    </main>
   );
 }

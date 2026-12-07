@@ -13,6 +13,7 @@ import VisibilitySwitch from "@/app/components/VisibilitySwitch";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import SGReadingsList from "@/app/components/SGReadingsList";
 import PageHeading from "@/app/components/PageHeading";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import BatchReminders from "./BatchReminders";
 import BatchRecipeCard from "./BatchRecipeCard";
 import ActiveBatchOverview from "./ActiveBatchOverview";
@@ -24,6 +25,7 @@ import { translateOldRecipe } from "@/lib/translateOldRecipe";
 import { UnitInput, UnitSymbol } from "@/app/components/Units";
 import BatchEditTypeFields from "./BatchEditTypeFields";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
+import { packagingVolumesExceedTotal } from "@/lib/brewing/packagingVolume";
 import {
   translateBatchError,
   translateVesselVisibilityError,
@@ -69,6 +71,7 @@ export default function KarPage({ params }: { params: { id: string } }) {
   const [openSecondary, setOpenSecondary] = useState(false);
   const [openConditioningActive, setOpenConditioningActive] = useState(false);
   const [openFinish, setOpenFinish] = useState(false);
+  const [finishVolumeError, setFinishVolumeError] = useState(false);
   const [openSharing, setOpenSharing] = useState(false);
   const [openSharedNotes, setOpenSharedNotes] = useState(false);
   const [confirmCancelBatch, setConfirmCancelBatch] = useState(false);
@@ -884,7 +887,7 @@ const sharingSection = isOwner ? (
             />
 
             <label className="font-semibold">{t("Start date")}</label>
-            <input name="startdato" type="date"
+            <DatePickerInput name="startdato" type="date"
               defaultValue={activeBatch.startdato.split("T")[0]}
               required
               className="p-3 rounded bg-black/40 border border-white/20" />
@@ -1028,7 +1031,7 @@ const sharingSection = isOwner ? (
             </label>
             <UnitInput kind="volume" name="volume_l" defaultValue={String(activeBatch.volume_l ?? "")} required className="rounded border border-white/20 bg-black/40 p-3" />
             <label className="font-semibold">{t("Start date")}</label>
-            <input name="startdato" type="date" defaultValue={activeBatch.startdato.split("T")[0]} required className="rounded border border-white/20 bg-black/40 p-3" />
+            <DatePickerInput name="startdato" type="date" defaultValue={activeBatch.startdato.split("T")[0]} required className="rounded border border-white/20 bg-black/40 p-3" />
             <label className="font-semibold">{t("Original Gravity (OG)")}</label>
             <input name="og" type="number" step="0.001" defaultValue={activeBatch.og} required className="rounded border border-white/20 bg-black/40 p-3" />
             <BatchEditTypeFields batch={activeBatch} />
@@ -1167,7 +1170,7 @@ const sharingSection = isOwner ? (
             />
       
             <label className="font-semibold">{t("Start date")}</label>
-            <input
+            <DatePickerInput
               name="startdato"
               type="date"
               defaultValue={activeBatch.startdato.split("T")[0]}
@@ -1301,7 +1304,7 @@ const sharingSection = isOwner ? (
             </p>
             <label className="flex w-full flex-col gap-2 text-sm font-medium">
               {t("Conditioning start date")}
-              <input
+              <DatePickerInput
                 name="conditioning_startdate"
                 type="date"
                 required
@@ -1470,6 +1473,21 @@ const sharingSection = isOwner ? (
       <div className="overflow-hidden">
         <form
           action={Actions.finishBatch}
+          onInput={() => setFinishVolumeError(false)}
+          onSubmit={(event) => {
+            const formData = new FormData(event.currentTarget);
+            const total = Number(formData.get("packaged_volume_l"));
+            const bottled = String(formData.get("bottle_volume_l") ?? "");
+            const kegged = String(formData.get("keg_volume_l") ?? "");
+            if (packagingVolumesExceedTotal(
+              total,
+              bottled === "" ? null : Number(bottled),
+              kegged === "" ? null : Number(kegged)
+            )) {
+              event.preventDefault();
+              setFinishVolumeError(true);
+            }
+          }}
           className="mt-4 flex flex-col gap-4"
         >
           <input type="hidden" name="batch_id" value={activeBatch.id} />
@@ -1499,6 +1517,8 @@ const sharingSection = isOwner ? (
             <UnitInput
               kind="volume"
               name="packaged_volume_l"
+              aria-describedby={finishVolumeError ? "finish-volume-error" : undefined}
+              aria-invalid={finishVolumeError}
               min="0.01"
               step="0.01"
               required
@@ -1529,6 +1549,8 @@ const sharingSection = isOwner ? (
               <UnitInput
                 kind="volume"
                 name="bottle_volume_l"
+                aria-describedby={finishVolumeError ? "finish-volume-error" : undefined}
+                aria-invalid={finishVolumeError}
                 min="0"
                 step="0.01"
                 className="p-3 rounded bg-black/40 border border-white/20"
@@ -1539,12 +1561,19 @@ const sharingSection = isOwner ? (
               <UnitInput
                 kind="volume"
                 name="keg_volume_l"
+                aria-describedby={finishVolumeError ? "finish-volume-error" : undefined}
+                aria-invalid={finishVolumeError}
                 min="0"
                 step="0.01"
                 className="p-3 rounded bg-black/40 border border-white/20"
               />
             </label>
           </div>
+          {finishVolumeError && (
+            <p id="finish-volume-error" role="alert" className="text-sm text-amber-300">
+              {t("Bottled and kegged volumes cannot exceed the total finished volume.")}
+            </p>
+          )}
 
           <label className="flex flex-col gap-2 text-sm font-medium">
             {t("Number of bottles, cans, or other containers (optional)")}

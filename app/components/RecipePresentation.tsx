@@ -31,6 +31,7 @@ export type RecipePresentationData = {
   boil_volume?: number | string | null;
   boil_time?: number | string | null;
   yeast?: string | null;
+  yeast_package_count?: number | string | null;
   honey_type?: string | null;
   honey_amount?: number | string | null;
   base_liquid?: string | null;
@@ -69,6 +70,14 @@ function RecipeMetric({ label, children }: { label: string; children: ReactNode 
 
 function hasEntries<T>(items: T[] | null | undefined): items is T[] {
   return Boolean(items?.length);
+}
+
+function YeastPackageCount({ count }: { count: number | string | null | undefined }) {
+  return count == null ? null : (
+    <p>
+      <strong><TranslatedText text="Yeast package count" />:</strong> {count}
+    </p>
+  );
 }
 
 function isBeerIngredients(
@@ -263,6 +272,7 @@ export default function RecipePresentation({
             )}
             {recipe.boil_time != null && <p><strong><TranslatedText text="Total boil time" />:</strong> {recipe.boil_time} min</p>}
             {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
+            <YeastPackageCount count={recipe.yeast_package_count} />
           </RecipeSection>
         )}
 
@@ -288,6 +298,7 @@ export default function RecipePresentation({
             )}
             {recipe.boil_time != null && <p><strong><TranslatedText text="Boil time" />:</strong> {recipe.boil_time} min</p>}
             {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
+            <YeastPackageCount count={recipe.yeast_package_count} />
           </RecipeSection>
         )}
 
@@ -315,6 +326,7 @@ export default function RecipePresentation({
               </ul>
             )}
             {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
+            <YeastPackageCount count={recipe.yeast_package_count} />
           </RecipeSection>
         )}
 
@@ -323,6 +335,7 @@ export default function RecipePresentation({
             {recipe.juice_type && <p><strong><TranslatedText text={recipe.type === "Wine" ? "Must / juice" : "Juice"} />:</strong> {recipe.juice_type}</p>}
             {recipe.sugar_amount != null && <p><strong><TranslatedText text="Sugar added" />:</strong> <Qty kind="kg" value={recipe.sugar_amount} /></p>}
             {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
+            <YeastPackageCount count={recipe.yeast_package_count} />
           </RecipeSection>
         )}
 
@@ -341,6 +354,7 @@ export default function RecipePresentation({
               </ul>
             )}
             {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
+            <YeastPackageCount count={recipe.yeast_package_count} />
           </RecipeSection>
         )}
 

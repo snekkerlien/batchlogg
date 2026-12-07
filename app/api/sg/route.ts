@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
 import { hasPremiumAccess } from "@/lib/auth/plan";
+import { canAccessBatch } from "@/lib/brewing/batchAccess";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,13 +38,30 @@ async function getAccessibleBatches(
         .filter((id): id is string => typeof id === "string")
     ),
   ];
-  const { data: shares, error: sharesError } = sharedVesselIds.length
-    ? await serviceRole
-        .from("kar_contributors")
-        .select("kar_id")
-        .eq("user_id", userId)
-        .in("kar_id", sharedVesselIds)
-    : { data: [], error: null };
+  const [vesselsResult, sharesResult] = await Promise.all([
+    sharedVesselIds.length
+      ? serviceRole
+          .from("kar")
+          .select("id, user_id")
+          .in("id", sharedVesselIds)
+      : Promise.resolve({ data: [], error: null }),
+    sharedVesselIds.length
+      ? serviceRole
+          .from("kar_contributors")
+          .select("kar_id")
+          .eq("user_id", userId)
+          .in("kar_id", sharedVesselIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (vesselsResult.error) {
+    console.error("Could not verify vessel ownership for SG access", vesselsResult.error);
+    return { error: "Could not verify batch access", status: 500 as const };
+  }
+  const vesselOwners = new Map(
+    (vesselsResult.data ?? []).map((vessel) => [vessel.id, vessel.user_id])
+  );
+  const shares = sharesResult.data;
+  const sharesError = sharesResult.error;
   if (sharesError) {
     console.error("Could not verify shared-vessel SG access", sharesError);
     return { error: "Could not verify batch access", status: 500 as const };
@@ -52,7 +70,17 @@ async function getAccessibleBatches(
   const sharedSet = new Set((shares ?? []).map((share) => share.kar_id));
   if (
     (batches ?? []).some(
-      (batch) => batch.user_id !== userId && (!batch.aktivt_kar || !sharedSet.has(batch.aktivt_kar))
+      (batch) =>
+        !canAccessBatch({
+          batchOwnerId: batch.user_id,
+          vesselOwnerId: batch.aktivt_kar
+            ? vesselOwners.get(batch.aktivt_kar) ?? null
+            : null,
+          viewerId: userId,
+          isVesselContributor: batch.aktivt_kar
+            ? sharedSet.has(batch.aktivt_kar)
+            : false,
+        })
     )
   ) {
     return { error: "One or more batches were not found", status: 404 as const };

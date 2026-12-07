@@ -750,6 +750,7 @@ export const BATCH_UPDATE_ERROR_KEYS: Record<string, string> = Object.fromEntrie
   "Choose a valid beer style.",
   "Enter a valid boil volume.",
   "Enter the IBU and EBC values shown on the fresh wort kit.",
+  "Enter a whole number of yeast packages greater than 0.",
   "Style or type must be 80 characters or fewer.",
   "Only your own currently public recipes and batches can be tagged.",
   "Could not load the first SG reading: {details}",
@@ -1004,6 +1005,7 @@ export const RECIPE_IMPORT_ERROR_KEYS: Record<string, string> = Object.fromEntri
   "The CSV file has duplicate or empty column names.",
   "The CSV file does not contain any recipes.",
   'The CSV contains an invalid "had_secondary" value.',
+  "Enter a whole number of yeast packages greater than 0.",
 ].map((key) => [key, key]));
 
 export const RECIPE_IMPORT_ERROR_TEMPLATES = [

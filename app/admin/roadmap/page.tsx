@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
+import MenuOverlay from "@/app/components/MenuOverlay";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import DeleteRoadmapEntryButton from "./DeleteRoadmapEntryButton";
 import ClearCompletedButton from "./ClearCompletedButton";
@@ -68,10 +69,13 @@ export default async function RoadmapPage({
 
   return (
     <main className="min-h-screen px-4 py-8 text-white sm:px-6 sm:py-12">
-      <div className="relative mx-auto mb-8 max-w-7xl">
+      <div className="relative mx-auto mb-8 max-w-7xl pt-14 sm:pt-0">
         <h1 className="text-center text-3xl font-bold text-green-300">Roadmap</h1>
-        <div className="absolute right-0 top-1/2 -translate-y-1/2">
+        <div className="absolute left-0 top-0 z-40">
           <BackButton href={returnTo} />
+        </div>
+        <div className="absolute right-0 top-0 z-40">
+          <MenuOverlay current="admin" />
         </div>
       </div>
 

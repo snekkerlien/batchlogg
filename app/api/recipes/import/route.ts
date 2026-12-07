@@ -117,6 +117,7 @@ export async function POST(request: NextRequest) {
         hops: recipe.hops,
         dry_hops: recipe.dry_hops,
         yeast: recipe.yeast,
+        yeast_package_count: recipe.yeast_package_count,
         additives: recipe.additives,
         full_process: recipe.full_process,
         notes: recipe.notes,

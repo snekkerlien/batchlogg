@@ -16,6 +16,7 @@ import RecipeImport from "./RecipeImport";
 import RecipeAdditiveFields from "./new/RecipeAdditiveFields";
 import RecipeSecondaryFields from "./new/RecipeSecondaryFields";
 import RecipePresentation, { RecipeBadges } from "@/app/components/RecipePresentation";
+import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 import BeerColorGlass from "@/app/components/BeerColorGlass";
 import BeerStyleSelect from "@/app/components/BeerStyleSelect";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
@@ -208,6 +209,7 @@ export default function RecipesPage() {
         additives,
         full_process,
         yeast,
+        yeast_package_count,
         ingredients,
         ibu,
         ebc,
@@ -1304,6 +1306,7 @@ function removeDryHop(index: number) {
           required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"}
           className="p-3 rounded bg-black/40 border border-white/20"
         />
+        <YeastPackageCountField defaultValue={editRecipe.yeast_package_count} />
 
         {/* TYPE SPECIFIC */}
         {editRecipe.type === "Mead" && (

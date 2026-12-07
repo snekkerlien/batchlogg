@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import { createBatch } from "../../actions/createBatch";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -61,7 +62,7 @@ export default function KarClient({ kar }: KarClientProps) {
 
       <div>
         <label className="block mb-1">{t("Brew date")}</label>
-        <input
+        <DatePickerInput
           type="date"
           name="startdato"
           required

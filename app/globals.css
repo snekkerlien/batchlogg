@@ -192,10 +192,6 @@ details[open] > summary .disclosure-arrow {
   transform: rotate(90deg);
 }
 
-.menu-overlay-dropdown::-webkit-scrollbar {
-  display: none;
-}
-
 .fermentation-bubble-container {
   position: absolute;
   inset: 0;

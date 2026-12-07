@@ -8,6 +8,7 @@
     import { withOtherRecipeStyle } from "@/lib/recipes/otherRecipe";
     import { validatePublicMentions } from "@/lib/community/mentions";
     import { recipeOwnerFilter } from "@/lib/recipes/ownership";
+    import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
 
 
     export const runtime = "nodejs";
@@ -91,6 +92,21 @@
         delete fields.beer_style;
         delete fields.kit_url;
         delete fields.other_style;
+
+        if (fields.yeast_package_count !== undefined) {
+            try {
+                fields.yeast_package_count = parseYeastPackageCount(fields.yeast_package_count);
+            } catch (countError) {
+                return NextResponse.json(
+                    {
+                        error: countError instanceof Error
+                            ? countError.message
+                            : "Invalid yeast package count.",
+                    },
+                    { status: 400 }
+                );
+            }
+        }
 
         // ⭐ Parse JSON fields if needed
         const jsonFields = ["malts", "hops", "dry_hops", "fruits", "ingredients", "steps"];
@@ -216,6 +232,7 @@
         "ingredients",
         "steps",
         "yeast",
+        "yeast_package_count",
         "additives",
         "full_process",
         "notes",

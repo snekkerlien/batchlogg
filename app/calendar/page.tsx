@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { FormEvent } from "react";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import PageGuide from "@/app/components/PageGuide";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import PremiumFeaturePrompt from "@/app/components/PremiumFeaturePrompt";
+import ConfirmDialog from "@/app/components/ConfirmDialog";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -30,12 +33,20 @@ type CalendarReminder = {
   kar_id: string | null;
 };
 
+type CustomCalendarEvent = {
+  id: string;
+  event_date: string;
+  title: string;
+  description: string | null;
+};
+
 type CalendarEvent = {
   id: string;
   date: string;
   title: string;
-  kind: "start" | "finish" | "reminder";
-  href: string;
+  kind: "start" | "finish" | "reminder" | "custom";
+  href?: string;
+  customEventId?: string;
   detail?: string;
   timestamp?: string;
 };
@@ -72,6 +83,7 @@ export default function CalendarPage() {
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [batches, setBatches] = useState<CalendarBatch[]>([]);
   const [reminders, setReminders] = useState<CalendarReminder[]>([]);
+  const [customEvents, setCustomEvents] = useState<CustomCalendarEvent[]>([]);
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -80,6 +92,15 @@ export default function CalendarPage() {
   const [viewOverride, setViewOverride] = useState<"agenda" | "month" | null>(null);
   const [agendaStart, setAgendaStart] = useState(() => dateKey(mondayOfWeek(new Date())));
   const [retry, setRetry] = useState(0);
+  const [eventFormOpen, setEventFormOpen] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventDate, setEventDate] = useState(() => dateKey(new Date()));
+  const [eventDescription, setEventDescription] = useState("");
+  const [eventError, setEventError] = useState("");
+  const [eventStatus, setEventStatus] = useState("");
+  const [savingEvent, setSavingEvent] = useState(false);
+  const [eventToDelete, setEventToDelete] = useState<CustomCalendarEvent | null>(null);
   const today = dateKey(new Date());
   const view = isPremium
     ? viewOverride ?? (isNarrow ? "agenda" : "month")
@@ -123,6 +144,7 @@ export default function CalendarPage() {
     const result: {
       batches?: CalendarBatch[];
       reminders?: CalendarReminder[];
+      customEvents?: CustomCalendarEvent[];
       error?: string;
       isPremium?: boolean;
     } = await response.json();
@@ -134,6 +156,7 @@ export default function CalendarPage() {
     setIsPremium(result.isPremium);
     setBatches(result.batches ?? []);
     setReminders(result.reminders ?? []);
+    setCustomEvents(result.customEvents ?? []);
   }, [from, to, router, t]);
 
   useEffect(() => {
@@ -152,7 +175,7 @@ export default function CalendarPage() {
     return () => {
       controller.abort();
     };
-  }, [loadCalendar, retry]);
+  }, [loadCalendar, retry, t]);
 
   const days = useMemo(() => {
     const first = new Date(`${from}T12:00:00`);
@@ -202,12 +225,20 @@ export default function CalendarPage() {
       })}`,
       timestamp: reminder.remind_at,
     }));
-    return [...batchEvents, ...reminderEvents]
+    const userEvents: CalendarEvent[] = customEvents.map((event) => ({
+      id: `custom:${event.id}`,
+      customEventId: event.id,
+      date: event.event_date,
+      title: event.title,
+      kind: "custom" as const,
+      detail: event.description ?? undefined,
+    }));
+    return [...batchEvents, ...reminderEvents, ...userEvents]
       .filter(event => event.date >= from && event.date < to)
       .sort((left, right) => left.date.localeCompare(right.date) ||
         (left.timestamp ?? "").localeCompare(right.timestamp ?? "") ||
         left.title.localeCompare(right.title));
-  }, [batches, reminders, from, to, t]);
+  }, [batches, reminders, customEvents, from, to, t]);
 
   const eventsByDate = useMemo(() => {
     const grouped = new Map<string, CalendarEvent[]>();
@@ -216,6 +247,9 @@ export default function CalendarPage() {
   }, [events]);
 
   const selectedEvents = eventsByDate.get(selectedDate) ?? [];
+  const lastFreeEventDate = dateKey(
+    shiftDays(new Date(`${today}T12:00:00`), 6)
+  );
   function changeMonth(offset: number) {
     const nextMonth = new Date(month.getFullYear(), month.getMonth() + offset, 1);
     setMonth(nextMonth);
@@ -226,6 +260,156 @@ export default function CalendarPage() {
     if (view === "month") changeMonth(offset);
     else setAgendaStart(dateKey(shiftDays(new Date(`${agendaStart}T12:00:00`), offset * 7)));
   }
+
+  function openEventEditor(event?: CustomCalendarEvent) {
+    setEditingEventId(event?.id ?? null);
+    setEventTitle(event?.title ?? "");
+    setEventDate(
+      event?.event_date ??
+        (view === "month" ? selectedDate : agendaBase)
+    );
+    setEventDescription(event?.description ?? "");
+    setEventError("");
+    setEventStatus("");
+    setEventFormOpen(true);
+  }
+
+  async function saveCalendarEvent(formEvent: FormEvent<HTMLFormElement>) {
+    formEvent.preventDefault();
+    setSavingEvent(true);
+    setEventError("");
+    setEventStatus("");
+    try {
+      const response = await fetch("/api/calendar/events", {
+        method: editingEventId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          ...(editingEventId ? { id: editingEventId } : {}),
+          eventDate,
+          title: eventTitle,
+          description: eventDescription,
+        }),
+      });
+      const result: { error?: string } = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || t("Calendar event could not be saved. Please try again."));
+      }
+      setEventFormOpen(false);
+      setEventStatus(t("Event saved."));
+      setRetry((value) => value + 1);
+    } catch (saveError) {
+      console.error("Could not save calendar event", saveError);
+      setEventError(
+        saveError instanceof Error
+          ? saveError.message
+          : t("Calendar event could not be saved. Please try again.")
+      );
+    } finally {
+      setSavingEvent(false);
+    }
+  }
+
+  async function deleteCalendarEvent() {
+    if (!eventToDelete) return false;
+    setEventError("");
+    setEventStatus("");
+    try {
+      const response = await fetch(
+        `/api/calendar/events?id=${encodeURIComponent(eventToDelete.id)}`,
+        { method: "DELETE", credentials: "include" }
+      );
+      const result: { error?: string } = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || t("Calendar event could not be deleted. Please try again."));
+      }
+      setEventToDelete(null);
+      setEventStatus(t("Event deleted."));
+      setRetry((value) => value + 1);
+      return true;
+    } catch (deleteError) {
+      console.error("Could not delete calendar event", deleteError);
+      setEventError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : t("Calendar event could not be deleted. Please try again.")
+      );
+      setEventToDelete(null);
+      return false;
+    }
+  }
+
+  const eventEditor = eventFormOpen && (
+    <form
+      onSubmit={saveCalendarEvent}
+      className="mt-4 max-w-2xl space-y-4 rounded-xl border border-white/15 bg-white/5 p-4 sm:p-6"
+    >
+      <h2 className="text-lg font-semibold text-green-200">
+        {editingEventId ? t("Edit event") : t("Add event")}
+      </h2>
+      <div>
+        <label htmlFor="calendar-event-title" className="mb-1 block text-sm font-medium">
+          {t("Event title")}
+        </label>
+        <input
+          id="calendar-event-title"
+          required
+          maxLength={120}
+          value={eventTitle}
+          onChange={(inputEvent) => setEventTitle(inputEvent.target.value)}
+          className="min-h-11 w-full rounded-lg border border-white/20 bg-black/40 px-3 py-2"
+        />
+      </div>
+      <div>
+        <label htmlFor="calendar-event-date" className="mb-1 block text-sm font-medium">
+          {t("Date")}
+        </label>
+        <DatePickerInput
+          id="calendar-event-date"
+          type="date"
+          required
+          min={isPremium === false ? today : undefined}
+          max={isPremium === false ? lastFreeEventDate : undefined}
+          value={eventDate}
+          onValueChange={setEventDate}
+          className="min-h-11 w-full rounded-lg border border-white/20 bg-black/40 px-3 py-2"
+        />
+      </div>
+      <div>
+        <label htmlFor="calendar-event-description" className="mb-1 block text-sm font-medium">
+          {t("Details (optional)")}
+        </label>
+        <textarea
+          id="calendar-event-description"
+          maxLength={1000}
+          rows={3}
+          value={eventDescription}
+          onChange={(inputEvent) => setEventDescription(inputEvent.target.value)}
+          className="w-full rounded-lg border border-white/20 bg-black/40 px-3 py-2"
+        />
+      </div>
+      {eventError && <p role="alert" className="text-sm text-red-200">{eventError}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setEventFormOpen(false);
+            setEventError("");
+          }}
+          className="min-h-11 rounded-lg border border-white/20 px-4 py-2 text-sm hover:bg-white/10"
+        >
+          {t("Cancel")}
+        </button>
+        <button
+          type="submit"
+          disabled={savingEvent}
+          className="min-h-11 rounded-lg border border-green-400/40 bg-green-700 px-4 py-2 text-sm font-semibold hover:bg-green-600 disabled:opacity-60"
+        >
+          {savingEvent ? t("Saving…") : t("Save event")}
+        </button>
+      </div>
+    </form>
+  );
 
   return (
     <main className="min-h-screen px-2 py-10 text-white sm:px-6">
@@ -364,13 +548,47 @@ export default function CalendarPage() {
                       <ul className="mt-3 space-y-2">
                         {dayEvents.map(event => (
                           <li key={event.id}>
-                            <Link href={event.href} className="block min-h-11 rounded-lg border border-white/10 bg-black/20 p-3 hover:bg-white/10">
-                              <span className={`block text-xs font-medium ${event.kind === "reminder" ? "text-amber-200" : event.kind === "finish" ? "text-blue-200" : "text-green-200"}`}>
-                                {event.kind === "reminder" ? t("Reminder") : event.kind === "finish" ? t("Batch finished") : t("Batch started")}
-                              </span>
-                              <span className="mt-1 block break-words">{event.title}</span>
-                              {event.detail && <span className="mt-1 block break-words text-sm text-white/65">{event.detail}</span>}
-                            </Link>
+                            {event.kind === "custom" ? (
+                              <div className="rounded-lg border border-white/10 bg-black/20 p-3">
+                                <span className="block text-xs font-medium text-purple-200">{t("Event")}</span>
+                                <span className="mt-1 block break-words">{event.title}</span>
+                                {event.detail && <span className="mt-1 block break-words text-sm text-white/65">{event.detail}</span>}
+                                <div className="mt-2 flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const customEvent = customEvents.find(
+                                        (item) => item.id === event.customEventId
+                                      );
+                                      if (customEvent) openEventEditor(customEvent);
+                                    }}
+                                    className="min-h-11 rounded border border-white/20 px-3 py-1 text-xs hover:bg-white/10"
+                                  >
+                                    {t("Edit event")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const customEvent = customEvents.find(
+                                        (item) => item.id === event.customEventId
+                                      );
+                                      if (customEvent) setEventToDelete(customEvent);
+                                    }}
+                                    className="min-h-11 rounded border border-red-300/30 px-3 py-1 text-xs text-red-200 hover:bg-red-400/10"
+                                  >
+                                    {t("Delete event")}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <Link href={event.href ?? "/calendar"} className="block min-h-11 rounded-lg border border-white/10 bg-black/20 p-3 hover:bg-white/10">
+                                <span className={`block text-xs font-medium ${event.kind === "reminder" ? "text-amber-200" : event.kind === "finish" ? "text-blue-200" : "text-green-200"}`}>
+                                  {event.kind === "reminder" ? t("Reminder") : event.kind === "finish" ? t("Batch finished") : t("Batch started")}
+                                </span>
+                                <span className="mt-1 block break-words">{event.title}</span>
+                                {event.detail && <span className="mt-1 block break-words text-sm text-white/65">{event.detail}</span>}
+                              </Link>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -415,7 +633,9 @@ export default function CalendarPage() {
                       <span
                         key={event.id}
                         className={`truncate rounded px-1 py-0.5 text-[10px] leading-tight sm:text-xs ${
-                          event.kind === "reminder"
+                          event.kind === "custom"
+                            ? "bg-purple-400/20 text-purple-200"
+                            : event.kind === "reminder"
                             ? "bg-amber-400/20 text-amber-200"
                             : event.kind === "finish"
                               ? "bg-blue-400/20 text-blue-200"
@@ -449,7 +669,8 @@ export default function CalendarPage() {
           )}
         </section>
 
-        {!error && !loading && view === "month" && <section aria-live="polite" className="mt-6 rounded-lg border border-white/10 bg-white/5 p-4">
+        {!error && !loading && <section aria-live="polite" className="mt-6 rounded-lg border border-white/10 bg-white/5 p-4">
+          {view === "month" && <>
           <h2 className="text-lg font-semibold text-green-300">
             {new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, {
               weekday: "long",
@@ -461,22 +682,71 @@ export default function CalendarPage() {
           {loading ? (
             <p className="mt-3 text-sm text-white/60">{t("Loading calendar…")}</p>
           ) : selectedEvents.length === 0 ? (
-            <p className="mt-3 text-sm text-white/60">{t("No batch milestones or reminders scheduled.")}</p>
+            <p className="mt-3 text-sm text-white/60">{t("No events scheduled.")}</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {selectedEvents.map((event) => (
                 <li key={event.id}>
-                  <Link
-                    href={event.href}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 p-3 hover:bg-white/10"
-                  >
-                    <span>{event.title}</span>
-                    {event.detail && <span className="text-sm text-white/60">{event.detail}</span>}
-                  </Link>
+                  {event.kind === "custom" ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 p-3">
+                      <div>
+                        <span className="block text-xs font-medium text-purple-200">{t("Event")}</span>
+                        <span>{event.title}</span>
+                        {event.detail && <span className="block text-sm text-white/60">{event.detail}</span>}
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const customEvent = customEvents.find(
+                              (item) => item.id === event.customEventId
+                            );
+                            if (customEvent) openEventEditor(customEvent);
+                          }}
+                          className="min-h-11 rounded border border-white/20 px-3 py-1 text-xs hover:bg-white/10"
+                        >
+                          {t("Edit event")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const customEvent = customEvents.find(
+                              (item) => item.id === event.customEventId
+                            );
+                            if (customEvent) setEventToDelete(customEvent);
+                          }}
+                          className="min-h-11 rounded border border-red-300/30 px-3 py-1 text-xs text-red-200 hover:bg-red-400/10"
+                        >
+                          {t("Delete event")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Link
+                      href={event.href ?? "/calendar"}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 p-3 hover:bg-white/10"
+                    >
+                      <span>{event.title}</span>
+                      {event.detail && <span className="text-sm text-white/60">{event.detail}</span>}
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
           )}
+          </>}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openEventEditor()}
+              className="min-h-11 rounded-lg border border-green-400/40 bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-600"
+            >
+              {t("Add event")}
+            </button>
+            {eventStatus && <p role="status" className="text-sm text-green-200">{eventStatus}</p>}
+            {eventError && !eventFormOpen && <p role="alert" className="text-sm text-red-200">{eventError}</p>}
+          </div>
+          {eventEditor}
         </section>}
 
         {isPremium !== null && !loading && !error && (
@@ -484,9 +754,18 @@ export default function CalendarPage() {
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-green-300" />{t("Batch started")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-blue-300" />{t("Batch finished")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-300" />{t("Reminder")}</span>
+          <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-purple-300" />{t("Event")}</span>
         </div>
         )}
       </div>
+      <ConfirmDialog
+        open={eventToDelete !== null}
+        title={t("Delete this event?")}
+        message={eventToDelete?.title ?? ""}
+        confirmLabel={t("Delete event")}
+        onConfirm={deleteCalendarEvent}
+        onCancel={() => setEventToDelete(null)}
+      />
     </main>
   );
 }

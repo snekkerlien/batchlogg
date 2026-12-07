@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import BackButton from "@/app/components/BackButton";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
@@ -189,7 +190,7 @@ export function AdminContentClient() {
                 <input required maxLength={32} value={version} onChange={(event) => setVersion(event.target.value)} placeholder="0.3.0" className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
               </label>
               <label className="block text-sm">Release date
-                <input required type="date" value={date} onChange={(event) => setDate(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+                <DatePickerInput required type="date" value={date} onValueChange={setDate} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
               </label>
               <label className="block text-sm">Title
                 <input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
@@ -261,10 +262,10 @@ export function AdminContentClient() {
                 Active immediately (optional schedule still applies)
               </label>
               <label className="block text-sm">Starts (optional)
-                <input type="datetime-local" value={announcementStarts} onChange={(event) => setAnnouncementStarts(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+                <DatePickerInput type="datetime-local" value={announcementStarts} onValueChange={setAnnouncementStarts} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
               </label>
               <label className="block text-sm">Ends (optional)
-                <input type="datetime-local" value={announcementEnds} onChange={(event) => setAnnouncementEnds(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+                <DatePickerInput type="datetime-local" value={announcementEnds} onValueChange={setAnnouncementEnds} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
               </label>
               <div className="mt-auto pt-3">
                 <button disabled={saving} className="self-start rounded border border-green-400/40 bg-green-800/60 px-4 py-2 font-semibold disabled:opacity-50">

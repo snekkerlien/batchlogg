@@ -15,6 +15,7 @@ export type ImportedRecipe = {
   hops: Record<string, unknown>[];
   dry_hops: Record<string, unknown>[];
   yeast: string;
+  yeast_package_count: number | null;
   additives: string;
   full_process: string;
   notes: string;
@@ -144,6 +145,7 @@ function baseRecipe(): ImportedRecipe {
     hops: [],
     dry_hops: [],
     yeast: "",
+    yeast_package_count: null,
     additives: "",
     full_process: "",
     notes: "",
@@ -226,6 +228,21 @@ function fromBeerXmlRecipe(value: unknown): ImportedRecipe {
 function fromBeerJsonRecipe(value: unknown): ImportedRecipe {
   const recipe = record(value);
   const imported = baseRecipe();
+  if (recipe.yeast_package_count !== undefined) {
+    const rawCount = recipe.yeast_package_count;
+    const count =
+      typeof rawCount === "string" || typeof rawCount === "number"
+        ? Number(rawCount)
+        : NaN;
+    if (
+      rawCount !== null &&
+      rawCount !== "" &&
+      (!Number.isInteger(count) || count < 1 || count > 2_147_483_647)
+    ) {
+      throw new Error("Enter a whole number of yeast packages greater than 0.");
+    }
+    imported.yeast_package_count = rawCount === null || rawCount === "" ? null : count;
+  }
   imported.name = text(recipe.name, imported.name);
   imported.type = recipeType(recipe.type);
   const sourceType = text(recipe.type).toLowerCase();

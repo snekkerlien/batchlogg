@@ -5,6 +5,8 @@ import * as Actions from "../../actions";
 import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
 import BatchEntryGuide from "@/app/components/BatchEntryGuide";
+import DatePickerInput from "@/app/components/DatePickerInput";
+import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { useRecipePrefill } from "../../../../../lib/recipes/useRecipePrefill";
 import { UnitInput, UnitSymbol, useUnits } from "../../../../components/Units";
@@ -152,7 +154,7 @@ useEffect(() => {
           {/* Start date */}
           <div>
             <label className="block mb-1 font-semibold">{t("Start date")}</label>
-            <input
+            <DatePickerInput
               name="startdato"
               type="date"
               defaultValue={new Date().toISOString().split("T")[0]}
@@ -463,6 +465,7 @@ useEffect(() => {
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </div>
+          <YeastPackageCountField defaultValue={recipe?.yeast_package_count} />
 
           {/* Additives */}
           <div>

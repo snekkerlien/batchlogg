@@ -64,6 +64,7 @@ export async function GET(request: NextRequest) {
     { data: finishedBatches, error: finishError },
     { data: activeBatches, error: activeError },
     { data: reminders, error: remindersError },
+    { data: customEvents, error: customEventsError },
   ] = await Promise.all([
     serviceRole
       .from("batches")
@@ -94,9 +95,18 @@ export async function GET(request: NextRequest) {
       .lt("remind_at", new Date(`${to}T00:00:00`).toISOString())
       .order("remind_at", { ascending: true })
       .limit(1000),
+    serviceRole
+      .from("calendar_events")
+      .select("id, event_date, title, description")
+      .eq("user_id", user.id)
+      .gte("event_date", from)
+      .lt("event_date", to)
+      .order("event_date", { ascending: true })
+      .limit(1000),
   ]);
 
-  const queryError = startError || finishError || activeError || remindersError;
+  const queryError =
+    startError || finishError || activeError || remindersError || customEventsError;
   if (queryError) {
     console.error("Could not load calendar data", queryError);
     return NextResponse.json({ error: "Could not load calendar data" }, { status: 500 });
@@ -124,6 +134,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     isPremium,
     batches: [...batchesById.values()],
+    customEvents: customEvents ?? [],
     reminders: (reminders ?? []).flatMap((reminder) => {
       const batch = reminderBatchById.get(reminder.batch_id);
       return batch ? [{ ...reminder, batch_name: batch.name || "Batch", kar_id: batch.aktivt_kar }] : [];

@@ -30,7 +30,7 @@ export async function GET(
   const { data: batch, error } = await serviceRole
     .from("batches")
     .select(
-      "id, name, type, status, startdato, secondary_startdate, conditioning_startdate, finished_date, packaged_at, og, fg, abv, volume_l, boil_volume_l, packaged_volume_l, packaging_method, bottle_volume_l, keg_volume_l, package_count, carbonation_method, target_carbonation_volumes, priming_sugar_g, tasting_notes, finished_notes, recipe_id, recipe_snapshot, beer_subtype, beer_style, kit_url, malts, hops, dry_hops, boil_time, yeast, base_liquid, base_liquid_amount, honey_type, honey_amount, fruits, juice_type, sugar_amount, ingredients, steps, additives, full_process, notes, secondary_additions, secondary_notes, conditioning_notes, ibu, ebc"
+      "id, name, type, status, startdato, secondary_startdate, conditioning_startdate, finished_date, packaged_at, og, fg, abv, volume_l, boil_volume_l, packaged_volume_l, packaging_method, bottle_volume_l, keg_volume_l, package_count, carbonation_method, target_carbonation_volumes, priming_sugar_g, tasting_notes, finished_notes, recipe_id, recipe_snapshot, beer_subtype, beer_style, kit_url, malts, hops, dry_hops, boil_time, yeast, yeast_package_count, base_liquid, base_liquid_amount, honey_type, honey_amount, fruits, juice_type, sugar_amount, ingredients, steps, additives, full_process, notes, secondary_additions, secondary_notes, conditioning_notes, ibu, ebc"
     )
     .eq("id", params.id)
     .eq("user_id", user.id)

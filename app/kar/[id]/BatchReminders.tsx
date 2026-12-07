@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
 import { translateBatchError, translateGeneratedGravityReminder } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -193,12 +194,12 @@ export default function BatchReminders({
           <form onSubmit={createReminder} className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm">
               {t("Reminder date and time")}
-              <input
+              <DatePickerInput
                 type="datetime-local"
                 required
                 min={localDateTimeValue(new Date())}
                 value={remindAt}
-                onChange={(event) => setRemindAt(event.target.value)}
+                onValueChange={setRemindAt}
                 className="rounded-lg border border-white/20 bg-black/40 p-3 text-white"
               />
             </label>

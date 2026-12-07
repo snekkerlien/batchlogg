@@ -6,6 +6,7 @@ import { submitRecipe } from "../submitRecipe";
 import MenuOverlay from "../../MenuOverlay";
 import BackButton from "../../BackButton";
 import FormField from "@/app/components/FormField";
+import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { UnitInput, UnitSymbol, useUnits } from "../../../components/Units";
 import BeerStyleSelect from "@/app/components/BeerStyleSelect";
@@ -264,7 +265,6 @@ function removeDryHop(index: number) {
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </FormField>
-
           {beerSubtype === "all_grain" && (
           <>
           {/* Boil Volume */}
@@ -406,6 +406,7 @@ function removeDryHop(index: number) {
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </FormField>
+          <YeastPackageCountField />
 
           {beerSubtype === "all_grain" && (
           <>

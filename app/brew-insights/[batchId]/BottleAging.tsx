@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import { translateBatchError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -190,21 +191,21 @@ export default function BottleAging({ batchId }: { batchId: string }) {
           <form onSubmit={startAging} className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="flex flex-col gap-2 text-sm">
               {t("Target tasting date (optional)")}
-              <input
+              <DatePickerInput
                 type="date"
                 min={todayDate()}
                 value={targetDate}
-                onChange={(event) => setTargetDate(event.target.value)}
+                onValueChange={setTargetDate}
                 className="rounded-lg border border-white/20 bg-black/40 p-3 text-white"
               />
             </label>
             <label className="flex flex-col gap-2 text-sm">
               {t("Reminder date and time (optional)")}
-              <input
+              <DatePickerInput
                 type="datetime-local"
                 min={localDateTimeValue(new Date())}
                 value={remindAt}
-                onChange={(event) => setRemindAt(event.target.value)}
+                onValueChange={setRemindAt}
                 className="rounded-lg border border-white/20 bg-black/40 p-3 text-white"
               />
             </label>
@@ -269,12 +270,12 @@ export default function BottleAging({ batchId }: { batchId: string }) {
                 <h3 className="font-semibold text-white">{t("Add a tasting")}</h3>
                 <label className="flex flex-col gap-2 text-sm">
                   {t("Tasting date")}
-                  <input
+                  <DatePickerInput
                     type="date"
                     max={todayDate()}
                     required
                     value={tastedAt}
-                    onChange={(event) => setTastedAt(event.target.value)}
+                    onValueChange={setTastedAt}
                     className="rounded-lg border border-white/20 bg-black/40 p-3 text-white sm:max-w-xs"
                   />
                 </label>

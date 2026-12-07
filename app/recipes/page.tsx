@@ -64,7 +64,7 @@ export default async function PublicRecipesPage() {
       const { data: recipeRows, error: recipesError } = await serviceRole
         .from("recipes")
         .select(
-          "id, user_id, source_recipe_id, name, type, abv, volume, ingredients, malts, hops, dry_hops, fruits, honey_type, juice_type, base_liquid, yeast, additives, created_at, copyright_free"
+          "id, user_id, source_recipe_id, name, type, abv, volume, ingredients, malts, hops, dry_hops, fruits, honey_type, juice_type, base_liquid, yeast, yeast_package_count, additives, created_at, copyright_free"
         )
         .eq("is_public", true)
         .in("user_id", group)

@@ -33,6 +33,7 @@ const recipeFields = [
   "ingredients",
   "steps",
   "yeast",
+  "yeast_package_count",
   "additives",
   "full_process",
   "notes",
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
   const { data: source, error: sourceError } = await serviceRole
     .from("recipes")
     .select(
-      "id, user_id, type, name, og, fg, abv, ibu, ebc, volume, honey_type, honey_amount, base_liquid, base_liquid_amount, fruits, juice_type, sugar_amount, malts, hops, dry_hops, boil_time, boil_volume, ingredients, steps, yeast, additives, full_process, notes, had_secondary, secondary_additions, secondary_notes, malt_warnings"
+      "id, user_id, type, name, og, fg, abv, ibu, ebc, volume, honey_type, honey_amount, base_liquid, base_liquid_amount, fruits, juice_type, sugar_amount, malts, hops, dry_hops, boil_time, boil_volume, ingredients, steps, yeast, yeast_package_count, additives, full_process, notes, had_secondary, secondary_additions, secondary_notes, malt_warnings"
     )
     .eq("id", body.recipeId)
     .eq("is_public", true)

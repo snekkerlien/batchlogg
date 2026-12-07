@@ -17,7 +17,10 @@ import {
 import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { isBeerStyle } from "@/lib/brewing/beerStyles";
 import { isBatchGuideDismissed } from "@/lib/brewing/batchGuide";
+import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
+import { packagingVolumesExceedTotal } from "@/lib/brewing/packagingVolume";
 import { getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
+import { recipeFromBatch } from "@/lib/recipes/fromBatch";
 import { validatePublicMentions } from "@/lib/community/mentions";
 
 
@@ -119,6 +122,7 @@ export async function createBatch(formData: FormData) {
       "ingredients",
       "steps",
       "yeast",
+      "yeast_package_count",
       "additives",
       "full_process",
       "notes",
@@ -294,6 +298,9 @@ export async function createBatch(formData: FormData) {
   const honey_type = (formData.get("honey_type") as string) || "";
   let honey_amount = (formData.get("honey_amount") as string) || "";
   const yeast = (formData.get("yeast") as string) || "";
+  const yeast_package_count = parseYeastPackageCount(
+    formData.get("yeast_package_count")
+  );
 
   // Base liquid is mead-only and defaults to plain water when left empty
   const base_liquid =
@@ -1081,6 +1088,7 @@ ${notes}
       base_liquid,
       base_liquid_amount,
       yeast,
+      yeast_package_count,
       additives,
       full_process,
       notes,
@@ -1769,11 +1777,7 @@ export async function finishBatch(formData: FormData) {
 
   const bottleVolume = optionalNumber(bottleVolumeRaw, "bottled volume");
   const kegVolume = optionalNumber(kegVolumeRaw, "kegged volume");
-  if (
-    bottleVolume !== null &&
-    kegVolume !== null &&
-    bottleVolume + kegVolume > packagedVolume + 0.01
-  ) {
+  if (packagingVolumesExceedTotal(packagedVolume, bottleVolume, kegVolume)) {
     throw new Error("Bottled and kegged volumes cannot exceed the finished volume");
   }
 
@@ -1914,63 +1918,7 @@ export async function finishBatch(formData: FormData) {
   if (saveRecipe) {
     const { data: savedRecipe, error: recipeError } = await supabase
       .from("recipes")
-      .insert({
-      user_id: user.id,
-      batch_id: batch.id,
-
-      // Core
-      type: batch.type,
-      name: batch.name,
-      og: batch.og,
-      fg,
-      abv,
-      volume: batch.volume_l,
-
-      // Mead
-      honey_type: batch.honey_type,
-      honey_amount: batch.honey_amount,
-      base_liquid: batch.base_liquid,
-      base_liquid_amount: batch.base_liquid_amount,
-      fruits: batch.fruits,
-
-      // Wine / Cider / Seltzer
-      juice_type: batch.juice_type,
-      sugar_amount: batch.sugar_amount,
-
-      // Beer / Braggot
-      malts: batch.malts,
-      hops: batch.hops,
-      boil_time: batch.boil_time,
-      ibu: batch.ibu,
-      ebc: batch.ebc,
-
-      // Other
-      ingredients:
-        batch.type === "Beer"
-          ? {
-              beer_subtype: batch.beer_subtype,
-              beer_style: batch.beer_style,
-              kit_url: batch.kit_url,
-            }
-          : batch.ingredients,
-      steps: batch.steps,
-
-      // Shared
-      yeast: batch.yeast,
-      additives: batch.additives,
-      full_process: batch.full_process,
-      notes: batch.notes,
-
-      // Secondary
-      had_secondary: batch.secondary_startdate ? true : false,
-      secondary_additions: batch.secondary_additions,
-      secondary_notes: batch.secondary_notes,
-
-      // Notes log
-      notes_log: batchNotes ?? [],
-
-      is_public: false,
-      })
+      .insert(recipeFromBatch({ ...batch, fg, abv }, user.id, batchNotes ?? []))
       .select("id")
       .single();
     if (recipeError) {
@@ -2193,6 +2141,9 @@ export async function updateBatch(formData: FormData) {
   if (!batch) throw new Error("Batch not found or access denied");
 
   const typeUpdates: Record<string, unknown> = {};
+  typeUpdates.yeast_package_count = parseYeastPackageCount(
+    formData.get("yeast_package_count")
+  );
 
   if (batch.type === "Beer" || batch.type === "Braggot") {
     const malts = parseJsonArray(formData, "malts_json", parseMaltRow);

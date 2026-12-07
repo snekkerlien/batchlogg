@@ -24,7 +24,7 @@ export async function GET(
   const { data: recipe, error } = await supabase
     .from("recipes")
     .select(
-      "id, type, name, volume, og, honey_type, honey_amount, base_liquid, base_liquid_amount, fruits, juice_type, sugar_amount, malts, hops, dry_hops, boil_time, boil_volume, yeast, additives, full_process, notes, ingredients, steps, had_secondary, secondary_additions, secondary_notes, copyright_free, created_at"
+      "id, type, name, volume, og, honey_type, honey_amount, base_liquid, base_liquid_amount, fruits, juice_type, sugar_amount, malts, hops, dry_hops, boil_time, boil_volume, yeast, yeast_package_count, additives, full_process, notes, ingredients, steps, had_secondary, secondary_additions, secondary_notes, copyright_free, created_at"
     )
     .eq("id", params.id)
     .eq(ownerColumn, ownerId)

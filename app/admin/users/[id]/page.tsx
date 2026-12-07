@@ -6,6 +6,7 @@ import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import { writeAdminAuditEvent } from "@/lib/admin/auditLog";
 import { isPlanTier } from "@/lib/auth/plan";
 import BackButton from "@/app/components/BackButton";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import UserRestrictionControls from "@/app/components/UserRestrictionControls";
@@ -491,7 +492,7 @@ export default async function UserAdminPage({
                     </label>
                     <label className="block text-xs text-white/60">
                       Optional grant expiration
-                      <input
+                      <DatePickerInput
                         type="datetime-local"
                         name="business_grant_expires_at"
                         className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-sm text-white"
@@ -599,7 +600,7 @@ export default async function UserAdminPage({
                   </label>
                   <label className="block">
                     <span className="text-sm text-white/80">Optional grant expiration</span>
-                    <input
+                    <DatePickerInput
                       name="grant_expires_at"
                       type="datetime-local"
                       className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"

@@ -84,6 +84,7 @@ export interface Batch {
   dry_hops?: DryHop[];
   boil_time?: number;
   yeast?: string | null;
+  yeast_package_count?: number | null;
 
   // Cider / Wine / Seltzer
   juice_type?: string;
@@ -143,6 +144,8 @@ export interface Recipe {
   malts?: Malt[];
   hops?: Hop[];
   boil_time?: number;
+  yeast?: string | null;
+  yeast_package_count?: number | null;
 
   // Cider / Wine / Seltzer
   juice_type?: string;

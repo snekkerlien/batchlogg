@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@supabase/supabase-js";
 import * as Actions from "./actions";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import { translateBatchError } from "@/lib/i18n/apiErrors";
@@ -93,15 +94,26 @@ function Field({
   return (
     <label className="flex flex-col gap-1.5 text-sm">
       <span>{t(label)}{required ? " *" : ""}</span>
-      <input
-        name={name}
-        type={type}
-        required={required}
-        step={step}
-        min={min}
-        placeholder={placeholder ? t(placeholder) : undefined}
-        className="rounded border border-white/20 bg-black/40 p-3"
-      />
+      {type === "date" ? (
+        <DatePickerInput
+          name={name}
+          type="date"
+          required={required}
+          min={min}
+          placeholder={placeholder ? t(placeholder) : undefined}
+          className="rounded border border-white/20 bg-black/40 p-3"
+        />
+      ) : (
+        <input
+          name={name}
+          type={type}
+          required={required}
+          step={step}
+          min={min}
+          placeholder={placeholder ? t(placeholder) : undefined}
+          className="rounded border border-white/20 bg-black/40 p-3"
+        />
+      )}
       {help && <span className="text-xs text-white/50">{t(help)}</span>}
     </label>
   );
@@ -292,14 +304,14 @@ export default function ConditioningLog({
             </label>
             <label className="flex flex-col gap-1.5 text-sm">
               <span>{t("Date and time")}</span>
-              <input
+              <DatePickerInput
                 name="occurred_at"
                 type="datetime-local"
                 required
                 value={occurredAt}
-                onChange={(event) => {
-                  setOccurredAt(event.target.value);
-                  const date = new Date(event.target.value);
+                onValueChange={(value) => {
+                  setOccurredAt(value);
+                  const date = new Date(value);
                   if (!Number.isNaN(date.getTime())) {
                     setTimezoneOffset(date.getTimezoneOffset());
                   }

@@ -16,6 +16,7 @@ import SGReadingsList from "@/app/components/SGReadingsList";
 import { Qty, UnitAwareText } from "@/app/components/Units";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
+import { isFinishedBatch } from "@/lib/recipes/fromBatch";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 function ChartLoading() {
@@ -58,7 +59,7 @@ function getCurrentAbv(og: unknown, readings: Array<{ sg: unknown }>) {
 
 function getHistoryStatus(batch: any) {
   const status = String(batch.status ?? "").toLowerCase();
-  if (batch.finished_date || ["finished", "avsluttet", "ferdig"].includes(status)) {
+  if (isFinishedBatch(batch)) {
     return "finished";
   }
   if (status === "split") return "split";
@@ -111,6 +112,10 @@ function BatchHistoryContent() {
   const [sgReadingsError, setSgReadingsError] = useState("");
   const [canViewSGGraph, setCanViewSGGraph] = useState(false);
   const [batchLoadError, setBatchLoadError] = useState("");
+  const [savedRecipes, setSavedRecipes] = useState<Record<string, string>>({});
+  const [recipeLookupError, setRecipeLookupError] = useState(false);
+  const [savingRecipeId, setSavingRecipeId] = useState<string | null>(null);
+  const [recipeErrors, setRecipeErrors] = useState<Record<string, string>>({});
 
   // ⭐ NEW: delete confirmation modal state
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -151,6 +156,27 @@ function BatchHistoryContent() {
       );
 
       const batchIds = (batchesRaw ?? []).map((batch) => batch.id);
+      if (batchIds.length > 0) {
+        const { data: recipes, error: recipesError } = await supabaseBrowser
+          .from("recipes")
+          .select("id, batch_id")
+          .eq("user_id", userId)
+          .in("batch_id", batchIds)
+          .order("created_at", { ascending: false });
+        if (recipesError) {
+          console.error("Could not check recipes saved from batches", recipesError);
+          setRecipeLookupError(true);
+        } else {
+          const byBatch: Record<string, string> = {};
+          for (const recipe of recipes ?? []) {
+            if (recipe.batch_id && !byBatch[recipe.batch_id]) {
+              byBatch[recipe.batch_id] = recipe.id;
+            }
+          }
+          setSavedRecipes(byBatch);
+          setRecipeLookupError(false);
+        }
+      }
       let notesRaw: any[] = [];
       if (batchIds.length > 0) {
         const { data } = await supabaseBrowser
@@ -307,6 +333,55 @@ function BatchHistoryContent() {
 
     if (res.ok) {
       setBatches((prev) => prev.filter((b) => b.id !== id));
+    }
+  }
+
+  async function saveBatchAsRecipe(id: string) {
+    setSavingRecipeId(id);
+    setRecipeErrors((current) => ({ ...current, [id]: "" }));
+    try {
+      const response = await fetch(`/api/batches/${encodeURIComponent(id)}/save-recipe`, {
+        method: "POST",
+      });
+      const result: { recipeId?: string; linked?: boolean; error?: string; recipeLimit?: number } =
+        await response.json();
+      if (result.recipeId) {
+        const recipeId = result.recipeId;
+        setSavedRecipes((current) => ({ ...current, [id]: recipeId }));
+        if (result.linked) {
+          setBatches((current) => current.map((batch) =>
+            batch.id === id ? { ...batch, recipe_id: recipeId } : batch
+          ));
+        }
+      }
+      if (!response.ok) {
+        const knownErrors = [
+          "Authentication required",
+          "Invalid batch ID",
+          "Batch not found",
+          "Could not load this batch.",
+          "Only finished batches can be saved as recipes.",
+          "Could not check for a saved recipe.",
+          "Could not verify your recipe limit. Please try again.",
+          "Could not load batch notes.",
+          "Could not save this batch as a recipe.",
+          "Recipe saved, but it could not be linked to the batch.",
+        ];
+        const error = result.error === "recipe_limit"
+          ? t("Free accounts can save up to {count} recipes. Delete a recipe or upgrade to Premium to save more.")
+              .replace("{count}", String(result.recipeLimit))
+          : t(result.error && knownErrors.includes(result.error)
+              ? result.error
+              : "Could not save this batch as a recipe.");
+        setRecipeErrors((current) => ({ ...current, [id]: error }));
+      } else if (!result.recipeId) {
+        setRecipeErrors((current) => ({ ...current, [id]: t("Could not save this batch as a recipe.") }));
+      }
+    } catch (error) {
+      console.error("Could not save batch as recipe", error);
+      setRecipeErrors((current) => ({ ...current, [id]: t("Could not save this batch as a recipe.") }));
+    } finally {
+      setSavingRecipeId(null);
     }
   }
 
@@ -748,12 +823,38 @@ function BatchHistoryContent() {
                       </div>
                     )}
                     {isFinished && (
-                      <Link
-                        href={`/brew-insights/${encodeURIComponent(batch.id)}`}
-                        className="inline-block text-sm font-semibold text-green-200 underline underline-offset-4"
-                      >
-                        {t("Review this batch’s results")}
-                      </Link>
+                      <div className="space-y-3">
+                        <Link
+                          href={`/brew-insights/${encodeURIComponent(batch.id)}`}
+                          className="inline-block text-sm font-semibold text-green-200 underline underline-offset-4"
+                        >
+                          {t("Review this batch’s results")}
+                        </Link>
+                        <div>
+                          {recipeLookupError ? (
+                            <p role="alert" className="text-sm text-red-300">{t("Could not check recipes saved from batches.")}</p>
+                          ) : savedRecipes[batch.id] ? (
+                            <Link
+                              href={`/my-recipes/${encodeURIComponent(savedRecipes[batch.id])}`}
+                              className="text-sm font-semibold text-green-200 underline underline-offset-4"
+                            >
+                              {t("View recipe saved from this batch")}
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={savingRecipeId !== null}
+                              onClick={() => saveBatchAsRecipe(batch.id)}
+                              className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-500 disabled:opacity-50"
+                            >
+                              {savingRecipeId === batch.id ? t("Saving…") : t("Save as recipe")}
+                            </button>
+                          )}
+                          {recipeErrors[batch.id] && (
+                            <p role="alert" className="mt-2 text-sm text-red-300">{recipeErrors[batch.id]}</p>
+                          )}
+                        </div>
+                      </div>
                     )}
                     {recipeSnapshot && (
                       <section className="space-y-2 rounded-lg border border-white/10 bg-black/20 p-4">

@@ -24,7 +24,7 @@ export default async function PublicMentionedBatchPage({
   const { data: batch, error: batchError } = await serviceRole
     .from("batches")
     .select(
-      "id, user_id, batchnummer, name, type, status, startdato, created_at, aktivt_kar, og, fg, abv, volume_l, beer_subtype, beer_style, kit_url, malts, hops, dry_hops, boil_time, boil_volume_l, base_liquid, base_liquid_amount, honey_type, honey_amount, fruits, yeast, juice_type, sugar_amount, ingredients, steps, additives, full_process, ibu, ebc, secondary_startdate, secondary_additions, secondary_notes, conditioning_startdate, finished_date, packaged_volume_l, packaging_method, bottle_volume_l, keg_volume_l, package_count, carbonation_method, target_carbonation_volumes, priming_sugar_g, packaged_at, recipe_id"
+      "id, user_id, batchnummer, name, type, status, startdato, created_at, aktivt_kar, og, fg, abv, volume_l, beer_subtype, beer_style, kit_url, malts, hops, dry_hops, boil_time, boil_volume_l, base_liquid, base_liquid_amount, honey_type, honey_amount, fruits, yeast, yeast_package_count, juice_type, sugar_amount, ingredients, steps, additives, full_process, ibu, ebc, secondary_startdate, secondary_additions, secondary_notes, conditioning_startdate, finished_date, packaged_volume_l, packaging_method, bottle_volume_l, keg_volume_l, package_count, carbonation_method, target_carbonation_volumes, priming_sugar_g, packaged_at, recipe_id"
     )
     .eq("id", params.id)
     .maybeSingle();

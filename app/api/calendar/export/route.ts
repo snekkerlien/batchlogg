@@ -24,7 +24,14 @@ function formatAllDay(value: string) {
   return match ? `${match[1]}${match[2]}${match[3]}` : null;
 }
 
-function eventLines(uid: string, summary: string, start: string, allDay: boolean, url: string) {
+function eventLines(
+  uid: string,
+  summary: string,
+  start: string,
+  allDay: boolean,
+  url: string,
+  description?: string | null
+) {
   const dtStart = allDay ? `DTSTART;VALUE=DATE:${start}` : `DTSTART:${start}`;
   const endDate = allDay
     ? new Date(Date.UTC(Number(start.slice(0, 4)), Number(start.slice(4, 6)) - 1, Number(start.slice(6, 8)) + 1))
@@ -40,6 +47,7 @@ function eventLines(uid: string, summary: string, start: string, allDay: boolean
     dtStart,
     ...(dtEnd ? [dtEnd] : []),
     `SUMMARY:${escapeICalText(summary)}`,
+    ...(description ? [`DESCRIPTION:${escapeICalText(description)}`] : []),
     `URL:${url}`,
     "END:VEVENT",
   ];
@@ -94,6 +102,30 @@ async function loadUpcomingReminders(
   }
 }
 
+async function loadAllCalendarEvents(
+  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
+  userId: string
+) {
+  const rows: {
+    id: string;
+    event_date: string;
+    title: string;
+    description: string | null;
+  }[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await serviceRole
+      .from("calendar_events")
+      .select("id, event_date, title, description")
+      .eq("user_id", userId)
+      .order("event_date", { ascending: true })
+      .order("id", { ascending: true })
+      .range(offset, offset + 999);
+    if (error) return { rows: null, error };
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) return { rows, error: null };
+  }
+}
+
 export async function GET() {
   const { supabase, serviceRole } = supabaseServer();
   const {
@@ -106,13 +138,20 @@ export async function GET() {
   const denied = await premiumGateResponse(serviceRole, user.id);
   if (denied) return denied;
 
-  const [{ rows: batches, error: batchesError }, { rows: reminders, error: remindersError }] =
-    await Promise.all([
+  const [
+    { rows: batches, error: batchesError },
+    { rows: reminders, error: remindersError },
+    { rows: customEvents, error: customEventsError },
+  ] = await Promise.all([
       loadAllBatches(serviceRole, user.id),
       loadUpcomingReminders(serviceRole, user.id, new Date().toISOString()),
+      loadAllCalendarEvents(serviceRole, user.id),
   ]);
-  if (batchesError || remindersError) {
-    console.error("Could not load calendar export data", batchesError || remindersError);
+  if (batchesError || remindersError || customEventsError) {
+    console.error(
+      "Could not load calendar export data",
+      batchesError || remindersError || customEventsError
+    );
     return NextResponse.json({ error: "Could not export calendar" }, { status: 500 });
   }
 
@@ -145,6 +184,20 @@ export async function GET() {
         start,
         false,
         `${appUrl}/calendar`
+      )
+    );
+  }
+  for (const event of customEvents ?? []) {
+    const start = formatAllDay(event.event_date);
+    if (!start) continue;
+    lines.push(
+      ...eventLines(
+        `custom-${event.id}`,
+        event.title,
+        start,
+        true,
+        `${appUrl}/calendar`,
+        event.description
       )
     );
   }

@@ -45,6 +45,16 @@ interface Peer {
   avatar_url: string | null;
 }
 
+interface SupportConversation {
+  id: string;
+  feedbackCategory: string;
+  feedbackPreview: string;
+  feedbackUsername: string | null;
+  closedAt: string | null;
+  latest: Pick<CommunityMessage, "id" | "sender_id" | "body" | "created_at" | "read_at"> | null;
+  unreadCount: number;
+}
+
 export default function MessagesPage() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -61,6 +71,7 @@ export default function MessagesPage() {
       : undefined;
   const returnToQuery = returnTo ? `&return_to=${encodeURIComponent(returnTo)}` : "";
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [supportConversations, setSupportConversations] = useState<SupportConversation[]>([]);
   const [peer, setPeer] = useState<Peer | null>(null);
   const [messages, setMessages] = useState<CommunityMessage[]>([]);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
@@ -120,13 +131,26 @@ export default function MessagesPage() {
   }, [draftKey, draftReadyKey, messageText, t]);
 
   const loadInbox = useCallback(async () => {
-    const response = await fetch("/api/community/messages", {
-      cache: "no-store",
-      credentials: "include",
-    });
-    const data = await response.json();
+    const [response, supportResponse] = await Promise.all([
+      fetch("/api/community/messages", {
+        cache: "no-store",
+        credentials: "include",
+      }),
+      fetch("/api/community/support", {
+        cache: "no-store",
+        credentials: "include",
+      }),
+    ]);
+    const [data, supportData] = await Promise.all([
+      response.json(),
+      supportResponse.json(),
+    ]);
     if (!response.ok) throw new Error(data.error || t("Could not load inbox"));
-    setConversations(data.conversations);
+    if (!supportResponse.ok) {
+      throw new Error(supportData.error || t("Could not load support inbox."));
+    }
+    setConversations(data.conversations ?? []);
+    setSupportConversations(supportData.conversations ?? []);
   }, [t]);
 
   const loadConversation = useCallback(async (id: string, preserveOlder = false) => {
@@ -204,6 +228,18 @@ export default function MessagesPage() {
       document.removeEventListener("visibilitychange", refreshConversation);
     };
   }, [loadConversation, loadInbox, peerId, t]);
+
+  useEffect(() => {
+    if (peerId) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadInbox().catch((refreshError) => {
+          console.error("Could not refresh message inbox", refreshError);
+        });
+      }
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [loadInbox, peerId]);
 
   async function sendMessageText(text: string) {
     if (!peerId || !peer || !text.trim()) return;
@@ -337,7 +373,7 @@ export default function MessagesPage() {
         </div>
         <PageHeading
           title={t("Messages")}
-          subtitle={t("Private conversations with accepted friends.")}
+          subtitle={t("Private conversations with accepted friends. Support threads are separate.")}
         />
         {error && <p role="alert" className="mb-4 text-sm text-amber-300">{translateCommunityError(error, t)}</p>}
         {loadError && (
@@ -574,7 +610,7 @@ export default function MessagesPage() {
               </ul>
             ) : (
               <div className="rounded-xl border border-white/10 bg-white/5 p-8 text-center">
-                <p className="text-white/65">{t("No conversations yet. Find a brewer to start a conversation.")}</p>
+                <p className="text-white/65">{t("No private conversations yet. Find a brewer to start one.")}</p>
                 <button
                   type="button"
                   onClick={() => router.push("/community/friends")}
@@ -583,6 +619,73 @@ export default function MessagesPage() {
                   {t("Find brewers")}
                 </button>
               </div>
+            )}
+          </section>
+        )}
+        {!peerId && (
+          <section aria-labelledby="support-conversations-heading" className="mt-8">
+            <h2
+              id="support-conversations-heading"
+              className="mb-4 text-xl font-semibold text-green-300"
+            >
+              {t("Support conversations")}
+            </h2>
+            {supportConversations.length ? (
+              <ul className="space-y-2">
+                {supportConversations.map((conversation) => {
+                  const category =
+                    conversation.feedbackCategory === "suggestion"
+                      ? t("Suggestion")
+                      : conversation.feedbackCategory === "bug"
+                        ? t("Bug report")
+                        : t("Feedback");
+                  return (
+                    <li key={conversation.id}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(
+                            `/community/support/${encodeURIComponent(conversation.id)}?return_to=${encodeURIComponent("/community/messages")}`
+                          )
+                        }
+                        className={`w-full rounded-xl border p-4 text-left hover:bg-white/10 ${
+                          conversation.unreadCount > 0
+                            ? "border-green-400/40 bg-green-950/30"
+                            : "border-white/10 bg-white/5"
+                        }`}
+                      >
+                        <span className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold">
+                            {category}
+                            {conversation.feedbackUsername
+                              ? ` · ${conversation.feedbackUsername}`
+                              : ""}
+                          </span>
+                          <span className="flex items-center gap-2">
+                            {conversation.closedAt && (
+                              <span className="rounded-full bg-white/10 px-2 py-1 text-xs font-semibold text-white/70">
+                                {t("Closed ticket")}
+                              </span>
+                            )}
+                            {conversation.unreadCount > 0 && (
+                              <span className="rounded-full bg-green-600 px-2 py-1 text-xs font-bold">
+                                {conversation.unreadCount} {t("Unread")}
+                              </span>
+                            )}
+                          </span>
+                        </span>
+                        <span className="mt-1 block truncate text-sm text-white/60">
+                          {conversation.latest?.body || conversation.feedbackPreview}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="rounded-xl border border-white/10 bg-white/5 p-6 text-sm text-white/60">
+                {t("No support conversations yet.")}
+              </p>
             )}
           </section>
         )}

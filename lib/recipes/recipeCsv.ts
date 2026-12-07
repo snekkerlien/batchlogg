@@ -1,6 +1,15 @@
 type RecipeCsvRow = Record<string, string>;
 type RecipeInsertRow = Record<string, unknown>;
 
+function parseYeastPackageCount(value: string): number | null {
+  if (value.trim() === "") return null;
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < 1 || count > 2_147_483_647) {
+    throw new Error("Enter a whole number of yeast packages greater than 0.");
+  }
+  return count;
+}
+
 const recipeTypes = new Set([
   "Beer",
   "Braggot",
@@ -185,6 +194,9 @@ export function recipeCsvRowToInsert(
   }
   for (const field of stringFields) {
     if (field in csvRow) row[field] = csvRow[field] || null;
+  }
+  if ("yeast_package_count" in csvRow) {
+    row.yeast_package_count = parseYeastPackageCount(csvRow.yeast_package_count);
   }
   if ("had_secondary" in csvRow) {
     row.had_secondary = parseBoolean(csvRow.had_secondary);

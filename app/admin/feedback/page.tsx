@@ -146,6 +146,14 @@ console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
                 </p>
 
                 <div className="mt-5 flex items-center gap-3 text-sm">
+                  {item.user_id && (
+                    <Link
+                      href={`/community/support?feedback_id=${encodeURIComponent(item.id)}`}
+                      className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-semibold text-white/85 hover:bg-white/20"
+                    >
+                      Contact
+                    </Link>
+                  )}
                   <form action="/api/admin/feedback/add-to-roadmap" method="POST">
                     <input type="hidden" name="feedbackId" value={item.id} />
                     <button

@@ -10,6 +10,7 @@ import {
   BatchEditFruitFields,
 } from "./BatchEditAdditionFields";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 
 type MaltRow = {
   name: string;
@@ -67,6 +68,7 @@ type BatchEditRecord = {
   juice_type?: string | null;
   sugar_amount?: number | string | null;
   yeast?: string | null;
+  yeast_package_count?: number | null;
   ingredients?: IngredientRow[] | null;
   additives?: string | null;
   full_process?: string | null;
@@ -766,6 +768,7 @@ export default function BatchEditTypeFields({
           />
         </div>
       )}
+      <YeastPackageCountField defaultValue={batch.yeast_package_count} />
       <BatchEditAdditiveFields defaultValue={batch.additives ?? ""} />
       <div>
         <label className="mb-1 block font-semibold">{t("Full process")}</label>

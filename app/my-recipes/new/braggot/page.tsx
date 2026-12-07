@@ -6,6 +6,7 @@ import { submitRecipe } from "../submitRecipe";
 import MenuOverlay from "../../MenuOverlay";
 import BackButton from "../../BackButton";
 import FormField from "@/app/components/FormField";
+import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { UnitInput, UnitSymbol, useUnits } from "../../../components/Units";
 import RecipeAdditiveFields from "../RecipeAdditiveFields";
@@ -434,6 +435,7 @@ export default function NewBraggotRecipePage() {
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </FormField>
+          <YeastPackageCountField />
 
           {/* Additives */}
           <div>

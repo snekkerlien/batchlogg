@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import PageHeading from "@/app/components/PageHeading";
+import DatePickerInput from "@/app/components/DatePickerInput";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import BackButton from "@/app/batch-history/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
@@ -329,10 +330,10 @@ export default function KegPublicPage() {
     {t("Date")} {brewDate && <span className="opacity-70 ml-2">{formatAge(brewDate)}</span>}
   </span>
 
-  <input
+  <DatePickerInput
     type="date"
     value={brewDate}
-    onChange={(event) => setBrewDate(event.target.value)}
+    onValueChange={setBrewDate}
     className="w-full rounded-lg border border-white/20 bg-black/30 px-3 py-3 text-white outline-none focus:border-green-400"
   />
 </label>

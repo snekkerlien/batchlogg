@@ -11,6 +11,7 @@ import { isBeerStyle } from "@/lib/brewing/beerStyles";
 import { withOtherRecipeStyle } from "@/lib/recipes/otherRecipe";
 import { getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
 import { validatePublicMentions } from "@/lib/community/mentions";
+import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
 
 // -----------------------------
 // MAIN FUNCTION
@@ -86,6 +87,17 @@ export async function createRecipe(formData: FormData) {
   const full_process = formData.get("full_process") as string;
   const notes = formData.get("notes") as string;
   const yeast = formData.get("yeast") as string;
+  let yeast_package_count: number | null;
+  try {
+    yeast_package_count = parseYeastPackageCount(
+      formData.get("yeast_package_count")
+    );
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Invalid yeast package count.",
+    };
+  }
   if (
     type === "Beer" &&
     beerSubtype !== "all_grain" &&
@@ -318,6 +330,7 @@ export async function createRecipe(formData: FormData) {
     steps,
 
     yeast,
+    yeast_package_count,
     additives,
     full_process,
     notes,
