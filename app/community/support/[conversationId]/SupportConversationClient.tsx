@@ -9,6 +9,7 @@ import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { translateFeedbackCategory } from "@/lib/community/feedbackCategory";
 
 type SupportMessage = {
   id: string;
@@ -234,7 +235,7 @@ export default function SupportConversationClient({
         <PageHeading title={t("Feedback support")} />
         <p className="mt-4 text-center text-sm text-white/60">
           {t("Support conversation")}
-          {conversation?.feedbackCategory ? ` · ${t(conversation.feedbackCategory)}` : ""}
+          {conversation?.feedbackCategory ? ` · ${translateFeedbackCategory(conversation.feedbackCategory, t)}` : ""}
         </p>
 
         {loading ? (

@@ -15,8 +15,9 @@ node --experimental-strip-types --test "lib\i18n\*.test.mjs"
 ```
 
 The tests check locale keys, placeholders, literal translation calls, Academy
-content, dashboard messages, recipe types, profile achievement text, brewery
-product categories, guide content and conditioning form text. They also check
+content, dashboard messages, menu customizer labels, support feedback categories,
+recipe types, profile achievement text, brewery product categories, guide content
+and conditioning form text. They also check
 registered API error translations across account, authentication, batch,
 billing, brewing-profile, business, community, inventory, recipe, and shopping-list
 flows. They cannot verify translation quality or replace live UI checks.

@@ -14,6 +14,7 @@ import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import { translateCommunityError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { translateFeedbackCategory } from "@/lib/community/feedbackCategory";
 
 function getVisibleError(error: unknown, fallback: string): string {
   return error instanceof Error &&
@@ -634,12 +635,7 @@ export default function MessagesPage() {
             {supportConversations.length ? (
               <ul className="space-y-2">
                 {supportConversations.map((conversation) => {
-                  const category =
-                    conversation.feedbackCategory === "suggestion"
-                      ? t("Suggestion")
-                      : conversation.feedbackCategory === "bug"
-                        ? t("Bug report")
-                        : t("Feedback");
+                  const category = translateFeedbackCategory(conversation.feedbackCategory, t);
                   return (
                     <li key={conversation.id}>
                       <button
