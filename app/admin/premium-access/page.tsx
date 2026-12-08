@@ -113,7 +113,7 @@ export default async function PremiumAccessPage() {
 
   return (
     <main className="min-h-screen px-4 py-12 text-white sm:px-6">
-      <div className="relative mx-auto mt-12 max-w-6xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
+      <div className="relative mx-auto max-w-6xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
         <div className="absolute left-4 top-2 z-40 sm:top-4">
           <BackButton />
         </div>

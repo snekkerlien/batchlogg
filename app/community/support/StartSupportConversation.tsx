@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -71,7 +72,7 @@ export default function StartSupportConversation() {
   }, [feedbackId, retry, returnTo, router, t]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-6 text-white">
+    <PageLoading as="main" active={!error} className="flex min-h-screen items-center justify-center px-6 text-white">
       <div className="w-full max-w-lg rounded-xl border border-white/10 bg-black/60 p-6 text-center">
         <h1 className="text-xl font-semibold text-green-200">
           {t("Starting support conversation…")}
@@ -89,6 +90,6 @@ export default function StartSupportConversation() {
           </>
         )}
       </div>
-    </main>
+    </PageLoading>
   );
 }

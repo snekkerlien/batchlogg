@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabaseBrowser } from "../../lib/supabase/supabaseBrowser";
@@ -703,16 +704,16 @@ function removeDryHop(index: number) {
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center text-white">
+      <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
         <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
             {t("Loading recipes…")}
           </div>
-        </main>
+        </PageLoading>
     );
   }
 
   return (
-    <main className="min-h-screen px-3 py-6 text-white flex justify-center sm:px-6 sm:py-12">
+    <main className="min-h-screen px-3 pb-6 pt-12 text-white flex justify-center sm:px-6 sm:pb-12">
       <div className="bg-black/60 backdrop-blur-md p-4 sm:p-8 rounded-xl w-full max-w-3xl border border-white/10 relative pt-16 sm:pt-16">
 
         {/* TOP BAR */}

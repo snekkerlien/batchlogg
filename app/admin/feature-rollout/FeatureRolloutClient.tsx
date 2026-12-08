@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import type { FeatureToggle, FeatureToggleKey } from "@/lib/features/toggles";
 
@@ -61,11 +62,11 @@ export default function FeatureRolloutClient() {
 
   if (loading) {
     return (
-      <div className="text-center py-8">
+      <PageLoading as="div" className="text-center py-8">
         <div className="inline-block rounded-lg border border-white/10 bg-white/5 px-6 py-3">
           <p className="text-white/60">Loading feature toggles...</p>
         </div>
-      </div>
+      </PageLoading>
     );
   }
 

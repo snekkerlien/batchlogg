@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import BackButton from "@/app/components/BackButton";
@@ -56,9 +57,9 @@ export default function ChangelogClient() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-white">
+      <PageLoading as="main" className="flex min-h-screen items-center justify-center text-white">
         {t("Loading changelogs…")}
-      </main>
+      </PageLoading>
     );
   }
 

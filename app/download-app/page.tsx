@@ -29,7 +29,7 @@ export default async function DownloadAppPage() {
 
   return (
     <main className="min-h-screen px-2 py-12 text-white sm:px-6">
-      <div className="relative mx-auto mt-12 w-full max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-zinc-950/85 p-3 pt-16 shadow-2xl backdrop-blur-md sm:p-8 sm:pt-16">
+      <div className="relative mx-auto w-full max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-zinc-950/85 p-3 pt-16 shadow-2xl backdrop-blur-md sm:p-8 sm:pt-16">
         <DownloadAppTopBar />
 
         <section

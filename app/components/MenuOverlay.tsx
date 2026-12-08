@@ -320,7 +320,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
   if (!user) {
     if (editorPage) {
       return (
-        <main className="min-h-screen px-4 py-10 text-white">
+        <main className="min-h-screen px-4 pb-10 pt-12 text-white">
           <div className="relative mx-auto w-full max-w-3xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 text-center backdrop-blur-md">
             <div className="absolute left-4 top-3"><BackButton /></div>
             <PageHeading title={t("Edit menu")} />
@@ -497,7 +497,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
           style={{ top: menuPosition.top, right: menuPosition.right, maxWidth: menuPosition.maxWidth }}
         >
           <div>
-            {displayedGroups.map((group) => {
+            {displayedGroups.map((group, index) => {
               const expanded = group.id === "brewing" || expandedGroups.includes(group.id);
               const groupLabel = group.id.startsWith("custom-") ? group.label : t(group.label);
               const containsCurrentItem =
@@ -508,58 +508,70 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
                   key={group.id}
                   className="border-b border-white/10 py-1 last:border-b-0"
                 >
-                  {group.id === "brewing" ? (
-                    <h2 className="px-3 pb-1 text-xs font-semibold text-zinc-400">{groupLabel}</h2>
-                  ) : group.labelHref ? (
-                    <div className="flex min-h-10 items-center rounded-md hover:bg-white/5">
-                      <Link
-                        href={group.labelHref}
-                        onClick={() => setMenuOpen(false)}
-                        aria-current={pathname.startsWith("/admin") ? "page" : undefined}
-                        className={`flex min-h-10 flex-1 items-center rounded-md px-3 py-2 text-sm font-medium transition-colors hover:text-green-300 ${
-                          containsCurrentItem ? "text-green-300" : "text-white/80"
-                        }`}
-                      >
-                        {groupLabel}
-                      </Link>
+                  <div className="flex items-center gap-2">
+                    {group.id === "brewing" ? (
+                      <h2 className="min-w-0 flex-1 px-3 text-xs font-semibold text-zinc-400">{groupLabel}</h2>
+                    ) : group.labelHref ? (
+                      <div className="flex min-h-10 min-w-0 flex-1 items-center rounded-md hover:bg-white/5">
+                        <Link
+                          href={group.labelHref}
+                          onClick={() => setMenuOpen(false)}
+                          aria-current={pathname.startsWith("/admin") ? "page" : undefined}
+                          className={`flex min-h-10 flex-1 items-center rounded-md px-3 py-2 text-sm font-medium transition-colors hover:text-green-300 ${
+                            containsCurrentItem ? "text-green-300" : "text-white/80"
+                          }`}
+                        >
+                          {groupLabel}
+                        </Link>
+                        <button
+                          type="button"
+                          aria-label={pathname.startsWith("/admin")
+                            ? `${expanded ? "Collapse" : "Expand"} ${group.label} menu`
+                            : t(`${expanded ? "Collapse" : "Expand"} {group} menu`).replace(
+                                "{group}",
+                                groupLabel
+                              )}
+                          aria-expanded={expanded}
+                          onClick={() => setExpandedGroups((previous) =>
+                            expanded
+                              ? previous.filter((id) => id !== group.id)
+                              : [group.id]
+                          )}
+                          className="flex min-h-10 min-w-11 items-center justify-center rounded-md px-3 text-sm text-white/50 transition-colors hover:text-white"
+                        >
+                          <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        aria-label={pathname.startsWith("/admin")
-                          ? `${expanded ? "Collapse" : "Expand"} ${group.label} menu`
-                          : t(`${expanded ? "Collapse" : "Expand"} {group} menu`).replace(
-                              "{group}",
-                              groupLabel
-                            )}
                         aria-expanded={expanded}
                         onClick={() => setExpandedGroups((previous) =>
                           expanded
                             ? previous.filter((id) => id !== group.id)
                             : [group.id]
                         )}
-                        className="flex min-h-10 min-w-11 items-center justify-center rounded-md px-3 text-sm text-white/50 transition-colors hover:text-white"
+                        className={`flex min-h-10 min-w-0 flex-1 items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-white/5 ${
+                          containsCurrentItem ? "text-green-300" : "text-white/80"
+                        }`}
                       >
-                        <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+                        {groupLabel}
+                        <span aria-hidden="true" className="ml-3 text-sm text-white/50">
+                          {expanded ? "−" : "+"}
+                        </span>
                       </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => setExpandedGroups((previous) =>
-                        expanded
-                          ? previous.filter((id) => id !== group.id)
-                          : [group.id]
-                      )}
-                      className={`flex min-h-10 w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-white/5 ${
-                        containsCurrentItem ? "text-green-300" : "text-white/80"
-                      }`}
-                    >
-                      {groupLabel}
-                      <span aria-hidden="true" className="ml-3 text-sm text-white/50">
-                        {expanded ? "−" : "+"}
-                      </span>
-                    </button>
-                  )}
+                    )}
+                    {index === 0 && (
+                      <Link
+                        href="/menu-customization"
+                        onClick={() => setMenuOpen(false)}
+                        aria-label={t("Edit menu")}
+                        className="inline-flex min-h-8 shrink-0 items-center rounded border border-white/20 px-2 py-1 text-xs text-white/70 hover:bg-white/10"
+                      >
+                        {t("Edit")}
+                      </Link>
+                    )}
+                  </div>
                   {expanded && (
                     <nav aria-label={t("{group} navigation").replace("{group}", groupLabel)}
                       className={group.id === "brewing" ? "flex flex-col pb-1" : "pb-1 pl-3"}>
@@ -614,16 +626,6 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
             </button>
           </div>
 
-          <div className="flex justify-center border-t border-white/10 pt-2">
-            <Link
-              href="/menu-customization"
-              onClick={() => setMenuOpen(false)}
-              aria-label={t("Edit menu")}
-              className="rounded border border-white/20 px-2 py-1 text-xs text-white/70 hover:bg-white/10"
-            >
-              {t("Edit")}
-            </Link>
-          </div>
         </div>,
         document.body
       )}
@@ -633,7 +635,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
   if (!editorPage) return menu;
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className={`relative mx-auto w-full rounded-xl border border-white/10 bg-black/60 p-4 pt-16 backdrop-blur-md sm:p-8 sm:pt-16 ${editingPreset !== undefined ? "max-w-5xl" : "max-w-3xl"}`}>
         <div className="absolute left-4 top-3 z-20"><BackButton /></div>
         <div className="absolute right-4 top-3 z-20">{menu}</div>

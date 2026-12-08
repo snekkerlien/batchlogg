@@ -25,8 +25,14 @@ through the site changelog unless explicitly asked.
 
 ## Pushing to Git or Tauri
 
-Only push to production. Do not push to preview branches or deployments; they
-are not necessary.
+**Never use preview branches or deployments.** Do not push to them, trigger
+them, or use preview URLs for testing or verification. Push website changes
+only to the production `main` branch.
+
+A Tauri release uses the production website and is triggered by pushing the
+matching `desktop-v*` tag; it does not require a push to the `tauri` branch.
+Do not push any additional branch without verifying that it is a production
+destination.
 
 Whenever a task includes pushing changes to Git and/or publishing a Tauri
 build, record the push in the dated internal log, even if the task does not

@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import QRCode from "qrcode";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -247,11 +248,11 @@ export default function KegPublicPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center text-white">
+      <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
         <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
           {t("Loading keg…")}
         </div>
-      </main>
+      </PageLoading>
     );
   }
 
@@ -259,7 +260,7 @@ export default function KegPublicPage() {
     if (loadError) {
       return (
         <main className="min-h-screen px-6 py-12 text-white">
-          <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto mt-20 sm:mt-24 relative">
+          <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto relative">
             <KegPageTopBar isLoggedIn={isLoggedIn} />
             <div role="alert">
               <PageHeading title={t("Keg")} subtitle={loadError} />
@@ -271,7 +272,7 @@ export default function KegPublicPage() {
 
     return (
       <main className="min-h-screen px-6 py-12 text-white">
-        <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto mt-20 sm:mt-24 relative">
+        <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto relative">
           <KegPageTopBar isLoggedIn={isLoggedIn} />
           <PageHeading
             title={t("Keg not found")}
@@ -284,7 +285,7 @@ export default function KegPublicPage() {
 
   return (
     <main className="min-h-screen px-6 py-12 text-white">
-      <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto mt-20 sm:mt-24 relative">
+      <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto relative">
         <KegPageTopBar isLoggedIn={isLoggedIn} />
         <PageHeading
           title={keg.name}

@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import PageHeading from "@/app/components/PageHeading";
@@ -227,17 +228,17 @@ export default function KegTrackerPage() {
 
   if (loading || !accessLoaded) {
     return (
-      <main className="min-h-screen flex items-center justify-center text-white">
+      <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
         <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
           {t("Loading kegs…")}
         </div>
-      </main>
+      </PageLoading>
     );
   }
 
   return (
     <main className="min-h-screen px-6 py-12 text-white">
-      <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto mt-20 sm:mt-24 relative">
+      <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto relative">
         {isLoggedIn === true && canManageKegs ? (
   <>
     <div className="absolute top-2 left-4 z-40 sm:top-4 flex gap-3">

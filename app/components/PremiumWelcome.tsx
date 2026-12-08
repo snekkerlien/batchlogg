@@ -53,12 +53,6 @@ const premiumFeatures = [
     description: "Save recipe snapshots as you edit, then view and compare earlier versions.",
     label: "Keep your recipe history",
   },
-  {
-    href: "/my-recipes",
-    title: "Recipe exports",
-    description: "Export recipes as JSON or CSV, plus BeerXML for beer and braggot or BeerJSON.",
-    label: "Take recipes with you",
-  },
 ] as const;
 
 export default function PremiumWelcome() {

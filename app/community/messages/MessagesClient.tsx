@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
@@ -359,7 +360,7 @@ export default function MessagesPage() {
   }
 
   if (loading) {
-    return <main className="flex min-h-screen items-center justify-center text-white">{t("Loading messages…")}</main>;
+    return <PageLoading as="main" className="flex min-h-screen items-center justify-center text-white">{t("Loading messages…")}</PageLoading>;
   }
 
   return (

@@ -202,7 +202,7 @@ export default function PremiumPage() {
 
   return (
     <main className="min-h-screen px-2 py-12 text-white sm:px-6">
-      <div className="relative mx-auto mt-12 max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-zinc-950/85 p-3 pt-16 shadow-2xl backdrop-blur-md sm:p-8 sm:pt-16">
+      <div className="relative mx-auto max-w-5xl overflow-hidden rounded-3xl border border-white/10 bg-zinc-950/85 p-3 pt-16 shadow-2xl backdrop-blur-md sm:p-8 sm:pt-16">
         <div className="absolute left-4 top-2 z-40 sm:top-4">
           <BackButton />
         </div>
@@ -306,63 +306,8 @@ export default function PremiumPage() {
           )}
         </section>
 
-        <section aria-labelledby="premium-features-heading" className="py-10 sm:py-12">
-          <div className="mb-6 flex flex-col gap-2 text-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-green-200/70">{t("Built for your next brew day")}</p>
-            <h2 id="premium-features-heading" className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              {t("What Premium unlocks")}
-            </h2>
-            <p className="mx-auto max-w-2xl text-sm leading-6 text-white/60">
-              {t("Spend less time working around limits and more time making better batches.")}
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
-              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-green-300/20 bg-green-300/10 text-sm font-bold text-green-200">01</span>
-              <h3 className="text-lg font-semibold text-white">{t("Room for more brewing")}</h3>
-              <p className="mt-2 text-sm leading-6 text-white/65">
-                {t("Get space for up to 20 vessels, more than three times the Free limit of 6. Keep more batches moving without clearing a vessel just to make room for your next brew.")}
-              </p>
-            </section>
-            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
-              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-blue-300/20 bg-blue-300/10 text-sm font-bold text-blue-200">02</span>
-              <h3 className="text-lg font-semibold text-white">{t("Plan and track with confidence")}</h3>
-              <p className="mt-2 text-sm leading-6 text-white/65">
-                {t("Plan with the full calendar and iCalendar export. Free includes the upcoming seven days. Get restock suggestions for low inventory, view gravity graphs and current ABV, and collaborate with shared vessels, notes, and activity history.")}
-              </p>
-            </section>
-            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
-              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-amber-300/20 bg-amber-300/10 text-sm font-bold text-amber-200">03</span>
-              <h3 className="text-lg font-semibold text-white">{t("Understand your brewing progress")}</h3>
-              <p className="mt-2 text-sm leading-6 text-white/65">
-                {t("See average ABV, attenuation, brew time, and packaged yield across batches. Compare outcomes with recipe targets, then explore monthly trends and totals by brew type to see how your process is changing.")}
-              </p>
-            </section>
-            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
-              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-purple-300/20 bg-purple-300/10 text-sm font-bold text-purple-200">04</span>
-              <h3 className="text-lg font-semibold text-white">{t("Unlimited recipes, with history")}</h3>
-              <p className="mt-2 text-sm leading-6 text-white/65">
-                {t("Save as many recipes as you need.")} {t("Free includes up to")} {FREE_RECIPE_LIMIT}. {t("Keep snapshots as recipes change and compare earlier versions. Export JSON or CSV, plus BeerXML for beer and braggot or BeerJSON for compatible brewing apps.")}
-              </p>
-            </section>
-            <section className="premium-feature-card relative isolate overflow-hidden rounded-2xl border border-pink-300/20 bg-gradient-to-br from-pink-300/[0.08] via-white/[0.04] to-white/[0.02] p-5 transition hover:border-pink-300/40 sm:col-span-2 sm:flex sm:items-center sm:gap-8 sm:p-7">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-20 -z-10 h-56 w-56 rounded-full bg-pink-300/[0.08] blur-3xl" />
-              <div className="shrink-0">
-                <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-pink-300/20 bg-pink-300/10 text-sm font-bold text-pink-200">05</span>
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pink-200/70">{t("Make it yours")}</p>
-              </div>
-              <div className="mt-4 sm:mt-0">
-                <h3 className="text-lg font-semibold text-white">{t("Put your recipe in the spotlight")}</h3>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-white/65">
-                  {t("Feature one of your public recipes on your profile, so visitors can find a brew you’re proud to share. The profile banner is available on Free too. Premium adds the featured recipe.")}
-                </p>
-              </div>
-            </section>
-          </div>
-        </section>
-
         {profile?.account_tier === "premium" && profile.premium_grant_source === "stripe" && (
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+          <div className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-6">
             <button
               type="button"
               disabled={busy}
@@ -534,6 +479,68 @@ export default function PremiumPage() {
           </div>
         )}
         {message && <p role="alert" className="mt-4 rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-center text-sm text-amber-100">{translateBillingError(message, t)}</p>}
+
+        <div className="mt-6 text-center text-sm text-white/65">
+          {t("Questions about Premium, cancellation, or refunds?")}{" "}
+          <Link href="/faq#premium" className="font-semibold text-green-200 underline underline-offset-4">
+            {t("Visit the Premium FAQ")}
+          </Link>
+        </div>
+
+        <section aria-labelledby="premium-features-heading" className="py-10 sm:py-12">
+          <div className="mb-6 flex flex-col gap-2 text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-green-200/70">{t("Built for your next brew day")}</p>
+            <h2 id="premium-features-heading" className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+              {t("What Premium unlocks")}
+            </h2>
+            <p className="mx-auto max-w-2xl text-sm leading-6 text-white/60">
+              {t("Spend less time working around limits and more time making better batches.")}
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
+              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-green-300/20 bg-green-300/10 text-sm font-bold text-green-200">01</span>
+              <h3 className="text-lg font-semibold text-white">{t("Room for more brewing")}</h3>
+              <p className="mt-2 text-sm leading-6 text-white/65">
+                {t("Get space for up to 20 vessels, more than three times the Free limit of 6. Keep more batches moving without clearing a vessel just to make room for your next brew.")}
+              </p>
+            </section>
+            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
+              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-blue-300/20 bg-blue-300/10 text-sm font-bold text-blue-200">02</span>
+              <h3 className="text-lg font-semibold text-white">{t("Plan and track with confidence")}</h3>
+              <p className="mt-2 text-sm leading-6 text-white/65">
+                {t("Plan with the full calendar and iCalendar export. Free includes the upcoming seven days. Get restock suggestions for low inventory, view gravity graphs and current ABV, and collaborate with shared vessels, notes, and activity history.")}
+              </p>
+            </section>
+            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
+              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-amber-300/20 bg-amber-300/10 text-sm font-bold text-amber-200">03</span>
+              <h3 className="text-lg font-semibold text-white">{t("Understand your brewing progress")}</h3>
+              <p className="mt-2 text-sm leading-6 text-white/65">
+                {t("See average ABV, attenuation, brew time, and packaged yield across batches. Compare outcomes with recipe targets, then explore monthly trends and totals by brew type to see how your process is changing.")}
+              </p>
+            </section>
+            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
+              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-purple-300/20 bg-purple-300/10 text-sm font-bold text-purple-200">04</span>
+              <h3 className="text-lg font-semibold text-white">{t("Unlimited recipes, with history")}</h3>
+              <p className="mt-2 text-sm leading-6 text-white/65">
+                {t("Save as many recipes as you need.")} {t("Free includes up to")} {FREE_RECIPE_LIMIT}. {t("Keep snapshots as recipes change and compare earlier versions.")}
+              </p>
+            </section>
+            <section className="premium-feature-card relative isolate overflow-hidden rounded-2xl border border-pink-300/20 bg-gradient-to-br from-pink-300/[0.08] via-white/[0.04] to-white/[0.02] p-5 transition hover:border-pink-300/40 sm:col-span-2 sm:flex sm:items-center sm:gap-8 sm:p-7">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-20 -z-10 h-56 w-56 rounded-full bg-pink-300/[0.08] blur-3xl" />
+              <div className="shrink-0">
+                <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-pink-300/20 bg-pink-300/10 text-sm font-bold text-pink-200">05</span>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pink-200/70">{t("Make it yours")}</p>
+              </div>
+              <div className="mt-4 sm:mt-0">
+                <h3 className="text-lg font-semibold text-white">{t("Put your recipe in the spotlight")}</h3>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-white/65">
+                  {t("Feature one of your public recipes on your profile, so visitors can find a brew you’re proud to share. The profile banner is available on Free too. Premium adds the featured recipe.")}
+                </p>
+              </div>
+            </section>
+          </div>
+        </section>
       </div>
     </main>
   );

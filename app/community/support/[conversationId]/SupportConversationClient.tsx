@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -222,7 +223,7 @@ export default function SupportConversationClient({
   }
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-4xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
         <div className="absolute left-4 top-4">
           <BackButton href={returnTo} />
@@ -237,9 +238,9 @@ export default function SupportConversationClient({
         </p>
 
         {loading ? (
-          <p role="status" className="py-8 text-center text-white/60">
+          <PageLoading as="p" role="status" className="py-8 text-center text-white/60">
             {t("Loading support conversation…")}
-          </p>
+          </PageLoading>
         ) : error && !conversation ? (
           <p role="alert" className="mt-6 rounded-lg border border-red-400/30 bg-red-950/30 p-4 text-red-200">
             {error}

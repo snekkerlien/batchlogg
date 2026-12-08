@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -159,7 +160,7 @@ export default function ShoppingListPage() {
 
   if (premiumRequired) {
     return (
-      <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+      <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
         <div className="relative mx-auto max-w-3xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 text-center backdrop-blur-md sm:p-8">
           <div className="absolute right-4 top-3"><MenuOverlay current="shopping-list" /></div>
           <PageHeading title={t("Shopping list")} subtitle={t("Plan ingredients for your next brew.")} />
@@ -281,7 +282,7 @@ export default function ShoppingListPage() {
   const checkedItems = items.filter((item) => item.is_checked);
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-4xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
         <div className="absolute left-4 top-3 z-20">
           <BackButton />
@@ -401,7 +402,7 @@ export default function ShoppingListPage() {
         </section>
 
         {loading ? (
-          <p className="py-8 text-center text-white/60">{t("Loading your list…")}</p>
+          <PageLoading as="p" className="py-8 text-center text-white/60">{t("Loading your list…")}</PageLoading>
         ) : items.length === 0 ? (
           <section className="rounded-xl border border-white/10 bg-white/5 p-6 text-center">
             <h2 className="font-semibold text-white">{t("Your shopping list is empty.")}</h2>

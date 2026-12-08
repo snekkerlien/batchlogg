@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
@@ -262,8 +263,8 @@ export default function BreweryManageClient() {
   }
 
   return (
-    <main className="min-h-screen px-2 py-10 text-white sm:px-6">
-      <div className="relative mx-auto mt-8 max-w-4xl rounded-xl border border-white/10 bg-black/60 p-3 pt-16 backdrop-blur-md sm:p-9 sm:pt-16">
+    <main className="min-h-screen px-2 pb-10 pt-12 text-white sm:px-6">
+      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-3 pt-16 backdrop-blur-md sm:p-9 sm:pt-16">
       <div className="absolute right-4 top-3 z-40"><MenuOverlay current="brewery" /></div>
       <div className="absolute left-4 top-3 z-40"><BackButton /></div>
         <PageHeading title={t("Business workspace")} subtitle={t("Manage your business page, product catalogue, team, and subscription separately from your personal brewing account.")} />
@@ -298,7 +299,7 @@ export default function BreweryManageClient() {
           </label>
         )}
 
-        {loading ? <p className="text-center text-white/65">{t("Loading your page…")}</p> : needsLogin ? (
+        {loading ? <PageLoading as="p" className="text-center text-white/65">{t("Loading your page…")}</PageLoading> : needsLogin ? (
           <p className="text-center text-white/75">
             <Link href="/auth/login" className="text-green-200 underline">{t("Log in")}</Link>
             {" "}{t("or")}{" "}

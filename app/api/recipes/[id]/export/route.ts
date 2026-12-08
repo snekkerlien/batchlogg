@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { premiumGateResponse } from "@/lib/auth/plan";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import {
   recipeToBeerJson,
@@ -32,9 +31,6 @@ export async function GET(
   if (authError || !user) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
-  const denied = await premiumGateResponse(serviceRole, user.id);
-  if (denied) return denied;
-
   const format = request.nextUrl.searchParams.get("format") ?? "json";
   if (!["json", "csv", "beerxml", "beerjson"].includes(format)) {
     return NextResponse.json(

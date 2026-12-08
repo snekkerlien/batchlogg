@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -105,9 +106,9 @@ export default function FriendsPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center text-white">
+      <PageLoading as="main" className="flex min-h-screen items-center justify-center text-white">
         {t("Loading friends…")}
-      </main>
+      </PageLoading>
     );
   }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
@@ -97,14 +98,14 @@ export default function AdminBreweriesClient() {
   const other = accounts.filter((account) => account.status !== "pending");
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
-      <div className="relative mx-auto mt-8 max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-9 sm:pt-16">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
+      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-9 sm:pt-16">
         <div className="absolute left-4 top-3 z-40"><BackButton /></div>
         <div className="absolute right-4 top-3 z-40"><MenuOverlay current="admin" /></div>
         <PageHeading title="Business accounts" subtitle="Review applications, grants, subscriptions, and reported product reviews." />
         {error && <p role="alert" className="mb-4 rounded-lg border border-red-400/30 bg-red-950/40 p-3 text-red-200">{error}</p>}
         {notice && <p role="status" className="mb-4 rounded-lg border border-green-400/30 bg-green-950/40 p-3 text-green-200">{notice}</p>}
-        {loading ? <p className="text-center text-white/60">Loading business accounts…</p> : (
+        {loading ? <PageLoading as="p" className="text-center text-white/60">Loading business accounts…</PageLoading> : (
           <div className="space-y-10">
             <section>
               <h2 className="mb-4 text-center text-xl font-semibold text-green-200">Pending applications ({pending.length})</h2>

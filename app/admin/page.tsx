@@ -147,7 +147,7 @@ export default async function AdminPage() {
 
   return (
     <main className="min-h-screen px-6 py-12 text-white">
-      <div className="relative mx-auto mt-12 max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
+      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
         <div className="absolute top-2 left-4 z-40 sm:top-4">
           <BackButton />
         </div>

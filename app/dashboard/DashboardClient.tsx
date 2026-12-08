@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useState, useEffect, useRef } from "react";
 import { motion, useAnimationControls } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -451,11 +452,11 @@ useEffect(() => {
 
   if (loading) {
   return (
-    <main className="min-h-screen flex items-center justify-center text-white">
+    <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
       <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
         {t("Loading dashboard…")}
       </div>
-    </main>
+    </PageLoading>
   );
 }
 
@@ -463,7 +464,7 @@ useEffect(() => {
 
   return (
     <div
-      className={`relative mx-auto mt-20 rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:mt-24 sm:p-8 sm:pt-16 ${
+      className={`relative mx-auto rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-8 sm:pt-16 ${
         vesselGridColumns >= 5
           ? "max-w-5xl"
           : vesselGridColumns === 4
@@ -478,7 +479,7 @@ useEffect(() => {
       )}
 
       {/* MENU */}
-      <div className="absolute top-4 right-4 z-50">
+      <div className="absolute right-4 top-2 z-50 sm:top-4">
         <MenuOverlay current="dashboard" />
       </div>
 

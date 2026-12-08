@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useState } from "react";
 import { useInventory } from "../../useInventory";
 import InventoryList from "../../InventoryList";
@@ -87,7 +88,7 @@ export default function CategoryPage({ params }: { params: { name: string } }) {
               </div>
             )}
             {loading ? (
-              <p className="opacity-60 text-center mt-10">{t("Loading…")}</p>
+              <PageLoading as="p" className="opacity-60 text-center mt-10">{t("Loading…")}</PageLoading>
             ) : filtered.length === 0 ? (
               <p className="opacity-60 text-center mt-10">
                 {t("No items in this category.")}

@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BackButton from "@/app/components/BackButton";
@@ -593,11 +594,11 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center text-white">
+      <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
         <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
           {t("Loading settings…")}
         </div>
-      </main>
+      </PageLoading>
     );
   }
 

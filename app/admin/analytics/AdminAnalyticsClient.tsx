@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
@@ -221,7 +222,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
 
   return (
     <main className="min-h-screen px-5 py-12 text-white">
-      <div className="relative mx-auto mt-12 max-w-5xl rounded-xl border border-white/20 bg-zinc-950/95 p-6 pt-16 shadow-2xl backdrop-blur-xl sm:p-10">
+      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/20 bg-zinc-950/95 p-6 pt-16 shadow-2xl backdrop-blur-xl sm:p-10">
         {!sponsorToken && (
           <>
             <div className="absolute left-4 top-4">
@@ -237,7 +238,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
         {!sponsorToken && <SponsorAnalyticsLinks />}
         {error && <p role="alert" className="mb-5 rounded border border-red-400/50 bg-red-950/80 p-3 text-red-100">{error}</p>}
         {loading ? (
-          <p className="text-center text-white/80">Loading analytics…</p>
+          <PageLoading as="p" className="text-center text-white/80">Loading analytics…</PageLoading>
         ) : metrics && (
           <>
             <section aria-labelledby="audience-heading">

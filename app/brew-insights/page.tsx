@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -383,7 +384,7 @@ export default function BrewInsightsPage() {
   }
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
         <div className="absolute left-4 top-3 z-20">
           <BackButton />
@@ -413,7 +414,7 @@ export default function BrewInsightsPage() {
           </p>
         )}
         {!premiumRequired && loading ? (
-          <p className="py-12 text-center text-white/60">{t("Loading your brewing history…")}</p>
+          <PageLoading as="p" className="py-12 text-center text-white/60">{t("Loading your brewing history…")}</PageLoading>
         ) : !premiumRequired && batches.length === 0 ? (
           <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-center">
             <p className="text-white/70">{t("Log a batch to start building your brewing insights.")}</p>

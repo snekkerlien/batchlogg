@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -259,11 +260,11 @@ const secondary = batchesRaw
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center text-white">
+      <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
         <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
           {t("Loading…")}
         </div>
-      </main>
+      </PageLoading>
     );
   }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useState, useEffect } from "react";
 import BackButton from "./BackButton";
 import MenuOverlay from "../components/MenuOverlay";
@@ -226,9 +227,9 @@ useEffect(() => {
           )}
           {inventoryBrowserActive &&
             (loading ? (
-              <p role="status" className="py-8 text-center text-sm text-white/60">
+              <PageLoading as="p" role="status" className="py-8 text-center text-sm text-white/60">
                 {t("Loading inventory…")}
-              </p>
+              </PageLoading>
             ) : loadError ? (
               <p className="py-8 text-center text-sm text-white/60">
                 {t("Inventory search is unavailable until items load.")}
@@ -407,7 +408,7 @@ useEffect(() => {
         )}
 
         {loading ? (
-          <p className="opacity-60 text-center mt-10">{t("Loading…")}</p>
+          <PageLoading as="p" className="opacity-60 text-center mt-10">{t("Loading…")}</PageLoading>
         ) : loadError ? (
           <p className="opacity-60 mb-10 text-center">
             {t("Low-stock items are unavailable until inventory loads.")}

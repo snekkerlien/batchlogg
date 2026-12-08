@@ -68,7 +68,7 @@ export default async function RoadmapPage({
   }, {} as Record<string, any[]>);
 
   return (
-    <main className="min-h-screen px-4 py-8 text-white sm:px-6 sm:py-12">
+    <main className="min-h-screen px-4 pb-8 pt-12 text-white sm:px-6 sm:pb-12">
       <div className="relative mx-auto mb-8 max-w-7xl pt-14 sm:pt-0">
         <h1 className="text-center text-3xl font-bold text-green-300">Roadmap</h1>
         <div className="absolute left-0 top-0 z-40">

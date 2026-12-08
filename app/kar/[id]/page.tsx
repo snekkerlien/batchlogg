@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -431,11 +432,11 @@ export default function KarPage({ params }: { params: { id: string } }) {
 
   if (loading) {
   return (
-    <main className="min-h-screen flex items-center justify-center text-white">
+    <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
       <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
         {t("Loading…")}
       </div>
-    </main>
+    </PageLoading>
   );
 }
 
@@ -448,9 +449,9 @@ export default function KarPage({ params }: { params: { id: string } }) {
 
   if (karLoading) {
   return (
-    <main className="min-h-screen flex items-center justify-center text-white">
+    <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
       <h1 className="text-2xl font-bold">{t("Loading...")}</h1>
-    </main>
+    </PageLoading>
   );
 }
 

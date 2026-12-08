@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import BackButton from "@/app/components/BackButton";
@@ -236,11 +237,11 @@ export default function AccountPage() {
   }
   if (loading || (!profile && !loadError)) {
   return (
-    <main className="min-h-screen flex items-center justify-center text-white">
+    <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
       <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
         <p role="status">{t("Loading account…")}</p>
       </div>
-    </main>
+    </PageLoading>
   );
 }
 

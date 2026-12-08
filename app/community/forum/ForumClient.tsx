@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -1390,7 +1391,7 @@ export default function ForumClient({ threadId }: { threadId?: string }) {
             </div>
           )}
           {loading ? (
-            <p className="py-8 text-center text-white/60">{t(threadId ? "Loading discussion…" : "Loading discussions…")}</p>
+            <PageLoading as="p" className="py-8 text-center text-white/60">{t(threadId ? "Loading discussion…" : "Loading discussions…")}</PageLoading>
           ) : visibleTopics.length === 0 ? (
             <p className="py-8 text-center text-white/60">
               {linkedTopicId && topics.length === 0

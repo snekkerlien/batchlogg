@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabaseBrowser } from "../../../lib/supabase/supabaseBrowser";
@@ -60,9 +61,9 @@ export default function RecipeNotesPage({ params }: { params: { id: string } }) 
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center text-white">
+      <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
         {t("Loading recipe…")}
-      </main>
+      </PageLoading>
     );
   }
 
@@ -75,7 +76,7 @@ export default function RecipeNotesPage({ params }: { params: { id: string } }) 
   }
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-4xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8">
         <div className="absolute left-4 top-3"><BackButton /></div>
         <div className="absolute right-4 top-3"><MenuOverlay /></div>

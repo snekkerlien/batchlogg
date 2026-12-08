@@ -13,6 +13,26 @@ npm run dev
 
 The app uses Next.js and Supabase. Configure the required environment variables in `.env.local` before running it locally.
 
+### Page loading and browser tests
+
+Use `PageLoading` from `app/components/PageLoading` for page-level loading
+placeholders. It hides the service notice while preserving its space. Set `as`
+to `main`, `p`, or `div` to preserve the intended element, and use `active`
+when the placeholder can remain mounted after loading finishes. The root
+`app/loading.tsx` provides the same behavior for streamed route loads. Do not
+use `PageLoading` for independently loading widgets inside an already usable page.
+
+To run the service notice browser tests, start the local development server
+with `.env.local` configured, then run:
+
+```powershell
+npx playwright install chromium
+npm run test:browser
+```
+
+The tests run only against `localhost:3000`, mock the service notice and
+account data, and do not require a real user account.
+
 ## Production domain
 
 The public site is `https://batchlogg.com`. Set `NEXT_PUBLIC_APP_URL` to that

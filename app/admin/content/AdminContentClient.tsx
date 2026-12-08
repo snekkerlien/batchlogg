@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import BackButton from "@/app/components/BackButton";
 import DatePickerInput from "@/app/components/DatePickerInput";
@@ -173,7 +174,7 @@ export function AdminContentClient() {
 
   return (
     <main className="min-h-screen px-5 py-12 text-white">
-      <div className="relative mx-auto mt-12 max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10">
+      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10">
         <div className="absolute left-4 top-4">
           <BackButton />
         </div>
@@ -224,7 +225,7 @@ export function AdminContentClient() {
                 hidden={!showSavedChangelogs}
                 className="mt-3 max-h-72 space-y-2 overflow-y-auto border-t border-white/10 pt-3"
               >
-                {loading ? <p className="text-sm text-white/60">Loading…</p> : changelog.length === 0 ? (
+                {loading ? <PageLoading as="p" className="text-sm text-white/60">Loading…</PageLoading> : changelog.length === 0 ? (
                   <p className="text-sm text-white/60">No saved changelogs yet.</p>
                 ) : (
                   <ul className="space-y-2">
@@ -293,7 +294,7 @@ export function AdminContentClient() {
                 hidden={!showSavedAnnouncements}
                 className="mt-3 max-h-72 space-y-2 overflow-y-auto border-t border-white/10 pt-3"
               >
-                {loading ? <p className="text-sm text-white/60">Loading…</p> : announcements.length === 0 ? (
+                {loading ? <PageLoading as="p" className="text-sm text-white/60">Loading…</PageLoading> : announcements.length === 0 ? (
                   <p className="text-sm text-white/60">No saved announcements yet.</p>
                 ) : (
                   <ul className="space-y-2">

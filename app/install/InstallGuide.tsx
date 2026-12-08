@@ -12,7 +12,7 @@ export default function InstallGuide() {
   const [platform, setPlatform] = useState<MobilePlatform | null>(null);
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6 sm:py-16">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6 sm:pb-16">
       <article className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-zinc-950/90 p-6 shadow-2xl backdrop-blur-md sm:p-10">
         <header className="text-center">
           <Image

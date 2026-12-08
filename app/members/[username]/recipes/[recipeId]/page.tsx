@@ -160,7 +160,7 @@ export default async function RecipeNotesPage({
   const notes = viewingOwnProfile ? recipe.notes_log || [] : [];
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-4xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8">
         <PublicPageNavigation current="profiles" />
         <PageHeading

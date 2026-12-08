@@ -36,6 +36,16 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Leave a 12px gap to pages with 48px top padding, including while they load. */
+.site-banners:has(> [data-site-status]) {
+  transform: translateY(36px);
+}
+
+/* Page-level loading placeholders hide the notice without changing layout. */
+body:has(#main-content [data-page-loading]) .site-banners > [data-site-status] {
+  visibility: hidden;
+}
+
 .app-background-image {
   background-color: #000;
   background-position: center top;

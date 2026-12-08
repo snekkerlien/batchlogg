@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -277,7 +278,7 @@ export default function BatchInsightsPage() {
   ].filter((note): note is string => note !== null);
 
   return (
-    <main className="min-h-screen px-4 py-10 text-white sm:px-6">
+    <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-4xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
         <div className="absolute left-4 top-3 z-20">
           <BackButton />
@@ -299,9 +300,9 @@ export default function BatchInsightsPage() {
         )}
 
         {loading ? (
-          <p role="status" className="py-12 text-center text-white/60">
+          <PageLoading as="p" role="status" className="py-12 text-center text-white/60">
             {t("Loading batch results…")}
-          </p>
+          </PageLoading>
         ) : error ? (
           <section className="rounded-xl border border-amber-400/30 bg-amber-950/30 p-5">
             <p role="alert" className="text-sm text-amber-100">{error}</p>

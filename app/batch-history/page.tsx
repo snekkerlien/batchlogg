@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { Suspense, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -387,11 +388,11 @@ function BatchHistoryContent() {
 
   if (loading) {
   return (
-    <main className="min-h-screen flex items-center justify-center text-white">
+    <PageLoading as="main" className="min-h-screen flex items-center justify-center text-white">
       <div className="bg-black/60 backdrop-blur-md px-6 py-4 rounded-xl border border-white/10">
         {t("Loading batches…")}
       </div>
-    </main>
+    </PageLoading>
   );
 }
 
@@ -1341,9 +1342,9 @@ export default function BatchHistoryPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center text-white">
+        <PageLoading as="main" className="flex min-h-screen items-center justify-center text-white">
           {t("Loading batch history…")}
-        </main>
+        </PageLoading>
       }
     >
       <BatchHistoryContent />

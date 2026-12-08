@@ -1,5 +1,6 @@
 "use client";
 
+import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
@@ -81,7 +82,7 @@ export default function MyModerationPage() {
 
   return (
     <main className="min-h-screen px-4 py-12 text-white sm:px-6">
-      <div className="relative mx-auto mt-12 max-w-3xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
+      <div className="relative mx-auto max-w-3xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
         <div className="absolute left-4 top-4">
           <BackButton />
         </div>
@@ -95,7 +96,7 @@ export default function MyModerationPage() {
         {error && <p role="alert" className="mb-4 rounded-lg bg-red-900/40 p-3 text-sm text-red-100">{translateAccountProfileError(error, t)}</p>}
         {notice && <p role="status" className="mb-4 rounded-lg bg-green-900/40 p-3 text-sm text-green-100">{notice}</p>}
         {loading ? (
-          <p role="status" className="text-center text-white/60">{t("Loading moderation history…")}</p>
+          <PageLoading as="p" role="status" className="text-center text-white/60">{t("Loading moderation history…")}</PageLoading>
         ) : actions.length === 0 ? (
           <p className="rounded-lg border border-white/10 bg-white/5 p-5 text-center text-white/60">
             {t("There are no moderation actions on your account.")}

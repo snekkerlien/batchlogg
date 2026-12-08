@@ -207,7 +207,7 @@ export default function MemberModerationClient() {
 
   return (
     <main className="min-h-screen px-3 py-12 text-white sm:px-6">
-      <div className="relative mx-auto mt-12 max-w-4xl rounded-xl border border-white/10 bg-black/60 p-4 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
+      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-4 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
         <div className="absolute left-4 top-4">
           <BackButton />
         </div>
