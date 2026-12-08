@@ -109,6 +109,18 @@ export default function TermsPage() {
           </p>
         </section>
 
+        <section className="mb-8 border-b border-white/10 pb-6 text-center">
+          <h2 className="text-lg font-semibold text-green-300 mb-3">
+            {t("6a. Premium subscriptions and refunds")}
+          </h2>
+          <p className="text-sm text-zinc-300 leading-relaxed mb-3">
+            {t("Refund requests are reviewed case by case. Applicable consumer rights are not affected.")}
+          </p>
+          <p className="text-sm text-zinc-300 leading-relaxed">
+            {t("Requesting a refund does not cancel your subscription. Cancel separately to stop future renewals.")}
+          </p>
+        </section>
+
         {/* TERMINATION */}
         <section className="mb-8 border-b border-white/10 pb-6 text-center">
           <h2 className="text-lg font-semibold text-green-300 mb-3">

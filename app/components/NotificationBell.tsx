@@ -9,6 +9,7 @@ import PublicMentionText from "@/app/components/PublicMentionText";
 import { forumTopicHref } from "@/lib/community/forumDraft";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { translateBatchError, translateCommunityError } from "@/lib/i18n/apiErrors";
+import { REFUND_STATUS_LABELS, type RefundRequestStatus } from "@/lib/billing/refundStatus";
 import {
   COMMUNITY_ACHIEVEMENT_TIERS,
   RATING_ACHIEVEMENT_TIERS,
@@ -74,12 +75,21 @@ interface AchievementNotification {
   read_at: string | null;
 }
 
+interface RefundNotification {
+  kind: "refund";
+  id: string;
+  status: RefundRequestStatus;
+  created_at: string;
+  read_at: string | null;
+}
+
 type Notification =
   | ForumReplyNotification
   | ForumLikeNotification
   | BatchReminderNotification
   | AchievementNotification
-  | SocialNotification;
+  | SocialNotification
+  | RefundNotification;
 
 function achievementName(name: string, t: (key: string) => string) {
   const known = [...COMMUNITY_ACHIEVEMENT_TIERS, ...RATING_ACHIEVEMENT_TIERS]
@@ -141,10 +151,10 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       setNotifications([]);
       setUnreadCount(0);
       seenAchievementIds.current = null;
-      return;
+      return true;
     }
 
-    const [forumResponse, batchResponse, socialResponse, achievementResponse] = await Promise.all([
+    const [forumResponse, batchResponse, socialResponse, achievementResponse, refundData] = await Promise.all([
       fetch("/api/community/notifications", {
         cache: "no-store",
         credentials: "include",
@@ -160,6 +170,16 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       fetch("/api/community/achievement-notifications", {
         cache: "no-store",
         credentials: "include",
+      }),
+      fetch("/api/billing/refund-notifications", {
+        cache: "no-store",
+        credentials: "include",
+      }).then(async (response): Promise<{ notifications: Omit<RefundNotification, "kind">[]; unreadCount: number }> => {
+        if (!response.ok) throw new Error(`Refund notification request failed (${response.status})`);
+        return response.json();
+      }).catch((refundError) => {
+        console.error("Could not load refund notifications", refundError);
+        return null;
       }),
     ]);
 
@@ -211,6 +231,10 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
         ...notification,
         kind: "achievement" as const,
       })),
+      ...(refundData?.notifications ?? []).map((notification) => ({
+        ...notification,
+        kind: "refund" as const,
+      })),
     ].sort((a, b) => {
       const aDate =
         a.kind === "batch_reminder" ? a.remind_at : a.created_at;
@@ -254,8 +278,10 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       forumData.unreadCount +
         batchData.unreadCount +
         socialData.unreadCount +
-        achievementData.unreadCount
+        achievementData.unreadCount +
+        (refundData?.unreadCount ?? 0)
     );
+    return refundData !== null;
   }, [t]);
 
   useEffect(() => {
@@ -263,8 +289,8 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
 
     async function refresh() {
       try {
-        await loadNotifications();
-        if (active) setError("");
+        const refundLoaded = await loadNotifications();
+        if (active) setError(refundLoaded ? "" : t("Refund notifications could not be loaded."));
       } catch (loadError) {
         console.error("Could not load notifications", loadError);
         if (active) setError(t("Notifications could not be loaded."));
@@ -399,7 +425,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
     setOpen(true);
     setLoading(true);
     void loadNotifications()
-      .then(() => setError(""))
+      .then((refundLoaded) => setError(refundLoaded ? "" : t("Refund notifications could not be loaded.")))
       .catch((loadError) => {
         console.error("Could not refresh notifications", loadError);
         setError(t("Notifications could not be loaded."));
@@ -414,6 +440,8 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
           ? "/api/community/notifications"
           : notification.kind === "achievement"
             ? "/api/community/achievement-notifications"
+            : notification.kind === "refund"
+              ? "/api/billing/refund-notifications"
             : notification.kind === "batch_reminder"
               ? "/api/batch-reminders"
               : "/api/community/social-notifications";
@@ -427,6 +455,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
               ? notification.notificationIds ?? [notification.id]
               : [notification.id],
           ...(notification.kind !== "achievement" &&
+            notification.kind !== "refund" &&
             notification.kind !== "social" &&
             notification.kind !== "batch_reminder" && {
               kind: notification.kind === "forum_like" ? "forum_like" : "forum_reply",
@@ -465,6 +494,8 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       );
     } else if (notification.kind === "achievement") {
       router.push("/my-account");
+    } else if (notification.kind === "refund") {
+      router.push("/premium#refund-status-heading");
     } else {
       router.push(
         notification.type === "friend_request"
@@ -498,6 +529,12 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
           body: JSON.stringify({ all: true }),
         }),
         fetch("/api/community/achievement-notifications", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ all: true }),
+        }),
+        fetch("/api/billing/refund-notifications", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
@@ -555,6 +592,10 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
           credentials: "include",
         }),
         fetch("/api/community/achievement-notifications", {
+          method: "DELETE",
+          credentials: "include",
+        }),
+        fetch("/api/billing/refund-notifications", {
           method: "DELETE",
           credentials: "include",
         }),
@@ -628,7 +669,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
         )}
       </button>
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
-        {unreadCount === 0
+        {error ? error : unreadCount === 0
           ? t("No unread notifications")
           : t(unreadCount === 1 ? "{count} unread notification" : "{count} unread notifications").replace("{count}", String(unreadCount))}
       </span>
@@ -686,7 +727,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
           )}
           {loading && notifications.length === 0 ? (
             <p className="px-2 py-4 text-sm text-white/60">{t("Loading…")}</p>
-          ) : notifications.length === 0 ? (
+          ) : notifications.length === 0 && error ? null : notifications.length === 0 ? (
             <p className="px-2 py-4 text-sm text-white/60">
               {t("You’re all caught up.")}
             </p>
@@ -767,6 +808,21 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
                         </span>
                         <span className="mt-1 block text-sm text-white/70">
                           {t("{category} · goal reached: {goal}").replace("{category}", achievementCategory(notification.category, t)).replace("{goal}", String(notification.goal))}
+                        </span>
+                        <span className="mt-2 block text-xs text-white/45">
+                          {new Date(notification.created_at).toLocaleString(
+                            language === "nb" ? "nb-NO" : "en-GB",
+                            { dateStyle: "medium", timeStyle: "short" }
+                          )}
+                        </span>
+                      </>
+                    ) : notification.kind === "refund" ? (
+                      <>
+                        <span className="block text-sm font-semibold text-green-300">
+                          {t("Your refund request status changed")}
+                        </span>
+                        <span className="mt-1 block text-sm text-white/70">
+                          {t(REFUND_STATUS_LABELS[notification.status])}
                         </span>
                         <span className="mt-2 block text-xs text-white/45">
                           {new Date(notification.created_at).toLocaleString(

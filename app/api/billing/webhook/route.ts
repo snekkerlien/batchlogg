@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getStripeClient } from "@/lib/billing/stripe";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { getMaxVessels } from "@/lib/vessels/limits";
+import { syncRefundEvent } from "@/lib/billing/refundSync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -122,7 +123,15 @@ export async function POST(request: NextRequest) {
   if (processedEvent) return NextResponse.json({ received: true });
 
   try {
-    if (event.type.startsWith("customer.subscription.")) {
+    if (
+      event.type === "refund.created" ||
+      event.type === "refund.updated" ||
+      event.type === "refund.failed" ||
+      event.type === "charge.refund.updated" ||
+      event.type === "charge.refunded"
+    ) {
+      await syncRefundEvent(getStripeClient(), serviceRole, event);
+    } else if (event.type.startsWith("customer.subscription.")) {
       const subscription = event.data.object as Stripe.Subscription;
       if (subscription.metadata.brewery_id) {
         await syncBrewerySubscription(serviceRole, subscription);

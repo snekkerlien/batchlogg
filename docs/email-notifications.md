@@ -1,8 +1,15 @@
-# Staff email notifications
+# Email notifications
 
 Staff email notifications are currently on hold until a verified sending
 domain is available. They are disabled unless `EMAIL_NOTIFICATIONS_ENABLED`
 is explicitly set to `true`.
+
+The same configuration sends refund-status updates to the requesting member's
+current account email. Refund status changes also create in-app notifications
+even when email is disabled or fails. Unsent status emails remain recorded;
+staff can retry them from Admin → Feedback after email is configured. Stripe
+webhook delivery retries enabled email failures, and provider idempotency keys
+reduce duplicate emails when webhook events are retried.
 
 When enabled, Batchlogg sends staff notifications through Resend when a member
 submits feedback, a community report is created, or a business-account

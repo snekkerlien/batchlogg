@@ -8,6 +8,9 @@ export default function SiteFooter() {
         <Link href="/about" className="underline hover:text-white">
           <TranslatedText text="About" />
         </Link>
+        <Link href="/faq" className="underline hover:text-white">
+          <TranslatedText text="FAQ" />
+        </Link>
         <Link href="/contact" className="underline hover:text-white">
           <TranslatedText text="Contact" />
         </Link>

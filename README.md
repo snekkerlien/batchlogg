@@ -29,6 +29,23 @@ updating it may require updating `STRIPE_WEBHOOK_SECRET`. Avoid enabling
 duplicate webhook deliveries. Verify sign-in, password reset, invitations,
 checkout, and the billing portal after deploying.
 
+Premium refund requests let members select a paid subscription payment. Staff
+review and approve or deny requests in Admin → Feedback, then issue refunds
+manually in Stripe. The tracker synchronizes processing, partial, successful,
+and failed refunds from Stripe; staff must verify existing refunds in Stripe
+before issuing another. Configure the Stripe webhook to receive `refund.created`,
+`refund.updated`, `refund.failed`, `charge.refund.updated`, and `charge.refunded`
+in addition to the existing subscription and checkout events. Notifications
+appear in-app and, when configured, by email. See
+[`docs/email-notifications.md`](./docs/email-notifications.md).
+
+Older requests without payment details require verification with the member.
+Stripe subscription search uses the `user_id` metadata added at checkout;
+payments from older unlinked subscriptions may need manual support. Apply
+`20261208000000_refund_request_status.sql`,
+`20261208010000_refund_request_payment_details.sql`, and
+`20261208020000_refund_status_sync.sql` in order before deploying this flow.
+
 The BrewCompanion recipe generator calls a separately hosted Cloudflare Worker.
 Its CORS configuration must allow `https://batchlogg.com` before the generator
 can be used from the new domain. Deploying the Next.js app does not update that

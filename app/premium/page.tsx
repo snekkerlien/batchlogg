@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
+import { submitRefundRequest } from "@/app/actions/feedback";
+import { formatStripeAmount } from "@/lib/billing/formatStripeAmount";
+import type { RefundPayment } from "@/lib/billing/refundPayments";
+import { REFUND_STATUS_LABELS, type RefundRequestStatus } from "@/lib/billing/refundStatus";
 import { FREE_RECIPE_LIMIT } from "@/lib/recipes/constants";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { translateBillingError } from "@/lib/i18n/apiErrors";
@@ -18,12 +22,33 @@ type BillingProfile = {
   stripe_subscription_status: string | null;
 };
 
+type RefundRequest = {
+  id: string;
+  status: RefundRequestStatus;
+  created_at: string;
+  payment: { amount: number; currency: string; paid_at: string; refunded_amount: number } | null;
+};
+
 export default function PremiumPage() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [profile, setProfile] = useState<BillingProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [refundRequestOpen, setRefundRequestOpen] = useState(false);
+  const [refundReason, setRefundReason] = useState("");
+  const [refundRequestSending, setRefundRequestSending] = useState(false);
+  const [refundRequestStatus, setRefundRequestStatus] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+  const [refundRequests, setRefundRequests] = useState<RefundRequest[]>([]);
+  const [refundRequestLoadError, setRefundRequestLoadError] = useState("");
+  const [refundPayments, setRefundPayments] = useState<RefundPayment[]>([]);
+  const [selectedRefundPayment, setSelectedRefundPayment] = useState("");
+  const [refundPaymentsLoading, setRefundPaymentsLoading] = useState(false);
+  const [refundPaymentsError, setRefundPaymentsError] = useState("");
+  const refundPaymentLoadId = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +76,21 @@ export default function PremiumPage() {
           premium_grant_source: data.premium_grant_source ?? null,
           stripe_subscription_status: data.stripe_subscription_status ?? null,
         });
+      }
+
+      try {
+        const refundsResponse = await fetch("/api/billing/refunds", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: "no-store",
+        });
+        if (!refundsResponse.ok) {
+          throw new Error(t("Could not load refund request status. Please reload."));
+        }
+        const refundsData = await refundsResponse.json() as { requests: RefundRequest[] };
+        if (active) setRefundRequests(refundsData.requests);
+      } catch (error) {
+        console.error("Could not load refund request statuses", error);
+        if (active) setRefundRequestLoadError(t("Could not load refund request status. Please reload."));
       }
     }
     loadPlan()
@@ -81,6 +121,82 @@ export default function PremiumPage() {
       console.error(`Could not open billing ${endpoint}`, error);
       setMessage(error instanceof Error ? error.message : t("Could not open billing"));
       setBusy(false);
+    }
+  }
+
+  async function sendRefundRequest(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setRefundRequestSending(true);
+    setRefundRequestStatus(null);
+    try {
+      const formData = new FormData();
+      formData.set("message", refundReason.trim());
+      formData.set("payment_id", selectedRefundPayment);
+      const result = await submitRefundRequest(formData);
+      if ("error" in result) {
+        setRefundRequestStatus({
+          ok: false,
+          text: result.error === "duplicate"
+            ? t("A refund request already exists for this payment. Contact us through Settings if you need help.")
+            : t("This payment cannot currently be requested. Refresh the form or contact us through Settings."),
+        });
+        return;
+      }
+      setRefundRequests((current) => [result.request, ...current]);
+      try {
+        const response = await fetch("/api/billing/refunds", { credentials: "include", cache: "no-store" });
+        if (!response.ok) throw new Error("Could not refresh refund request status");
+        const data = await response.json() as { requests: RefundRequest[] };
+        setRefundRequests(data.requests);
+      } catch (error) {
+        console.error("Could not refresh refund request status", error);
+        setRefundRequestLoadError(t("Could not load refund request status. Please reload."));
+      }
+      setRefundReason("");
+      setSelectedRefundPayment("");
+      setRefundRequestOpen(false);
+      setRefundRequestStatus({
+        ok: true,
+        text: result.syncFailed
+          ? t("Your refund request was saved, but its payment status could not be checked. Contact us through Settings.")
+          : result.notificationSent
+          ? t("Your refund request was saved for review.")
+          : t("Your refund request was saved, but the staff email notification could not be sent."),
+      });
+    } catch (error) {
+      console.error("Could not submit Premium refund request", error);
+      setRefundRequestStatus({
+        ok: false,
+        text: t("Could not send your refund request. Please try again."),
+      });
+    } finally {
+      setRefundRequestSending(false);
+    }
+  }
+
+  async function openRefundRequest() {
+    const loadId = ++refundPaymentLoadId.current;
+    setRefundRequestStatus(null);
+    setRefundRequestOpen(true);
+    setRefundPayments([]);
+    setSelectedRefundPayment("");
+    setRefundPaymentsError("");
+    setRefundPaymentsLoading(true);
+    try {
+      const response = await fetch("/api/billing/refund-payments", {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Could not load refund payments");
+      const data = await response.json() as { payments: RefundPayment[] };
+      if (loadId === refundPaymentLoadId.current) setRefundPayments(data.payments);
+    } catch (error) {
+      console.error("Could not load payments for refund request", error);
+      if (loadId === refundPaymentLoadId.current) {
+        setRefundPaymentsError(t("Could not load your payments. Close the form and try again."));
+      }
+    } finally {
+      if (loadId === refundPaymentLoadId.current) setRefundPaymentsLoading(false);
     }
   }
 
@@ -264,8 +380,157 @@ export default function PremiumPage() {
               {busy ? t("Opening cancellation…") : t("Cancel subscription")}
             </button>
             <p className="max-w-md text-center text-sm text-white/60">
-              {t("You’ll review and confirm cancellation securely with Stripe. Your Premium access will continue through the current billing period.")}
+              {t("You’ll review and confirm cancellation securely with Stripe. Cancellation timing depends on your subscription and Stripe settings.")}
             </p>
+          </div>
+        )}
+        {refundRequests.length > 0 && (
+          <section aria-labelledby="refund-status-heading" className="mt-4 rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            <h2 id="refund-status-heading" className="text-center text-lg font-semibold">
+              {t("Refund requests")}
+            </h2>
+            <ul className="mt-4 space-y-3">
+              {refundRequests.map((request) => (
+                <li
+                  key={request.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 p-4"
+                >
+                  <span className="font-medium">
+                    {t("Refund request")}
+                    {request.payment && (
+                      <span className="ml-2 text-sm font-normal text-white/60">
+                        {formatStripeAmount(request.payment.amount, request.payment.currency, language)}{" · "}
+                        {new Date(request.payment.paid_at).toLocaleDateString(language)}
+                        {request.payment.refunded_amount > 0 && (
+                          <>{" · "}{t("Already refunded: {amount}").replace("{amount}", formatStripeAmount(request.payment.refunded_amount, request.payment.currency, language))}</>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                  <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-sm">
+                    {t(REFUND_STATUS_LABELS[request.status])}
+                  </span>
+                  <time className="text-sm text-white/50">
+                    {new Date(request.created_at).toLocaleDateString()}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {refundRequestLoadError && (
+          <p role="alert" className="mt-4 text-center text-sm text-red-300">
+            {refundRequestLoadError}
+          </p>
+        )}
+        {profile?.stripe_subscription_status && (
+          <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            {!refundRequestOpen ? (
+              <button
+                type="button"
+                onClick={() => void openRefundRequest()}
+                className="min-h-12 rounded-xl border border-white/20 bg-white/10 px-5 py-3 font-semibold hover:bg-white/20"
+              >
+                {t("Request a refund")}
+              </button>
+            ) : (
+              <form onSubmit={sendRefundRequest} className="flex w-full max-w-md flex-col gap-3">
+                <h2 className="text-center text-lg font-semibold">{t("Refund request")}</h2>
+                <p className="text-center text-sm text-white/60">
+                  {t("Submitting a request does not automatically issue a refund or cancel your subscription. Cancel separately to stop future renewals.")}
+                </p>
+                <p className="text-center text-sm text-white/60">
+                  {t("Refund requests are reviewed case by case. Applicable consumer rights are not affected.")}
+                </p>
+                {refundPaymentsLoading ? (
+                  <p role="status" className="text-sm text-white/70">{t("Loading your payments…")}</p>
+                ) : refundPaymentsError ? (
+                  <p role="alert" className="text-sm text-red-400">{refundPaymentsError}</p>
+                ) : refundPayments.length === 0 ? (
+                  <p className="text-sm text-white/70">
+                    {t("No paid subscription payments were found. If a payment is missing, contact us through Settings.")}
+                    {" "}<Link href="/settings" className="text-green-200 underline">{t("Settings")}</Link>
+                  </p>
+                ) : (
+                  <>
+                    <label htmlFor="refund-payment" className="text-sm font-medium">
+                      {t("Which payment are you requesting a refund for?")}
+                    </label>
+                    <select
+                      id="refund-payment"
+                      value={selectedRefundPayment}
+                      onChange={(event) => setSelectedRefundPayment(event.target.value)}
+                      required
+                      disabled={refundRequestSending}
+                      className="rounded-lg border border-white/20 bg-zinc-900 p-3"
+                    >
+                      <option value="">{t("Choose a payment")}</option>
+                      {refundPayments.map((payment) => (
+                        <option key={payment.id} value={payment.id} disabled={!payment.selectable || payment.existingRequest}>
+                          {new Date(payment.paidAt * 1000).toLocaleDateString(language)}{" · "}
+                          {formatStripeAmount(payment.amount, payment.currency, language)}{" · "}
+                          {payment.id.slice(-8)}
+                          {payment.existingRequest
+                            ? ` · ${t("Request already submitted")}`
+                            : payment.pendingAmount > 0
+                              ? ` · ${t("Refund processing")}`
+                              : !payment.selectable
+                                ? ` · ${t("Unavailable for request")}`
+                                : payment.refundedAmount > 0
+                                  ? ` · ${t("Already refunded: {amount}").replace("{amount}", formatStripeAmount(payment.refundedAmount, payment.currency, language))}`
+                                  : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-white/60">
+                      {t("If a payment is missing or unavailable, contact us through Settings.")}
+                      {" "}<Link href="/settings" className="text-green-200 underline">{t("Settings")}</Link>
+                    </p>
+                  </>
+                )}
+                <label htmlFor="refund-reason" className="text-sm font-medium">
+                  {t("Tell us why you’re requesting a refund.")}
+                </label>
+                <textarea
+                  id="refund-reason"
+                  value={refundReason}
+                  onChange={(event) => setRefundReason(event.target.value)}
+                  required
+                  minLength={3}
+                  maxLength={2000}
+                  rows={4}
+                  className="rounded-lg border border-white/20 bg-black/40 p-3"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={refundRequestSending || refundPaymentsLoading || !!refundPaymentsError || !selectedRefundPayment}
+                    className="min-h-11 flex-1 rounded-xl border border-green-200/30 bg-green-500 px-4 py-2 font-semibold text-zinc-950 disabled:opacity-50"
+                  >
+                    {refundRequestSending ? t("Sending…") : t("Send refund request")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      refundPaymentLoadId.current += 1;
+                      setRefundRequestOpen(false);
+                    }}
+                    disabled={refundRequestSending}
+                    className="min-h-11 rounded-xl border border-white/20 bg-white/10 px-4 py-2 font-semibold disabled:opacity-50"
+                  >
+                    {t("Cancel")}
+                  </button>
+                </div>
+              </form>
+            )}
+            {refundRequestStatus && (
+              <p
+                role={refundRequestStatus.ok ? "status" : "alert"}
+                className={`text-center text-sm ${refundRequestStatus.ok ? "text-green-300" : "text-red-400"}`}
+              >
+                {refundRequestStatus.text}
+              </p>
+            )}
           </div>
         )}
         {message && <p role="alert" className="mt-4 rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-center text-sm text-amber-100">{translateBillingError(message, t)}</p>}
