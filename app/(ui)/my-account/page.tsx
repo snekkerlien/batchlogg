@@ -310,11 +310,11 @@ export default function AccountPage() {
           <Image
             src={profile.avatar_url || "/default-avatar.png"}
             alt=""
-            width={176}
-            height={176}
-            sizes="176px"
+            width={384}
+            height={384}
+            sizes="384px"
             unoptimized
-            className="w-44 h-44 rounded-full object-cover border border-white/20"
+            className="w-[384px] h-[384px] rounded-full object-cover border border-white/20"
           />
           <button
             onClick={() => setShowAvatarModal(true)}

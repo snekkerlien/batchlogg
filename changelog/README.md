@@ -9,8 +9,9 @@ tools, or `data/changelog.json`.
 - Create one Markdown file per date, named `YYYY-MM-DD.md`.
 - Filenames sort chronologically; read the latest dated entry first when
   updating this history.
-- If multiple snapshots are needed on the same date, append a sequence number,
-  for example `YYYY-MM-DD-02.md`.
+- If you push multiple times on the same day, update the existing entry for that date
+  instead of creating separate files like `YYYY-MM-DD-02.md` or `YYYY-MM-DD-03.md`.
+  Append new changes to the existing dated file.
 - Group notes by user-visible feature or behavior, not just by changed file.
   Mention required database migrations when relevant.
 

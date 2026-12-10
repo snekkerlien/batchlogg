@@ -282,11 +282,11 @@ const secondary = batchesRaw
                 : "/default-avatar.png"
             }
             alt=""
-            width={80}
-            height={80}
-            sizes="80px"
+            width={384}
+            height={384}
+            sizes="384px"
             unoptimized
-            className="h-20 w-20 rounded-full border border-white/20 object-cover"
+            className="h-[384px] w-[384px] rounded-full border border-white/20 object-cover"
           />
           <h1 className="text-2xl font-bold">{name}</h1>
           <p className="          text-sm font-semibold text-white/70">
@@ -470,11 +470,11 @@ const secondary = batchesRaw
         : "/default-avatar.png"
     }
     alt=""
-    width={176}
-    height={176}
-    sizes="176px"
+    width={384}
+    height={384}
+    sizes="384px"
     unoptimized
-    className="w-44 h-44 rounded-full object-cover object-center border border-white/20"
+    className="w-[384px] h-[384px] rounded-full object-cover object-center border border-white/20"
   />
 </div>
 

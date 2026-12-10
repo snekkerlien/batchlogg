@@ -166,24 +166,28 @@ export default function FriendsPage() {
           {data?.incoming.length ? (
             <ul className="space-y-2">
               {data.incoming.map(({ id, person }) => (
-                <li key={id} className="flex items-center justify-between gap-3 rounded-lg bg-white/5 p-3">
+                <li key={id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2 sm:gap-3 sm:p-3">
                   <PersonLink person={person} />
-                  <div className="flex gap-2">
+                  <div className="flex gap-1 sm:gap-2">
                     <button
                       type="button"
                       disabled={!!busyId}
                       onClick={() => perform("respond", { requestId: id, reason: "accept" })}
-                      className="rounded-lg bg-green-700 px-3 py-2 text-sm font-semibold hover:bg-green-600 disabled:opacity-50"
+                      title={t("Accept")}
+                      className="rounded-lg bg-green-700 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm font-semibold hover:bg-green-600 disabled:opacity-50"
                     >
-                      {t("Accept")}
+                      <span className="hidden sm:inline">{t("Accept")}</span>
+                      <span className="sm:hidden">✓</span>
                     </button>
                     <button
                       type="button"
                       disabled={!!busyId}
                       onClick={() => perform("respond", { requestId: id, reason: "decline" })}
-                      className="rounded-lg border border-white/20 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50"
+                      title={t("Decline")}
+                      className="rounded-lg border border-white/20 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm hover:bg-white/10 disabled:opacity-50"
                     >
-                      {t("Decline")}
+                      <span className="hidden sm:inline">{t("Decline")}</span>
+                      <span className="sm:hidden">✕</span>
                     </button>
                   </div>
                 </li>
@@ -197,31 +201,37 @@ export default function FriendsPage() {
           {data?.friends.length ? (
             <ul className="space-y-2">
               {data.friends.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-3 rounded-lg bg-white/5 p-3">
+                <li key={person.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2 sm:gap-3 sm:p-3">
                   <PersonLink person={person} />
-                  <div className="flex gap-2">
+                  <div className="flex gap-1 sm:gap-2">
                     <button
                       type="button"
                       onClick={() => router.push(`/community/messages?peer_id=${person.id}`)}
-                      className="rounded-lg border border-green-500/40 bg-green-800/50 px-3 py-2 text-sm font-semibold hover:bg-green-700"
+                      title={t("Message")}
+                      className="rounded-lg border border-green-500/40 bg-green-800/50 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm font-semibold hover:bg-green-700"
                     >
-                      {t("Message")}
+                      <span className="hidden sm:inline">{t("Message")}</span>
+                      <span className="sm:hidden">💬</span>
                     </button>
                     <button
                       type="button"
                       disabled={!!busyId}
                       onClick={() => setPendingAction({ action: "remove", person })}
-                      className="rounded-lg border border-white/20 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50"
+                      title={t("Unfriend")}
+                      className="rounded-lg border border-white/20 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm hover:bg-white/10 disabled:opacity-50"
                     >
-                      {t("Unfriend")}
+                      <span className="hidden sm:inline">{t("Unfriend")}</span>
+                      <span className="sm:hidden">🚷</span>
                     </button>
                     <button
                       type="button"
                       disabled={!!busyId}
                       onClick={() => setPendingAction({ action: "block", person })}
-                      className="rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-200 hover:bg-red-950/50 disabled:opacity-50"
+                      title={t("Block")}
+                      className="rounded-lg border border-red-500/30 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm text-red-200 hover:bg-red-950/50 disabled:opacity-50"
                     >
-                      {t("Block")}
+                      <span className="hidden sm:inline">{t("Block")}</span>
+                      <span className="sm:hidden">🚫</span>
                     </button>
                   </div>
                 </li>
@@ -235,15 +245,17 @@ export default function FriendsPage() {
           {data?.outgoing.length ? (
             <ul className="space-y-2">
               {data.outgoing.map(({ id, person }) => (
-                <li key={id} className="flex items-center justify-between gap-3 rounded-lg bg-white/5 p-3">
+                <li key={id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2 sm:gap-3 sm:p-3">
                   <PersonLink person={person} />
                   <button
                     type="button"
                     disabled={!!busyId}
                     onClick={() => perform("cancel", { requestId: id })}
-                    className="rounded-lg border border-white/20 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50"
+                    title={t("Cancel request")}
+                    className="rounded-lg border border-white/20 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm hover:bg-white/10 disabled:opacity-50"
                   >
-                    {t("Cancel request")}
+                    <span className="hidden sm:inline">{t("Cancel request")}</span>
+                    <span className="sm:hidden">✕</span>
                   </button>
                 </li>
               ))}
@@ -262,15 +274,17 @@ export default function FriendsPage() {
           />
           <ul className="space-y-2">
             {discoverable.slice(0, 50).map((person) => (
-              <li key={person.id} className="flex items-center justify-between gap-3 rounded-lg bg-white/5 p-3">
+              <li key={person.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2 sm:gap-3 sm:p-3">
                 <PersonLink person={person} />
                 <button
                   type="button"
                   disabled={!!busyId}
                   onClick={() => perform("request", { userId: person.id })}
-                  className="rounded-lg border border-white/20 px-3 py-2 text-sm font-semibold hover:bg-white/10 disabled:opacity-50"
+                  title={t("Add friend")}
+                  className="rounded-lg border border-white/20 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm font-semibold hover:bg-white/10 disabled:opacity-50"
                 >
-                  {t("Add friend")}
+                  <span className="hidden sm:inline">{t("Add friend")}</span>
+                  <span className="sm:hidden">➕</span>
                 </button>
               </li>
             ))}
@@ -285,15 +299,17 @@ export default function FriendsPage() {
           {data?.blocked.length ? (
             <ul className="space-y-2">
               {data.blocked.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-3 rounded-lg bg-white/5 p-3">
+                <li key={person.id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2 sm:gap-3 sm:p-3">
                   <PersonLink person={person} />
                   <button
                     type="button"
                     disabled={!!busyId}
                     onClick={() => perform("unblock", { userId: person.id })}
-                    className="rounded-lg border border-white/20 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-50"
+                    title={t("Unblock")}
+                    className="rounded-lg border border-white/20 px-1.5 py-0.5 text-xs sm:px-3 sm:py-2 sm:text-sm hover:bg-white/10 disabled:opacity-50"
                   >
-                    {t("Unblock")}
+                    <span className="hidden sm:inline">{t("Unblock")}</span>
+                    <span className="sm:hidden">✓</span>
                   </button>
                 </li>
               ))}
@@ -322,7 +338,7 @@ export default function FriendsPage() {
 
 function PersonLink({ person }: { person: Person }) {
   return (
-    <Link href={`/members/${encodeURIComponent(person.username)}`} className="flex min-w-0 items-center gap-3">
+    <Link href={`/members/${encodeURIComponent(person.username)}`} className="flex min-w-0 items-center gap-1 sm:gap-3">
       <Image
         src={person.avatar_url || "/default-avatar.png"}
         alt=""
@@ -330,9 +346,9 @@ function PersonLink({ person }: { person: Person }) {
         height={40}
         sizes="40px"
         unoptimized
-        className="h-10 w-10 rounded-full border border-white/20 object-cover"
+        className="h-10 w-10 shrink-0 rounded-full border border-white/20 object-cover"
       />
-      <span className="truncate font-medium">{person.username}</span>
+      <span className="font-medium">{person.username}</span>
     </Link>
   );
 }
