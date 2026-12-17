@@ -48,6 +48,13 @@ const exploreLinks = [
     icon: icon(<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />),
   },
   {
+    href: "/connect",
+    title: "Batchlogg Connect",
+    text: "Connect your brewing equipment to Batchlogg.",
+    cta: "Download Batchlogg Connect",
+    icon: icon(<><rect x="3" y="6" width="18" height="13" rx="2" /><path d="m9 6 1.5-2h3L15 6" /><circle cx="12" cy="12.5" r="3" /></>),
+  },
+  {
     href: "/contact",
     title: "Questions and feedback",
     text: "Find the right way to get in touch, with or without a Batchlogg account.",
