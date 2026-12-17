@@ -18,8 +18,12 @@ Working in the Tauri app:
 - **Windows integration:** system tray icon, optional close-to-tray, optional start with Windows (starts hidden in the tray), single instance.
 - **Wi‑Fi receiver:** listens on port 8085 on all network interfaces. It accepts iSpindel and GravityMon JSON at `/readings` (or `/`) and Brewfather Custom Stream JSON at `/stream?id=local`. The Brewfather `id` query value is accepted but ignored. Brewfather gravity is required; temperature is optional. SG and Plato gravity, Celsius/Fahrenheit/Kelvin temperatures, battery, and RSSI are supported. Brewfather readings are sampled at most once every 15 minutes per device, matching its documented limit. The dashboard shows both receiver addresses. Windows may ask to allow private network access the first time it starts. iSpindel does not report its gravity unit, so values above 1.2 are read as Plato and that unit is then remembered for the device; GravityMon sends `gravity-unit`.
 - **Bluetooth scanner:** passively listens for Bluetooth advertisements with the Windows Bluetooth LE watcher and decodes Tilt and Tilt Pro iBeacons (`src-tauri/src/tilt.rs`). No pairing is needed. The dashboard shows when Bluetooth is off or blocked, with a button to try again.
-- **BrewCam:** the signed-in Connect dashboard can preview up to four USB cameras attached to this PC at once. Each camera has its own slot and can share live video with its own batch, and a batch page shows every camera shared to it. Camera access starts only after the user clicks Start and requests video only, never audio. WebRTC sends video directly from the Connect PC to the browser. Batchlogg handles authorization and temporary offer/answer signaling only; no video is uploaded, relayed, or recorded. The connection uses STUN but no TURN relay, so some networks will block viewing. Each camera allows one viewer at a time. Stop sharing in Connect to end a session.
+- **BrewCam:** the signed-in Connect dashboard can preview up to four USB cameras attached to this PC at once. Each camera has its own slot and can share live video with its own batch, and a batch page shows every camera shared to it. Camera access starts only after the user clicks Start and requests video only, never audio. WebRTC sends video directly from the Connect PC to the browser when possible. When a direct connection is blocked, for example when the viewer is on a different network behind carrier NAT, video falls back to a Cloudflare TURN relay. Media stays DTLS‑SRTP encrypted end to end, so the relay cannot see it. Relayed video is capped at 1 Mbps and each relayed view ends after 30 minutes (the web viewer stops it; Connect closes it after 31 minutes as a backstop). Batchlogg handles authorization, temporary offer/answer signaling, and short-lived TURN credentials only; no video is stored or recorded. Without TURN configuration on the server, BrewCam falls back to direct (STUN-only) connections. Each camera allows one viewer at a time. Stop sharing in Connect to end a session.
 - **Devices:** every hydrometer that reports is saved to `devices.json` in the app data folder (max 50 devices, last 48 samples each), with its name and batch. A reading is queued for upload only when the device is assigned to a batch and someone is signed in; Wi‑Fi readings are kept at most once a minute and Bluetooth readings once every 15 minutes. The first reading after a device is assigned to a batch uploads right away. Signing out clears batch assignments.
+
+BrewCam keeps the camera shared if a viewer's connection fails, so the viewer can try again without restarting the camera in Connect. Brief interruptions to signaling are retried; if the share expires or access is revoked, sharing stops.
+
+The server issues TURN credentials from `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_API_TOKEN` (a Cloudflare Realtime TURN key ID and secret, set as Vercel environment variables) through `/api/brewcam/ice-servers` for viewers and `/api/connect/brewcam/ice-servers` for Connect. Credentials expire after one hour and are fetched for every connection.
 
 The preview has a simulated Wi‑Fi GravityMon reading you can assign to a batch and send through the preview queue; simulated and sample readings are never uploaded. Opening `ui/index.html` in a plain browser runs a clickable preview where any login works.
 
@@ -64,9 +68,24 @@ The frontend in `ui/` is plain HTML, CSS and JavaScript with no build step. The 
 
 ## Publishing
 
-Push a `connect-v*` tag that matches the Connect version (for example
-`connect-v0.1.0`). The Connect workflow publishes the unsigned Windows x64
-installer as `Batchlogg-Connect-Windows-x64.exe` without marking it as the
-repository's latest release. Batchlogg Desktop uses that latest release for
-its downloads and updater. Verify the Connect installer is public before
-updating the download link on `/connect`.
+Push a `connect-v*` tag that matches the Connect version in `package.json`,
+`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` (for example
+`connect-v0.1.1`). The Connect workflow publishes the Windows x64 installer as
+`Batchlogg-Connect-Windows-x64.exe` without marking it as the repository's
+latest release. Batchlogg Desktop uses that latest release for its downloads
+and updater.
+
+The installer is not Authenticode signed, but its update is signed with the
+same Tauri updater key as Desktop (`TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets). The workflow attaches
+`latest.json` to the versioned release and then uploads the installer and
+`latest.json` to the fixed `connect-updates` prerelease. Never delete or rename
+that release or its tag: installed Connect apps read
+`releases/download/connect-updates/latest.json`, and `/connect` links to
+`releases/download/connect-updates/Batchlogg-Connect-Windows-x64.exe`.
+
+Connect checks the feed a minute after it starts and then every six hours.
+When a newer version is available, the dashboard shows an Install and restart
+button; installing stops camera sharing, runs the installer in passive mode and
+starts the new version. Queued readings are kept on disk. Connect 0.1.0 has no
+updater, so those users must install 0.1.1 once by hand.

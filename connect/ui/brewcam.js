@@ -1,6 +1,12 @@
 export const MAX_CAMERAS = 4;
 const OFFER_POLL_MS = 1_500;
-const RTC_CONFIGURATION = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+const HEARTBEAT_MS = 15_000;
+const HEARTBEAT_RETRY_MS = 5_000;
+const FALLBACK_RTC_CONFIGURATION = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+// Relayed video is metered, so it is capped well below the default bitrate.
+const RELAY_MAX_BITRATE = 1_000_000;
+// The web viewer ends relayed views after 30 minutes; this backstop also covers older or modified viewers.
+const RELAY_VIEW_LIMIT_MS = 31 * 60_000;
 const CAMERA_ERRORS = {
   NotAllowedError: "brewcamPermissionDenied",
   NotFoundError: "brewcamNoCamera",
@@ -15,9 +21,12 @@ function element(tag, className, text) {
   return node;
 }
 
-// Without trickle ICE the description is sent once, so send it as soon as a public (STUN) address
-// is known rather than waiting for every network adapter to finish; slow adapters can take seconds.
-function waitForIceGathering(peer, maxWaitMs = 2_000) {
+// Without trickle ICE the description is sent once, so send it as soon as a public (STUN) address,
+// or a relay address when a relay is available, is known rather than waiting for every network
+// adapter to finish; slow adapters can take seconds.
+function waitForIceGathering(peer, relay) {
+  const maxWaitMs = relay ? 4_000 : 2_000;
+  const readyType = relay ? "relay" : "srflx";
   if (peer.iceGatheringState === "complete") return Promise.resolve();
   return new Promise((resolve) => {
     let settleTimer = null;
@@ -34,14 +43,58 @@ function waitForIceGathering(peer, maxWaitMs = 2_000) {
     }
     function onCandidate(event) {
       // A short pause lets the IPv4 and IPv6 public addresses arrive together.
-      if (event.candidate?.type === "srflx" && !settleTimer) settleTimer = setTimeout(finish, 150);
+      if (event.candidate?.type === readyType && !settleTimer) settleTimer = setTimeout(finish, 150);
     }
     peer.addEventListener("icegatheringstatechange", onState);
     peer.addEventListener("icecandidate", onCandidate);
   });
 }
 
-/** Each camera slot owns one local preview and at most one direct-only share session. */
+async function loadRtcConfiguration(invoke) {
+  try {
+    const result = await invoke("brewcam_ice_servers");
+    if (Array.isArray(result?.iceServers) && result.iceServers.length > 0) {
+      return { configuration: { iceServers: result.iceServers }, relay: result.relay === true };
+    }
+  } catch (error) {
+    console.warn("Could not load BrewCam relay servers; allowing direct connections only:", error);
+  }
+  return { configuration: FALLBACK_RTC_CONFIGURATION, relay: false };
+}
+
+async function usesRelay(peer) {
+  const stats = await peer.getStats();
+  let pair;
+  stats.forEach((report) => {
+    if (report.type === "transport" && report.selectedCandidatePairId) pair = stats.get(report.selectedCandidatePairId);
+  });
+  if (!pair) {
+    stats.forEach((report) => {
+      if (!pair && report.type === "candidate-pair" && (report.selected || (report.nominated && report.state === "succeeded"))) {
+        pair = report;
+      }
+    });
+  }
+  if (!pair) return false;
+  return stats.get(pair.localCandidateId)?.candidateType === "relay" ||
+    stats.get(pair.remoteCandidateId)?.candidateType === "relay";
+}
+
+async function capRelayBitrate(peer) {
+  await Promise.all(peer.getSenders().filter((sender) => sender.track?.kind === "video").map(async (sender) => {
+    const parameters = sender.getParameters();
+    if (!parameters.encodings?.length) return;
+    for (const encoding of parameters.encodings) encoding.maxBitrate = RELAY_MAX_BITRATE;
+    await sender.setParameters(parameters);
+  }));
+}
+
+function shareEnded(error) {
+  return error === "brewcamUnavailable" || error === "signedOut" ||
+    error === "requiresPro" || error === "restricted";
+}
+
+/** Each camera slot owns one local preview and at most one share session, direct or relayed. */
 export function createBrewCam({ root, t, invoke, getBatches }) {
   const list = root.querySelector("#brewcam-slots");
   const addButton = root.querySelector("#brewcam-add");
@@ -149,6 +202,8 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
   }
 
   function closePeer(slot) {
+    if (slot.relayTimer) clearTimeout(slot.relayTimer);
+    slot.relayTimer = null;
     if (!slot.peer) return;
     slot.peer.onconnectionstatechange = null;
     slot.peer.close();
@@ -158,13 +213,13 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
 
   function clearTimers(slot) {
     if (slot.pollTimer) clearInterval(slot.pollTimer);
-    if (slot.heartbeatTimer) clearInterval(slot.heartbeatTimer);
+    if (slot.heartbeatTimer) clearTimeout(slot.heartbeatTimer);
     slot.pollTimer = null;
     slot.heartbeatTimer = null;
   }
 
   async function stopShare(slot, statusKey = "brewcamNotSharing") {
-    slot.generation += 1;
+    const generation = ++slot.generation;
     slot.starting = false;
     const sessionId = slot.sessionId;
     clearTimers(slot);
@@ -177,7 +232,7 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
       await invoke("brewcam_stop", { sessionId });
     } catch (error) {
       console.error("Could not stop BrewCam session:", error);
-      setShareStatus(slot, "brewcamShareStopFailed");
+      if (slot.generation === generation) setShareStatus(slot, "brewcamShareStopFailed");
     }
   }
 
@@ -214,6 +269,12 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
       slot.stream = stream;
       slot.deviceId = deviceId;
       slot.errorKey = "";
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+        if (slot.stream !== stream) return;
+        slot.errorKey = "brewcamCameraUnavailable";
+        void stopShare(slot);
+        stopStream(slot, false);
+      });
       slot.refs.video.srcObject = stream;
       await slot.refs.video.play().catch(() => {});
       await refreshCameras();
@@ -226,18 +287,41 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
     renderBadge();
   }
 
+  function watchRelay(slot, peer) {
+    usesRelay(peer)
+      .then(async (relayed) => {
+        if (!relayed || slot.peer !== peer || slot.relayTimer) return;
+        setShareStatus(slot, "brewcamConnectedRelay");
+        slot.relayTimer = setTimeout(() => {
+          if (slot.peer !== peer) return;
+          closePeer(slot);
+          setShareStatus(slot, "brewcamRelayLimit");
+        }, RELAY_VIEW_LIMIT_MS);
+        await capRelayBitrate(peer);
+      })
+      .catch((error) => console.warn("Could not apply BrewCam relay limits:", error));
+  }
+
   async function connectViewer(slot, offer, sessionId, viewerId) {
-    const peer = new RTCPeerConnection(RTC_CONFIGURATION);
+    const { configuration, relay } = await loadRtcConfiguration(invoke);
+    if (slot.sessionId !== sessionId) return;
+    const peer = new RTCPeerConnection(configuration);
     slot.peer = peer;
     slot.viewerId = viewerId;
     for (const track of slot.stream.getVideoTracks()) peer.addTrack(track, slot.stream);
     peer.onconnectionstatechange = () => {
-      if (peer.connectionState === "connected") setShareStatus(slot, "brewcamConnected");
-      else if (peer.connectionState === "failed") void stopShare(slot, "brewcamDirectFailed");
+      if (peer.connectionState === "connected") {
+        setShareStatus(slot, slot.relayTimer ? "brewcamConnectedRelay" : "brewcamConnected");
+        watchRelay(slot, peer);
+      } else if (peer.connectionState === "failed") {
+        closePeer(slot);
+        setShareStatus(slot, "brewcamDirectFailed");
+      }
     };
     await peer.setRemoteDescription(offer);
     await peer.setLocalDescription(await peer.createAnswer());
-    await waitForIceGathering(peer);
+    await waitForIceGathering(peer, relay);
+    if (slot.peer !== peer || slot.sessionId !== sessionId) return;
     await invoke("brewcam_answer", { sessionId, answer: peer.localDescription.toJSON() });
     if (slot.peer === peer && peer.connectionState !== "connected") setShareStatus(slot, "brewcamConnecting");
   }
@@ -247,8 +331,22 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
     if (!sessionId || slot.polling) return;
     slot.polling = true;
     try {
-      const result = await invoke("brewcam_offer", { sessionId });
+      let result;
+      try {
+        result = await invoke("brewcam_offer", { sessionId });
+      } catch (error) {
+        if (slot.sessionId !== sessionId) return;
+        if (shareEnded(error)) {
+          console.error("BrewCam share is no longer available:", error);
+          await stopShare(slot, "brewcamShareFailed");
+        } else if (!slot.offerPollFailed) {
+          console.warn("BrewCam offer polling interrupted; retrying:", error);
+          slot.offerPollFailed = true;
+        }
+        return;
+      }
       if (slot.sessionId !== sessionId) return;
+      slot.offerPollFailed = false;
       if (slot.peer && result.viewerId === slot.viewerId) return;
       if (slot.peer) {
         // The viewer left or was replaced, for example by reloading the batch page.
@@ -259,11 +357,33 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
       setShareStatus(slot, "brewcamConnecting");
       await connectViewer(slot, result.offer, sessionId, result.viewerId);
     } catch (error) {
+      if (slot.sessionId !== sessionId) return;
       console.error("Could not negotiate BrewCam connection:", error);
-      await stopShare(slot, "brewcamShareFailed");
+      closePeer(slot);
+      setShareStatus(slot, "brewcamDirectFailed");
     } finally {
-      slot.polling = false;
+      if (slot.sessionId === sessionId) slot.polling = false;
     }
+  }
+
+  function scheduleHeartbeat(slot, sessionId, delay = HEARTBEAT_MS) {
+    slot.heartbeatTimer = setTimeout(async () => {
+      if (slot.sessionId !== sessionId) return;
+      try {
+        await invoke("brewcam_heartbeat", { sessionId });
+      } catch (error) {
+        if (slot.sessionId !== sessionId) return;
+        if (shareEnded(error)) {
+          console.error("BrewCam share is no longer available:", error);
+          await stopShare(slot, "brewcamShareFailed");
+          return;
+        }
+        if (delay !== HEARTBEAT_RETRY_MS) console.warn("BrewCam heartbeat interrupted; retrying:", error);
+        scheduleHeartbeat(slot, sessionId, HEARTBEAT_RETRY_MS);
+        return;
+      }
+      if (slot.sessionId === sessionId) scheduleHeartbeat(slot, sessionId);
+    }, delay);
   }
 
   async function startShare(slot) {
@@ -289,18 +409,10 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
       }
       slot.sessionId = sessionId;
       slot.starting = false;
+      slot.offerPollFailed = false;
       setShareStatus(slot, "brewcamWaitingViewer");
       slot.pollTimer = setInterval(() => pollOffer(slot), OFFER_POLL_MS);
-      slot.heartbeatTimer = setInterval(async () => {
-        const current = slot.sessionId;
-        if (!current) return;
-        try {
-          await invoke("brewcam_heartbeat", { sessionId: current });
-        } catch (error) {
-          console.error("Could not keep BrewCam session active:", error);
-          await stopShare(slot, "brewcamShareFailed");
-        }
-      }, 20_000);
+      scheduleHeartbeat(slot, sessionId);
       void pollOffer(slot);
     } catch (error) {
       console.error("Could not start BrewCam sharing:", error);
@@ -328,6 +440,7 @@ export function createBrewCam({ root, t, invoke, getBatches }) {
       viewerId: null,
       pollTimer: null,
       heartbeatTimer: null,
+      relayTimer: null,
       errorKey: "",
       shareKey: "brewcamNotSharing",
     };

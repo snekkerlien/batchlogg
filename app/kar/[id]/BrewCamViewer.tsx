@@ -9,13 +9,51 @@ type CameraSession = {
   expiresAt: string;
 };
 
-const RTC_CONFIGURATION: RTCConfiguration = {
+const FALLBACK_RTC_CONFIGURATION: RTCConfiguration = {
   iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
 };
+// Relayed viewing is metered, so relayed views end after this long and the viewer can reconnect.
+const RELAY_VIEW_LIMIT_MS = 30 * 60_000;
 
-// Without trickle ICE the description is sent once, so send it as soon as a public (STUN) address
-// is known rather than waiting for every network adapter to finish; slow adapters can take seconds.
-function waitForIceGathering(peer: RTCPeerConnection, maxWaitMs = 2_000) {
+async function loadRtcConfiguration(): Promise<{ configuration: RTCConfiguration; relay: boolean }> {
+  try {
+    const response = await fetch("/api/brewcam/ice-servers", { cache: "no-store" });
+    const body = await readJson(response);
+    if (Array.isArray(body?.iceServers) && body.iceServers.length > 0) {
+      return { configuration: { iceServers: body.iceServers as RTCIceServer[] }, relay: body.relay === true };
+    }
+  } catch (error) {
+    console.warn("Could not load BrewCam relay servers; trying a direct connection only:", error);
+  }
+  return { configuration: FALLBACK_RTC_CONFIGURATION, relay: false };
+}
+
+async function usesRelay(peer: RTCPeerConnection) {
+  const stats = await peer.getStats();
+  let pair: RTCIceCandidatePairStats | undefined;
+  stats.forEach((report) => {
+    if (report.type === "transport" && report.selectedCandidatePairId) pair = stats.get(report.selectedCandidatePairId);
+  });
+  if (!pair) {
+    stats.forEach((report) => {
+      if (!pair && report.type === "candidate-pair" && (report.selected || (report.nominated && report.state === "succeeded"))) {
+        pair = report;
+      }
+    });
+  }
+  if (!pair) return false;
+  return (
+    stats.get(pair.localCandidateId)?.candidateType === "relay" ||
+    stats.get(pair.remoteCandidateId)?.candidateType === "relay"
+  );
+}
+
+// Without trickle ICE the description is sent once, so send it as soon as a public (STUN) address,
+// or a relay address when a relay is available, is known rather than waiting for every network
+// adapter to finish; slow adapters can take seconds.
+function waitForIceGathering(peer: RTCPeerConnection, relay: boolean) {
+  const maxWaitMs = relay ? 4_000 : 2_000;
+  const readyType = relay ? "relay" : "srflx";
   if (peer.iceGatheringState === "complete") return Promise.resolve();
   return new Promise<void>((resolve) => {
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +70,7 @@ function waitForIceGathering(peer: RTCPeerConnection, maxWaitMs = 2_000) {
     }
     function onCandidate(event: RTCPeerConnectionIceEvent) {
       // A short pause lets the IPv4 and IPv6 public addresses arrive together.
-      if (event.candidate?.type === "srflx" && !settleTimer) settleTimer = setTimeout(finish, 150);
+      if (event.candidate?.type === readyType && !settleTimer) settleTimer = setTimeout(finish, 150);
     }
     peer.addEventListener("icegatheringstatechange", onState);
     peer.addEventListener("icecandidate", onCandidate);
@@ -46,7 +84,7 @@ async function readJson(response: Response) {
 }
 
 
-type FeedMode = "idle" | "connecting" | "live";
+type FeedMode = "idle" | "connecting" | "live" | "relayed";
 
 function sessionUrl(sessionId: string, viewerId?: string) {
   const base = `/api/brewcam/sessions/${encodeURIComponent(sessionId)}`;
@@ -70,6 +108,7 @@ function BrewCamFeed({
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const viewerIdRef = useRef<string | null>(null);
   const attemptRef = useRef(0);
+  const relayTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const translateRef = useRef(t);
 
   useEffect(() => {
@@ -79,6 +118,8 @@ function BrewCamFeed({
   const release = useCallback(
     (keepalive: boolean) => {
       attemptRef.current += 1;
+      clearTimeout(relayTimerRef.current);
+      relayTimerRef.current = undefined;
       const peer = peerRef.current;
       peerRef.current = null;
       peer?.close();
@@ -98,8 +139,8 @@ function BrewCamFeed({
 
   const start = useCallback(async () => {
     const tr = translateRef.current;
-    const directFailed = tr(
-      "A direct video connection could not be made. This network may block peer-to-peer connections; no relay is used."
+    const connectionFailed = tr(
+      "A video connection could not be made. This network may block camera video. Try again in a moment."
     );
     void release(false);
     const attempt = ++attemptRef.current;
@@ -116,7 +157,9 @@ function BrewCamFeed({
     setMode("connecting");
     const viewerId = crypto.randomUUID();
     viewerIdRef.current = viewerId;
-    const peer = new RTCPeerConnection(RTC_CONFIGURATION);
+    const { configuration, relay } = await loadRtcConfiguration();
+    if (!current()) return;
+    const peer = new RTCPeerConnection(configuration);
     peerRef.current = peer;
     peer.ontrack = (event) => {
       const video = videoRef.current;
@@ -126,14 +169,30 @@ function BrewCamFeed({
     };
     peer.onconnectionstatechange = () => {
       if (!current()) return;
-      if (peer.connectionState === "connected") setMode("live");
-      else if (peer.connectionState === "failed") fail(directFailed);
+      if (peer.connectionState === "connected") {
+        setMode(relayTimerRef.current ? "relayed" : "live");
+        void usesRelay(peer)
+          .then((relayed) => {
+            if (!relayed || !current() || relayTimerRef.current) return;
+            setMode("relayed");
+            relayTimerRef.current = setTimeout(
+              () =>
+                fail(
+                  translateRef.current(
+                    "Viewing through the relay stops after 30 minutes. Select View live camera to keep watching."
+                  )
+                ),
+              RELAY_VIEW_LIMIT_MS
+            );
+          })
+          .catch((statsError) => console.warn("Could not check the BrewCam connection type:", statsError));
+      } else if (peer.connectionState === "failed") fail(connectionFailed);
     };
 
     try {
       peer.addTransceiver("video", { direction: "recvonly" });
       await peer.setLocalDescription(await peer.createOffer());
-      await waitForIceGathering(peer);
+      await waitForIceGathering(peer, relay);
       if (!current()) return;
       const offerResponse = await fetch(sessionUrl(session.id), {
         method: "POST",
@@ -163,7 +222,7 @@ function BrewCamFeed({
     } catch (connectionError) {
       if (!current()) return;
       console.error("Could not connect to BrewCam:", connectionError);
-      fail(directFailed);
+      fail(connectionFailed);
     }
   }, [onSkip, release, session.id]);
 
@@ -206,7 +265,9 @@ function BrewCamFeed({
         <p role="status" aria-live="polite" className="text-sm text-white/70">
           {mode === "live"
             ? t("Live video from {cameraName}").replace("{cameraName}", session.cameraName)
-            : t("Setting up a direct connection…")}
+            : mode === "relayed"
+              ? t("Live video from {cameraName} through an encrypted relay").replace("{cameraName}", session.cameraName)
+              : t("Connecting to the camera…")}
         </p>
       )}
       <video
@@ -267,7 +328,7 @@ export default function BrewCamViewer({ batchId }: { batchId: string }) {
     <section className="mb-6 rounded-xl border border-white/10 bg-black/50 p-4" aria-labelledby="brewcam-title">
       <h2 id="brewcam-title" className="mb-3 text-lg font-semibold">{t("BrewCam")}</h2>
       <p className="mb-4 text-sm text-white/70">
-        {t("Camera video connects directly to the Batchlogg Connect PC. Batchlogg does not relay or record the video.")}
+        {t("Camera video connects directly to the Batchlogg Connect PC when possible. If a network blocks that, it passes through an encrypted relay that cannot see the video. Batchlogg never records the video.")}
       </p>
       {error && <p role="alert" className="mb-3 text-sm text-amber-200">{error}</p>}
       {sessions.length === 0 ? (

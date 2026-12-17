@@ -73,7 +73,7 @@ export default function ConnectPage() {
                 <TranslatedText text="Live BrewCam video" />
               </h3>
               <p className="mt-2 text-sm leading-6 text-white/70">
-                <TranslatedText text="Share live video from up to four USB cameras across your batches. Video goes directly to your browser without being uploaded or recorded. Some networks can block the connection." />
+                <TranslatedText text="Share live video from up to four USB cameras across your batches. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections. It is never stored or recorded." />
               </p>
             </div>
             <div className={cardClassName}>

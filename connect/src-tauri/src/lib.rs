@@ -5,6 +5,7 @@ pub mod devices;
 pub mod queue;
 pub mod settings;
 pub mod tilt;
+pub mod update;
 pub mod wifi;
 
 use api::{Account, ApiClient, ApiError, Batch};
@@ -451,6 +452,12 @@ async fn brewcam_heartbeat(state: State<'_, AppState>, session_id: String) -> Re
 }
 
 #[tauri::command]
+async fn brewcam_ice_servers(state: State<'_, AppState>) -> Result<serde_json::Value, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state.api.brewcam_ice_servers(&token).await
+}
+
+#[tauri::command]
 async fn brewcam_stop(state: State<'_, AppState>, session_id: String) -> Result<(), ApiError> {
     let token = state.token().ok_or(ApiError::SignedOut)?;
     state.api.stop_brewcam(&token, &session_id).await
@@ -571,6 +578,7 @@ pub fn run() {
             show_main_window(app)
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![MINIMIZED_ARG]),
@@ -611,6 +619,7 @@ pub fn run() {
             });
             let labels = create_tray(app.handle())?;
             app.manage(labels);
+            app.manage(update::UpdateState::default());
             if std::env::args().any(|arg| arg == MINIMIZED_ARG) {
                 if let Some(window) = app.get_webview_window("main") {
                     window.hide()?;
@@ -619,6 +628,7 @@ pub fn run() {
             start_background_sync(app.handle().clone());
             start_wifi_receiver(app.handle());
             start_bluetooth_scanner(app.handle());
+            update::start_update_checks(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -656,7 +666,10 @@ pub fn run() {
             brewcam_offer,
             brewcam_answer,
             brewcam_heartbeat,
+            brewcam_ice_servers,
             brewcam_stop,
+            update::update_status,
+            update::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Batchlogg Connect");

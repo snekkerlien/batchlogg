@@ -20,6 +20,7 @@ pub enum ApiError {
     Server,
     UnsupportedVersion,
     CredentialStore,
+    BrewcamUnavailable,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -276,7 +277,7 @@ impl ApiClient {
 
     pub async fn brewcam_offer(&self, token: &str, session_id: &str) -> Result<Value, ApiError> {
         let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
-        self.send(
+        Self::send_brewcam_session_request(
             self.http
                 .get(self.url(&format!("/api/connect/brewcam/sessions/{session_id}")))
                 .bearer_auth(token),
@@ -303,13 +304,37 @@ impl ApiClient {
 
     pub async fn heartbeat_brewcam(&self, token: &str, session_id: &str) -> Result<(), ApiError> {
         let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
-        self.send(
+        Self::send_brewcam_session_request(
             self.http
                 .put(self.url(&format!("/api/connect/brewcam/sessions/{session_id}")))
                 .bearer_auth(token),
         )
         .await
         .map(|_| ())
+    }
+
+    pub async fn brewcam_ice_servers(&self, token: &str) -> Result<Value, ApiError> {
+        let body = self
+            .send(
+                self.http
+                    .get(self.url("/api/connect/brewcam/ice-servers"))
+                    .bearer_auth(token),
+            )
+            .await?;
+        match body.get("iceServers") {
+            Some(Value::Array(servers)) if !servers.is_empty() => Ok(body),
+            _ => Err(ApiError::Server),
+        }
+    }
+
+    async fn send_brewcam_session_request(
+        request: reqwest::RequestBuilder,
+    ) -> Result<Value, ApiError> {
+        let response = request.send().await.map_err(|_| ApiError::Offline)?;
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Err(ApiError::BrewcamUnavailable);
+        }
+        Self::read_json(response).await
     }
 
     pub async fn stop_brewcam(&self, token: &str, session_id: &str) -> Result<(), ApiError> {

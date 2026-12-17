@@ -37,13 +37,40 @@ jobs:
 
       - run: npm ci
       - run: npm test
-      - run: npm run build -- --target x86_64-pc-windows-msvc
 
-      - name: Collect the installer
+      - name: Verify updater signing key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            throw 'Add the TAURI_SIGNING_PRIVATE_KEY repository secret before publishing Connect releases.'
+          }
+
+      - run: npm run build -- --target x86_64-pc-windows-msvc
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+      - name: Collect the installer and build the update manifest
         run: |
           $version = $env:GITHUB_REF_NAME.Substring('connect-v'.Length)
           $installer = "src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\Batchlogg Connect_${version}_x64-setup.exe"
           Copy-Item -LiteralPath $installer -Destination 'Batchlogg-Connect-Windows-x64.exe' -ErrorAction Stop
+          $signature = (Get-Content -LiteralPath "$installer.sig" -Raw -ErrorAction Stop).Trim()
+          $platform = [ordered]@{
+            url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/Batchlogg-Connect-Windows-x64.exe"
+            signature = $signature
+          }
+          $manifest = [ordered]@{
+            version = $version
+            notes = 'Install this update to get the latest Batchlogg Connect improvements.'
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = [ordered]@{
+              'windows-x86_64-nsis' = $platform
+              'windows-x86_64' = $platform
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath 'latest.json' -Encoding utf8NoBOM
 
       - name: Publish Connect without replacing the Desktop release
         uses: softprops/action-gh-release@v2
@@ -56,7 +83,32 @@ jobs:
 
             - Receive readings from Tilt over Bluetooth and from iSpindel or GravityMon over Wi-Fi. Connect also accepts Brewfather Custom Stream readings.
             - Assign each device to a batch to log readings automatically. Connect queues readings while offline and uploads them when it reconnects.
-            - Watch up to four USB cameras with BrewCam. Video goes directly to your browser without being uploaded or recorded; some networks can block the connection.
+            - Watch up to four USB cameras with BrewCam. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections; it is never stored or recorded.
+            - Connect checks for updates and offers to install them from the dashboard.
 
-            **Windows 64-bit:** Download `Batchlogg-Connect-Windows-x64.exe`. The installer is unsigned, so Windows may display a SmartScreen warning.
-          files: connect/Batchlogg-Connect-Windows-x64.exe
+            **Windows 64-bit:** Download `Batchlogg-Connect-Windows-x64.exe`. The installer is unsigned, so Windows may display a SmartScreen warning. `latest.json` is used by the built-in updater.
+          files: |
+            connect/Batchlogg-Connect-Windows-x64.exe
+            connect/latest.json
+
+      # Connect releases are never marked latest (that is Desktop), so the updater and the website
+      # read the newest Connect build from this fixed release instead.
+      - name: Update the Connect update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $feed = 'connect-updates'
+          $notes = "Update feed for Batchlogg Connect. Currently $env:GITHUB_REF_NAME. Download Connect from https://batchlogg.com/connect."
+          gh release view $feed *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $feed --title 'Batchlogg Connect update feed' --notes $notes --prerelease --latest=false --target $env:GITHUB_SHA
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the Connect update feed.' }
+          } else {
+            gh release edit $feed --notes $notes
+            if ($LASTEXITCODE -ne 0) { throw 'Could not update the Connect update feed notes.' }
+          }
+          # Upload the installer first so the manifest never points at a version that is not published yet.
+          gh release upload $feed Batchlogg-Connect-Windows-x64.exe --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not upload the installer to the Connect update feed.' }
+          gh release upload $feed latest.json --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Could not upload the Connect update manifest.' }

@@ -82,6 +82,7 @@ const state = {
   queuedReadings: 0,
   simulationStatusKey: "",
   selectedDeviceId: null,
+  update: null,
 };
 
 const loginView = document.getElementById("login-view");
@@ -430,10 +431,23 @@ function renderSync() {
   document.getElementById("toggle-sync").textContent = t(state.syncOnline ? "simulateOffline" : "simulateOnline");
 }
 
+function renderUpdate() {
+  const banner = document.getElementById("update-banner");
+  const button = document.getElementById("install-update");
+  banner.hidden = !state.update;
+  if (!state.update) return;
+  document.getElementById("update-message").textContent = state.update.failed
+    ? t("updateFailed")
+    : t("updateAvailable", { version: state.update.version });
+  button.textContent = t(state.update.installing ? "updateInstalling" : "updateInstall");
+  button.disabled = state.update.installing;
+}
+
 function renderDashboard() {
   applyText(dashboardView);
   applyText(deviceDialog);
   applyText(settingsDialog);
+  renderUpdate();
   renderSimulationStatus();
   renderConnections();
   brewcam.render();
@@ -770,6 +784,27 @@ if (desktop) {
   });
   events.listen("connect://devices", (event) => showDeviceRecords(event.payload));
   events.listen("connect://signed-out", () => signOutView("errorSignedOut"));
+  const showUpdate = (update) => {
+    if (!update?.version || state.update?.installing) return;
+    state.update = { version: update.version, installing: false, failed: false };
+    if (state.session) renderUpdate();
+  };
+  events.listen("connect://update", (event) => showUpdate(event.payload));
+  invoke("update_status").then(showUpdate).catch(() => {});
+  document.getElementById("install-update").addEventListener("click", async () => {
+    if (!state.update || state.update.installing) return;
+    state.update = { ...state.update, installing: true, failed: false };
+    renderUpdate();
+    try {
+      await brewcam.stopAll();
+      // On success the installer closes Connect and starts the new version.
+      await invoke("install_update");
+    } catch (error) {
+      console.error("Could not install the Connect update:", error);
+      state.update = { ...state.update, installing: false, failed: true };
+      renderUpdate();
+    }
+  });
   events.listen("connect://bluetooth", (event) => {
     state.bluetooth = event.payload;
     if (state.session) renderConnections();
