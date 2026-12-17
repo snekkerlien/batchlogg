@@ -61,3 +61,12 @@ cd src-tauri; cargo test; cd ..  # queue, device, Wi-Fi receiver, Bluetooth, Til
 ```
 
 The frontend in `ui/` is plain HTML, CSS and JavaScript with no build step. The Tauri project lives in `src-tauri/` and uses the identifier `com.batchlogg.connect`, so it installs and updates separately from the Batchlogg desktop app.
+
+## Publishing
+
+Push a `connect-v*` tag that matches the Connect version (for example
+`connect-v0.1.0`). The Connect workflow publishes the unsigned Windows x64
+installer as `Batchlogg-Connect-Windows-x64.exe` without marking it as the
+repository's latest release. Batchlogg Desktop uses that latest release for
+its downloads and updater. Verify the Connect installer is public before
+updating the download link on `/connect`.

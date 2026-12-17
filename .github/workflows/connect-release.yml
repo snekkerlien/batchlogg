@@ -1,0 +1,62 @@
+name: Build Batchlogg Connect releases
+
+on:
+  push:
+    tags:
+      - "connect-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: connect
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: connect/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Verify the Connect version
+        run: |
+          $version = (Get-Content 'src-tauri\tauri.conf.json' -Raw | ConvertFrom-Json).version
+          $packageVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "connect-v$version" -or $packageVersion -cne $version) {
+            throw 'The Connect release tag and package versions must match.'
+          }
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build -- --target x86_64-pc-windows-msvc
+
+      - name: Collect the installer
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring('connect-v'.Length)
+          $installer = "src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\Batchlogg Connect_${version}_x64-setup.exe"
+          Copy-Item -LiteralPath $installer -Destination 'Batchlogg-Connect-Windows-x64.exe' -ErrorAction Stop
+
+      - name: Publish Connect without replacing the Desktop release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Batchlogg Connect ${{ github.ref_name }}
+          make_latest: false
+          fail_on_unmatched_files: true
+          body: |
+            Batchlogg Connect links brewing equipment to your batches. Requires Batchlogg Pro.
+
+            - Receive readings from Tilt over Bluetooth and from iSpindel or GravityMon over Wi-Fi. Connect also accepts Brewfather Custom Stream readings.
+            - Assign each device to a batch to log readings automatically. Connect queues readings while offline and uploads them when it reconnects.
+            - Watch up to four USB cameras with BrewCam. Video goes directly to your browser without being uploaded or recorded; some networks can block the connection.
+
+            **Windows 64-bit:** Download `Batchlogg-Connect-Windows-x64.exe`. The installer is unsigned, so Windows may display a SmartScreen warning.
+          files: connect/Batchlogg-Connect-Windows-x64.exe
