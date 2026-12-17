@@ -8,7 +8,6 @@ import {
 
 type Bubble = {
   left: number;
-  bottom: number;
   duration: number;
   delay: number;
   size: number;
@@ -39,7 +38,6 @@ export default function FermentationBubbles({
         const duration = 2.4 + Math.random() * 3.2;
         return {
           left: 4 + Math.random() * 92,
-          bottom: 8 + Math.random() * 72,
           duration,
           delay: -(duration * Math.random()),
           size: (variant === "vessel" ? 3 : 2) + Math.random() * 6,
@@ -55,7 +53,7 @@ export default function FermentationBubbles({
     };
   }, [count, variant]);
 
-  if (reducedMotion && variant === "viewport") return null;
+  if (reducedMotion) return null;
 
   return (
     <div
@@ -68,10 +66,6 @@ export default function FermentationBubbles({
           className="fermentation-bubble"
           style={{
             left: `${bubble.left}%`,
-            animation: reducedMotion ? "none" : undefined,
-            bottom: reducedMotion ? `${bubble.bottom}%` : undefined,
-            opacity: reducedMotion ? 0.38 : undefined,
-            transform: reducedMotion ? "scale(1)" : undefined,
             width: `${bubble.size}px`,
             height: `${bubble.size}px`,
             "--bubble-drift": `${bubble.drift}px`,

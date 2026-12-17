@@ -477,3 +477,153 @@ export function parseChecklistState(value: unknown): ChecklistState {
     timer,
   };
 }
+
+export const PRESENCE_WINDOW_MS = 20_000;
+export const CUSTOM_TIMER_ID = "custom";
+
+export type HopAddition = {
+  id: string;
+  kind: "hop" | "additive";
+  name: string;
+  amount: string;
+  minutes: number;
+};
+
+/** A recipe additive that is not timed in the boil, shown as a reference on the Brew Day. */
+export type RecipeAddition = {
+  id: string;
+  name: string;
+  amount: string;
+  stage: "brew_day" | "secondary";
+};
+
+export type BrewDayQuest = {
+  steps: readonly ChecklistStep[];
+  hopAdditions: HopAddition[];
+  additions: RecipeAddition[];
+  boilMinutes: number;
+};
+
+const TIMED_ADDITIVE = /^(.*?)\s*(?:\bat\b|@|\bved\b)\s*(\d+)\s*min(?:utes?|utter)?\.?\s*(?::\s*(.*))?$/i;
+const SECONDARY_ADDITIVE = /\b(?:secondary|sekundær\w*)\b/i;
+
+type ParsedAdditive = { name: string; amount: string; minutes: number | null; secondary: boolean };
+
+/** Additives are free text, one per line, often written as "Irish moss at 15 min.: 4 g". */
+export function parseRecipeAdditives(value: unknown): ParsedAdditive[] {
+  if (typeof value !== "string") return [];
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const timed = TIMED_ADDITIVE.exec(line);
+      if (timed && timed[1].trim()) {
+        return { name: timed[1].trim(), amount: (timed[3] ?? "").trim(), minutes: Number(timed[2]), secondary: false };
+      }
+      const split = line.lastIndexOf(":");
+      const name = (split > 0 ? line.slice(0, split) : line).trim().replace(/\.$/, "");
+      const amount = split > 0 ? line.slice(split + 1).trim() : "";
+      return { name: name || line, amount, minutes: null, secondary: SECONDARY_ADDITIVE.test(line) };
+    });
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function wholeMinutes(value: unknown): number | null {
+  const minutes = typeof value === "string" && value.trim() ? Number(value) : value;
+  return typeof minutes === "number" && Number.isFinite(minutes) && minutes >= 0
+    ? Math.round(minutes)
+    : null;
+}
+
+export function getBrewDayQuest(snapshot: unknown): BrewDayQuest {
+  const recipe = record(snapshot);
+  const type = typeof recipe.type === "string" ? recipe.type : "Other";
+  const subtype = record(recipe.ingredients).beer_subtype;
+  const steps = getBrewDaySteps(type, typeof subtype === "string" ? subtype : null);
+  const hasBoil = steps.some((step) => step.id === "boil");
+
+  const hopAdditions: HopAddition[] = [];
+  if (hasBoil && Array.isArray(recipe.hops)) {
+    recipe.hops.forEach((hop, index) => {
+      const entry = record(hop);
+      const minutes = wholeMinutes(entry.time);
+      const additionType = typeof entry.addition_type === "string" ? entry.addition_type : "boil";
+      if (minutes === null || additionType !== "boil" || minutes > MAX_TIMER_MINUTES) return;
+      hopAdditions.push({
+        id: `hop-${index}`,
+        kind: "hop",
+        name: typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : "Hops",
+        amount: typeof entry.amount === "string" || typeof entry.amount === "number" ? String(entry.amount) : "",
+        minutes,
+      });
+    });
+  }
+
+  const additions: RecipeAddition[] = [];
+  parseRecipeAdditives(recipe.additives).forEach((additive, index) => {
+    const id = `additive-${index}`;
+    if (hasBoil && additive.minutes !== null && additive.minutes <= MAX_TIMER_MINUTES) {
+      hopAdditions.push({ id, kind: "additive", name: additive.name, amount: additive.amount, minutes: additive.minutes });
+      return;
+    }
+    const name = additive.minutes !== null ? `${additive.name} (${additive.minutes} min)` : additive.name;
+    additions.push({ id, name, amount: additive.amount, stage: additive.secondary ? "secondary" : "brew_day" });
+  });
+  hopAdditions.sort((a, b) => b.minutes - a.minutes);
+
+  const recipeBoil = wholeMinutes(recipe.boil_time);
+  const longestHop = hopAdditions[0]?.minutes ?? 0;
+  const boilMinutes = Math.min(
+    MAX_TIMER_MINUTES,
+    Math.max(recipeBoil && recipeBoil > 0 ? recipeBoil : DEFAULT_DURATIONS.boil, longestHop)
+  );
+  return { steps, hopAdditions, additions, boilMinutes };
+}
+
+export function questItemIds(quest: BrewDayQuest): string[] {
+  return [...quest.steps.map((step) => step.id), ...quest.hopAdditions.map((hop) => hop.id)];
+}
+
+export function defaultTimerMinutes(quest: BrewDayQuest, timerId: string): number | null {
+  if (timerId === "boil" && quest.steps.some((step) => step.id === "boil")) return quest.boilMinutes;
+  const step = quest.steps.find((item) => item.id === timerId);
+  return step?.timerMinutes ?? null;
+}
+
+export function parseTimerStart(
+  quest: BrewDayQuest,
+  timerId: unknown,
+  minutes: unknown
+): { timerId: string; minutes: number } | null {
+  if (typeof timerId !== "string") return null;
+  if (timerId !== CUSTOM_TIMER_ID && defaultTimerMinutes(quest, timerId) === null) return null;
+  if (
+    typeof minutes !== "number" ||
+    !Number.isInteger(minutes) ||
+    minutes < 1 ||
+    minutes > MAX_TIMER_MINUTES
+  ) {
+    return null;
+  }
+  return { timerId, minutes };
+}
+
+export function isParticipantOnline(lastSeenAt: string | null | undefined, now = Date.now()) {
+  const seen = lastSeenAt ? Date.parse(lastSeenAt) : Number.NaN;
+  return Number.isFinite(seen) && now - seen <= PRESENCE_WINDOW_MS;
+}
+
+export function hopAdditionsDue(
+  hopAdditions: readonly HopAddition[],
+  remainingMs: number
+): { due: HopAddition[]; next: HopAddition | null } {
+  const due = hopAdditions.filter((hop) => remainingMs <= hop.minutes * 60_000);
+  const next = hopAdditions.find((hop) => remainingMs > hop.minutes * 60_000) ?? null;
+  return { due, next };
+}

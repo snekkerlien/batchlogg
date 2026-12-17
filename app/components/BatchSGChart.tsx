@@ -8,17 +8,20 @@ import {
   PointElement,
   LineElement,
   Tooltip,
+  Legend,
   type ActiveElement,
 } from "chart.js";
 import { Line } from "react-chartjs-2";
 import SGReadingsList from "@/app/components/SGReadingsList";
+import { useUnits } from "@/app/components/Units";
 import {
+  readingTemperature,
   type SGReading,
   useSGReadingDeletion,
 } from "@/app/components/useSGReadingDeletion";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip);
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
 interface BatchSGChartProps {
   readings: SGReading[];
@@ -32,6 +35,11 @@ export default function BatchSGChart({
   onDeleted,
 }: BatchSGChartProps) {
   const { t, language } = useTranslation();
+  const { system } = useUnits();
+  const imperial = system === "imperial";
+  const temperatureUnit = imperial ? "°F" : "°C";
+  const temperatures = readings.map((reading) => readingTemperature(reading, imperial));
+  const hasTemperature = temperatures.some((value) => value !== null);
   const [selected, setSelected] = useState<{
     id: string;
     x: number;
@@ -132,13 +140,33 @@ export default function BatchSGChart({
             ),
             datasets: [
               {
+                label: t("Specific gravity"),
                 data: readings.map((reading) => Number(reading.sg)),
                 borderColor: "rgb(75, 192, 192)",
+                backgroundColor: "rgb(75, 192, 192)",
                 tension: 0,
                 pointRadius: 4,
                 pointHoverRadius: 6,
                 pointHitRadius: 14,
+                yAxisID: "y",
               },
+              ...(hasTemperature
+                ? [
+                    {
+                      label: `${t("Temperature")} (${temperatureUnit})`,
+                      data: temperatures,
+                      borderColor: "rgb(251, 146, 60)",
+                      backgroundColor: "rgb(251, 146, 60)",
+                      borderDash: [6, 4],
+                      tension: 0,
+                      pointRadius: 2,
+                      pointHoverRadius: 4,
+                      pointHitRadius: 10,
+                      spanGaps: true,
+                      yAxisID: "y1",
+                    },
+                  ]
+                : []),
             ],
           }}
           options={{
@@ -146,10 +174,16 @@ export default function BatchSGChart({
             onHover: (_event, elements, chart) => selectPoint(elements, chart, false),
             onClick: (_event, elements, chart) => selectPoint(elements, chart, true),
             plugins: {
-              legend: { display: false },
+              legend: {
+                display: hasTemperature,
+                labels: { color: "rgba(255, 255, 255, 0.75)", boxHeight: 2 },
+              },
               tooltip: {
                 callbacks: {
-                  label: (context) => Number(context.raw).toFixed(3),
+                  label: (context) =>
+                    context.dataset.yAxisID === "y1"
+                      ? `${Number(context.raw).toFixed(1)} ${temperatureUnit}`
+                      : Number(context.raw).toFixed(3),
                 },
               },
             },
@@ -159,6 +193,17 @@ export default function BatchSGChart({
                   callback: (value) => Number(value).toFixed(3),
                 },
               },
+              ...(hasTemperature
+                ? {
+                    y1: {
+                      position: "right" as const,
+                      grid: { drawOnChartArea: false },
+                      ticks: {
+                        callback: (value: string | number) => `${Number(value).toFixed(0)}${temperatureUnit}`,
+                      },
+                    },
+                  }
+                : {}),
             },
           }}
         />

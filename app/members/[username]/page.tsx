@@ -18,6 +18,7 @@ import BrewMixChart from "@/app/components/BrewMixChart";
 import type { BrewMixEntry } from "@/lib/brewing/brewMix";
 import RecipePresentation from "@/app/components/RecipePresentation";
 import MemberAdminActions, { type MemberAdminDetails } from "./MemberAdminActions";
+import { planTierLabel } from "@/lib/auth/plan";
 import FermentationBubbles from "@/app/components/FermentationBubbles";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
 import BeerColorGlass from "@/app/components/BeerColorGlass";
@@ -293,7 +294,7 @@ const secondary = batchesRaw
             {membershipLabel(privateProfile.membership_status)}
           </p>
           <p className="text-sm font-semibold text-green-200">
-            {privateProfile.account_tier === "premium" ? t("Premium") : t("Free")} {t("tier")}
+            {t(planTierLabel(privateProfile.account_tier))} {t("tier")}
           </p>
           {privateProfile.allow_friend_requests && (
             <div className="mt-2 flex flex-wrap justify-center gap-3">

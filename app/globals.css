@@ -254,6 +254,57 @@ details[open] > summary .disclosure-arrow {
   }
 }
 
+.brew-day-confetti-piece {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: brew-day-confetti-fall var(--confetti-duration, 2.4s) ease-in var(--confetti-delay, 0s) forwards;
+}
+
+@keyframes brew-day-confetti-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--confetti-drift, 0px), 105vh, 0) rotate(var(--confetti-spin, 540deg));
+    opacity: 0.85;
+  }
+}
+
+.brew-day-pop {
+  animation: brew-day-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes brew-day-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.brew-day-toast {
+  animation: brew-day-toast-in 0.35s ease-out;
+}
+
+@keyframes brew-day-toast-in {
+  0% {
+    transform: translate3d(0, 16px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
 body.desktop-app a[href="/download-app"] {
   display: none !important;
 }

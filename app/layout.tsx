@@ -16,6 +16,13 @@ export const metadata: Metadata = {
   },
   description:
     "Track brewing batches, refine recipes, manage inventory, calculate ABV, and connect with other brewers using Batchlogg.",
+  openGraph: {
+    type: "website",
+    siteName: "Batchlogg",
+  },
+  twitter: {
+    card: "summary",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

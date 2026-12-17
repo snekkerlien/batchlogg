@@ -23,7 +23,7 @@ export async function GET() {
   ] = await Promise.all([
     serviceRole
       .from("community_notifications")
-      .select("id, actor_id, type, message_id, created_at, read_at")
+      .select("id, actor_id, type, message_id, target_id, created_at, read_at")
       .eq("recipient_id", user.id)
       .order("created_at", { ascending: false })
       .limit(20),
@@ -44,7 +44,16 @@ export async function GET() {
   const messageIds = rows.flatMap((notification) =>
     notification.message_id ? [notification.message_id] : []
   );
-  const [{ data: actors, error: actorsError }, { data: messages, error: messagesError }] =
+  const brewDayIds = [...new Set(rows.flatMap((notification) =>
+    notification.type === "brew_day_invitation" && notification.target_id
+      ? [notification.target_id]
+      : []
+  ))];
+  const [
+    { data: actors, error: actorsError },
+    { data: messages, error: messagesError },
+    { data: brewDays, error: brewDaysError },
+  ] =
     await Promise.all([
       actorIds.length
         ? serviceRole.from("profiles").select("id, username").in("id", actorIds)
@@ -52,15 +61,19 @@ export async function GET() {
       messageIds.length
         ? serviceRole.from("community_messages").select("id, body").in("id", messageIds)
         : { data: [], error: null },
+      brewDayIds.length
+        ? serviceRole.from("brew_day_events").select("id, title").in("id", brewDayIds)
+        : { data: [], error: null },
     ]);
 
-  if (actorsError || messagesError) {
-    console.error("Could not load community notification details", actorsError || messagesError);
+  if (actorsError || messagesError || brewDaysError) {
+    console.error("Could not load community notification details", actorsError || messagesError || brewDaysError);
     return NextResponse.json({ error: "Could not load community notifications" }, { status: 500 });
   }
 
   const actorsById = new Map((actors ?? []).map((actor) => [actor.id, actor]));
   const messagesById = new Map((messages ?? []).map((message) => [message.id, message]));
+  const brewDaysById = new Map((brewDays ?? []).map((event) => [event.id, event]));
   return NextResponse.json({
     unreadCount: unreadCount ?? 0,
     notifications: rows.map((notification) => ({
@@ -68,7 +81,9 @@ export async function GET() {
       actor_name: actorsById.get(notification.actor_id)?.username || "Community member",
       body: notification.message_id
         ? messagesById.get(notification.message_id)?.body || ""
-        : "",
+        : notification.type === "brew_day_invitation" && notification.target_id
+          ? brewDaysById.get(notification.target_id)?.title || ""
+          : "",
     })),
   });
 }

@@ -13,6 +13,9 @@ test("search engine metadata points to the production domain", () => {
   for (const entry of sitemap()) {
     assert.equal(new URL(entry.url).origin, siteUrl);
   }
+  assert.ok(sitemap().some((entry) => new URL(entry.url).pathname === "/community/forum"));
+  assert.ok(robotsMetadata.rules.allow.includes("/public-recipes/*"));
+  assert.ok(robotsMetadata.rules.allow.includes("/members/*/recipes/*"));
 });
 
 test("the card installation guide is not listed in the sitemap", () => {

@@ -9,6 +9,7 @@ export function useFeatureVisibility(): FeatureVisibility {
   const [features, setFeatures] = useState<FeatureVisibility>({
     "business-accounts": false,
     "brewery-reviews": false,
+    "brewing-academy": false,
   });
 
   useEffect(() => {
@@ -22,11 +23,16 @@ export function useFeatureVisibility(): FeatureVisibility {
           setFeatures({
             "business-accounts": result["business-accounts"] === true,
             "brewery-reviews": result["brewery-reviews"] === true,
+            "brewing-academy": result["brewing-academy"] === true,
           });
         }
       } catch (error) {
         console.error("Could not load feature visibility", error);
-        if (active) setFeatures({ "business-accounts": false, "brewery-reviews": false });
+        if (active) setFeatures({
+          "business-accounts": false,
+          "brewery-reviews": false,
+          "brewing-academy": false,
+        });
       }
     }
     void loadFeatures();

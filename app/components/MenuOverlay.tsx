@@ -50,6 +50,8 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
   const [isDeveloper, setIsDeveloper] = useState(false);
   const [breweryReviewsEnabled, setBreweryReviewsEnabled] = useState(false);
   const [businessAccountsEnabled, setBusinessAccountsEnabled] = useState(false);
+  const [hasPremiumAccess, setHasPremiumAccess] = useState<boolean | null>(null);
+  const [premiumAccessError, setPremiumAccessError] = useState(false);
   const [preferences, setPreferences] = useState<MenuPreferences | null>(null);
   const [preferenceError, setPreferenceError] = useState("");
   const [savingPreferences, setSavingPreferences] = useState(false);
@@ -70,7 +72,9 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
     if (!menuOpen) return;
     let activeGroup: string | null = null;
     if (current === "admin" || current === "kegs") {
-      activeGroup = isModerator && !isAdmin ? null : "admin";
+      activeGroup = isModerator && !isAdmin
+        ? pathname.startsWith("/admin/roadmap") ? "admin" : null
+        : "admin";
     } else if (current === "recipes") {
       activeGroup = pathname.startsWith("/my-recipes")
         ? null
@@ -80,6 +84,8 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
     } else {
       const groupByCurrent: Record<string, string> = {
         "shopping-list": "tools",
+        "brew-days": "tools",
+        notes: "tools",
         "brew-insights": "tools",
         abvtools: "tools",
         breweries: "tools",
@@ -192,6 +198,8 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
     let active = true;
 
     async function loadKegPermission() {
+      let premiumAccessResolved = false;
+      setPremiumAccessError(false);
       try {
         const {
           data: { session },
@@ -206,6 +214,8 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
             setIsDeveloper(false);
             setBreweryReviewsEnabled(false);
             setBusinessAccountsEnabled(false);
+            setHasPremiumAccess(false);
+            premiumAccessResolved = true;
           }
           return;
         }
@@ -234,12 +244,13 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
 
         const profile = await response.json();
         if (active) {
+          setHasPremiumAccess(profile.has_premium_access === true);
+          premiumAccessResolved = true;
           setCanManageKegs(
             profile.can_manage_kegs === true ||
             sessionData.role === "admin" ||
             sessionData.role === "developer"
           );
-          setGamesEnabled(profile.games_enabled === true);
         }
 
         const featuresResponse = await fetch("/api/features", {
@@ -252,9 +263,14 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
         if (active) {
           setBreweryReviewsEnabled(features["brewery-reviews"] === true);
           setBusinessAccountsEnabled(features["business-accounts"] === true);
+          setGamesEnabled(
+            profile.games_enabled === true &&
+            features["brewing-academy"] === true
+          );
         }
       } catch (error) {
         console.error("Could not load navigation preferences", error);
+        if (active && !premiumAccessResolved) setPremiumAccessError(true);
       }
     }
 
@@ -288,6 +304,10 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
   async function saveMenuPreferences(next: MenuPreferences) {
     const userId = currentUserId.current;
     if (!userId || savingPreferences) return false;
+    if (hasPremiumAccess !== true) {
+      setPreferenceError(t("This feature requires Premium."));
+      return false;
+    }
     setSavingPreferences(true);
     setPreferenceError("");
     try {
@@ -341,6 +361,29 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
     );
   }
 
+  if (editorPage && hasPremiumAccess !== true) {
+    return (
+      <main className="min-h-screen px-4 pb-10 pt-12 text-white">
+        <div className="relative mx-auto w-full max-w-3xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 text-center backdrop-blur-md">
+          <div className="absolute left-4 top-3"><BackButton /></div>
+          <PageHeading title={t("Edit menu")} />
+          <p className="mt-6">
+            {premiumAccessError
+              ? t("Could not verify Premium access")
+              : hasPremiumAccess === false
+                ? t("This feature requires Premium.")
+                : t("Loading…")}
+          </p>
+          {hasPremiumAccess === false && (
+            <Link className="mt-4 inline-block text-green-200 underline" href="/premium">
+              {t("Explore Premium")}
+            </Link>
+          )}
+        </div>
+      </main>
+    );
+  }
+
   const primaryItems: { href: string; label: string; key: string }[] = [
     { href: "/dashboard", label: "Dashboard", key: "dashboard" },
     { href: "/batch-history", label: "Batch history", key: "batchhistorikk" },
@@ -356,10 +399,12 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
         { href: "/shopping-list", label: "Shopping list", key: "shopping-list" },
         { href: "/brew-insights", label: "Brewing insights", key: "brew-insights" },
         { href: "/abv-tools", label: "Brewing calculators", key: "abvtools" },
+        { href: "/brew-days", label: "Shared Brew Days", key: "brew-days" },
+        { href: "/notes", label: "Notes", key: "notes" },
         ...(breweryReviewsEnabled || isDeveloper
           ? [{ href: "/business", label: "Beer & Brewing Reviews", key: "breweries" }]
           : []),
-        ...(gamesEnabled
+        ...(isDeveloper || gamesEnabled
           ? [{ href: "/games", label: "Brewing Academy", key: "games" }]
           : []),
       ],
@@ -385,9 +430,11 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
               ...(isAdmin
                 ? [
                     { href: "/admin", label: "Admin panel", key: "admin" },
+                    { href: "/admin/roadmap", label: "Roadmap", key: "admin-roadmap" },
                   ]
                 : isModerator
                   ? [
+                      { href: "/admin/roadmap", label: "Roadmap", key: "admin-roadmap" },
                       { href: "/admin/community-reports", label: "Community reports", key: "community-reports" },
                       { href: "/admin/moderation", label: "Member moderation", key: "member-moderation" },
                     ]
@@ -561,7 +608,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
                         </span>
                       </button>
                     )}
-                    {index === 0 && (
+                    {index === 0 && hasPremiumAccess === true && (
                       <Link
                         href="/menu-customization"
                         onClick={() => setMenuOpen(false)}
@@ -609,7 +656,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
             })}
           </div>
 
-          <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
             <Link
               href="/download-app"
               onClick={() => setMenuOpen(false)}

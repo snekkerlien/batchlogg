@@ -3,12 +3,15 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import Link from "next/link";
-import { parsePublicMentions } from "@/lib/community/mentions";
+import {
+  MESSAGE_MENTION_PATTERN_SOURCE,
+  parseMessageMentions,
+} from "@/lib/community/mentions";
 import { translateCommunityError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 interface MentionChoice {
-  type: "recipe" | "batch";
+  type: "recipe" | "batch" | "shared-recipe";
   id: string;
   name: string;
   context: string;
@@ -43,9 +46,11 @@ function displayMentionName(name: string) {
   }
 }
 
+const MENTION_PATTERN_SOURCE = MESSAGE_MENTION_PATTERN_SOURCE;
+
 function formatMentionText(text: string) {
   return text.replace(
-    /\[@([^\]\r\n]{1,1000})\]\(batchlogg:\/\/(recipe|batch)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\?context=[^)\r\n]{1,500})?\)/gi,
+    new RegExp(MENTION_PATTERN_SOURCE, "gi"),
     (_match, name: string) => `@${displayMentionName(name)}`
   );
 }
@@ -56,8 +61,7 @@ function mapDisplayOffsetToStored(
   offset: number,
   edge: "start" | "end"
 ) {
-  const pattern =
-    /\[@([^\]\r\n]{1,1000})\]\(batchlogg:\/\/(recipe|batch)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\?context=[^)\r\n]{1,500})?\)/gi;
+  const pattern = new RegExp(MENTION_PATTERN_SOURCE, "gi");
   let displayOffset = 0;
   let storedOffset = 0;
   for (const match of storedText.matchAll(pattern)) {
@@ -135,6 +139,8 @@ export default function PublicMentionTextarea({
   containerClassName = "",
   suggestionPlacement = "below",
   showReadableMentions = false,
+  includePrivateRecipes = false,
+  referenceScope = "public",
   "aria-label": ariaLabel,
   id,
   name,
@@ -152,6 +158,8 @@ export default function PublicMentionTextarea({
   containerClassName?: string;
   suggestionPlacement?: "above" | "below";
   showReadableMentions?: boolean;
+  includePrivateRecipes?: boolean;
+  referenceScope?: "public" | "owned";
   "aria-label"?: string;
   id?: string;
   name?: string;
@@ -168,7 +176,7 @@ export default function PublicMentionTextarea({
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [suggestionError, setSuggestionError] = useState("");
-  const selectedMentions = parsePublicMentions(currentValue);
+  const selectedMentions = parseMessageMentions(currentValue);
   const displayedValue = showReadableMentions
     ? formatMentionText(currentValue)
     : currentValue;
@@ -188,7 +196,12 @@ export default function PublicMentionTextarea({
           type: trigger.type,
           search: trigger.query,
         });
-        const response = await fetch(`/api/community/mentions?${params}`, {
+        if (includePrivateRecipes && referenceScope === "public") {
+          params.set("include_private_recipes", "true");
+        }
+        const endpoint =
+          referenceScope === "owned" ? "/api/notes/references" : "/api/community/mentions";
+        const response = await fetch(`${endpoint}?${params}`, {
           cache: "no-store",
           credentials: "include",
           signal: controller.signal,
@@ -216,7 +229,7 @@ export default function PublicMentionTextarea({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [trigger, t]);
+  }, [trigger, t, includePrivateRecipes, referenceScope]);
 
   function updateTrigger(value: string, caret: number) {
     setTrigger(findTrigger(value, caret));
@@ -322,9 +335,15 @@ export default function PublicMentionTextarea({
             <Fragment key={`${mention.type}:${mention.id}:${index}`}>
             <Link
               href={
-                mention.type === "recipe"
+                referenceScope === "owned" && mention.type !== "shared-recipe"
+                  ? mention.type === "recipe"
+                    ? `/my-recipes/${mention.id}`
+                    : `/kar/${mention.id}`
+                  : mention.type === "recipe"
                   ? `/public-recipes/${mention.id}`
-                  : `/public-batches/${mention.id}`
+                  : mention.type === "shared-recipe"
+                    ? `/shared-recipes/${mention.id}`
+                    : `/public-batches/${mention.id}`
               }
               title={mention.context ? `${displayMentionName(mention.name)} · ${mention.context}` : undefined}
               className="inline-flex rounded-md border border-green-400/30 bg-green-950/50 px-1.5 py-0.5 font-medium text-green-200 no-underline transition-colors hover:border-green-300/50 hover:bg-green-900/70 hover:text-white"
@@ -349,20 +368,30 @@ export default function PublicMentionTextarea({
           <div className="flex items-center justify-between border-b border-white/10 px-2 pb-2">
             <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/45">
               <span className="h-1.5 w-1.5 rounded-full bg-green-400 shadow-[0_0_10px_rgba(74,222,128,0.7)]" />
-              {t(trigger.type === "recipe" ? "Public recipes" : "Public batches")}
+              {t(referenceScope === "owned"
+                ? trigger.type === "recipe" ? "Your recipes" : "Your batches"
+                : trigger.type === "recipe"
+                  ? includePrivateRecipes ? "Recipes you can share" : "Public recipes"
+                  : "Public batches")}
             </span>
             <span className="text-[10px] text-white/35">{t("↑↓ navigate · ↵ select · esc close")}</span>
           </div>
           <ul
             id={listboxId}
             role="listbox"
-            aria-label={t(trigger.type === "recipe" ? "Public recipes" : "Public batches")}
+            aria-label={t(referenceScope === "owned"
+              ? trigger.type === "recipe" ? "Your recipes" : "Your batches"
+              : trigger.type === "recipe"
+                ? includePrivateRecipes ? "Recipes you can share" : "Public recipes"
+                : "Public batches")}
             className="max-h-56 space-y-1 overflow-y-auto pt-1"
           >
             {loading && (
               <li className="flex items-center gap-2 px-3 py-3 text-sm text-white/60">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-green-300" />
-                {t(trigger.type === "recipe" ? "Finding public recipes…" : "Finding public batches…")}
+                {t(trigger.type === "recipe"
+                  ? includePrivateRecipes ? "Finding recipes…" : "Finding public recipes…"
+                  : "Finding public batches…")}
               </li>
             )}
             {suggestionError && (
@@ -396,7 +425,7 @@ export default function PublicMentionTextarea({
                         : "border-white/10 bg-white/[0.04] text-white/45 group-hover/choice:text-green-200"
                     }`}
                   >
-                    {choice.type === "recipe" ? (
+                    {choice.type !== "batch" ? (
                       <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4">
                         <path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H16v14H6.5A2.5 2.5 0 0 0 4 18.5v-14Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
                         <path d="M4 15.5A2.5 2.5 0 0 1 6.5 13H16M7 5h5M7 8h6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -431,7 +460,9 @@ export default function PublicMentionTextarea({
             ))}
             {!loading && !suggestionError && choices.length === 0 && (
               <li className="px-3 py-4 text-sm text-white/55">
-                {t(trigger.type === "recipe" ? "No public recipes found." : "No public batches found.")}
+                {t(trigger.type === "recipe"
+                  ? referenceScope === "owned" ? "No recipes found." : includePrivateRecipes ? "No recipes available to tag." : "No public recipes found."
+                  : referenceScope === "owned" ? "No batches found." : "No public batches found.")}
               </li>
             )}
           </ul>
@@ -443,7 +474,11 @@ export default function PublicMentionTextarea({
         </p>
       )}
       <p className="mt-1 text-xs text-white/45">
-        {t("Type @r for public recipes or @b for public batches. Use ↑↓ to select, Enter to tag, Esc to close.")}
+        {t(referenceScope === "owned"
+          ? "Type @r to reference recipes or @b to reference batches."
+          : includePrivateRecipes
+            ? "Type @r to tag public recipes or private recipe links, or @b for public batches. Use ↑↓ to select, Enter to tag, Esc to close."
+            : "Type @r for public recipes or @b for public batches. Use ↑↓ to select, Enter to tag, Esc to close.")}
       </p>
     </div>
   );

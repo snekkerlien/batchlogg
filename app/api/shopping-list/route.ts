@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { premiumGateResponse } from "@/lib/auth/plan";
+import { shoppingListItemKey } from "@/lib/inventory/shoppingList";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,12 +11,6 @@ const UUID_PATTERN =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function itemKey(name: string, unit: string) {
-  return `${name.trim().toLocaleLowerCase().replace(/\s+/g, " ")}\u0000${unit
-    .trim()
-    .toLocaleLowerCase()}`;
 }
 
 function validateItem(value: unknown) {
@@ -142,7 +137,7 @@ export async function POST(request: NextRequest) {
         ? workingItems.filter(
             (existing) =>
               existing.amount > 0 &&
-              itemKey(existing.name, existing.unit) === itemKey(item.name, item.unit)
+              shoppingListItemKey(existing.name, existing.unit) === shoppingListItemKey(item.name, item.unit)
           )
         : [];
 

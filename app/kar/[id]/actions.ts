@@ -22,6 +22,7 @@ import { packagingVolumesExceedTotal } from "@/lib/brewing/packagingVolume";
 import { getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
 import { recipeFromBatch } from "@/lib/recipes/fromBatch";
 import { validatePublicMentions } from "@/lib/community/mentions";
+import { copyBatchLabelDesignToRecipe } from "@/lib/labels/labelDesigns";
 
 
 
@@ -1206,6 +1207,24 @@ ${notes}
   }
 
   revalidatePath(`/kar/${karId}`);
+  const brewDayId = formData.get("brew_day_id");
+  if (
+    typeof brewDayId === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(brewDayId)
+  ) {
+    const { data: linkedEvent, error: brewDayLinkError } = await serviceRole
+      .from("brew_day_events")
+      .update({ batch_id: batch.id })
+      .eq("id", brewDayId)
+      .eq("host_id", userId)
+      .is("batch_id", null)
+      .select("id")
+      .maybeSingle();
+    if (brewDayLinkError) {
+      console.error("Batch was created, but it could not be linked to the Brew Day", brewDayLinkError);
+    }
+    if (linkedEvent) redirect(`/brew-days/${linkedEvent.id}?batch_started=1`);
+  }
   const guideQuery =
     isFirstBatch && !isBatchGuideDismissed(user, "first-batch")
       ? "?guide=first-batch"
@@ -1714,10 +1733,12 @@ export async function finishBatch(formData: FormData) {
   const karId = formData.get("kar_id") as string;
 
   const fgRaw = formData.get("fg") as string;
+  const ratingRaw = formData.get("rating");
   const finished_notes = (formData.get("finished_notes") as string) || "";
   const tasting_notes = (formData.get("tasting_notes") as string) || "";
   let saveRecipe = formData.get("save_as_recipe") === "on";
   let recipeLimitReached = false;
+  let labelDesignTransferFailed = false;
   const packagedVolumeRaw = formData.get("packaged_volume_l");
   const packagingMethod = String(formData.get("packaging_method") ?? "").trim();
   const bottleVolumeRaw = formData.get("bottle_volume_l");
@@ -1749,6 +1770,16 @@ export async function finishBatch(formData: FormData) {
   const fg = Number(fgRaw);
   if (!Number.isFinite(fg) || fg <= 0) {
     throw new Error("Enter a valid final gravity before finishing the batch");
+  }
+  const ratingValue =
+    typeof ratingRaw === "string" && ratingRaw.trim() !== ""
+      ? Number(ratingRaw)
+      : null;
+  if (
+    ratingValue !== null &&
+    (!Number.isInteger(ratingValue) || ratingValue < 1 || ratingValue > 5)
+  ) {
+    throw new Error("Choose a batch rating from 1 to 5.");
   }
 
   const packagedVolume = Number(packagedVolumeRaw);
@@ -1828,6 +1859,9 @@ export async function finishBatch(formData: FormData) {
     throw new Error(`Could not load batch to finish: ${batchError.message}`);
   }
   if (!batch) throw new Error("Batch not found");
+  if (ratingValue !== null && batch.user_id !== user.id) {
+    throw new Error("Only the batch owner can set a personal batch rating.");
+  }
 
   const { error: lifecycleSchemaError } = await supabase
     .from("batches")
@@ -1877,6 +1911,7 @@ export async function finishBatch(formData: FormData) {
       packaged_at: new Date().toISOString(),
       finished_date: new Date().toISOString(),
       save_as_recipe: saveRecipe,
+      ...(ratingValue !== null && { rating: ratingValue }),
     })
     .eq("id", batchId)
     .eq("aktivt_kar", karId)
@@ -1943,6 +1978,13 @@ export async function finishBatch(formData: FormData) {
     }
 
     if (!recipeLimitReached && savedRecipe) {
+      try {
+        await copyBatchLabelDesignToRecipe(serviceRole, batch.id, savedRecipe.id, user.id);
+      } catch (error) {
+        console.error("Recipe was saved but its batch label design could not be transferred", error);
+        labelDesignTransferFailed = true;
+      }
+
       const { data: linkedBatch, error: linkError } = await supabase
         .from("batches")
         .update({ recipe_id: savedRecipe.id })
@@ -1965,6 +2007,9 @@ export async function finishBatch(formData: FormData) {
   }
   if (recipeLimitReached) {
     searchParams.set("recipeLimit", "reached");
+  }
+  if (labelDesignTransferFailed) {
+    searchParams.set("labelDesignTransfer", "failed");
   }
   const query = searchParams.toString();
   redirect(

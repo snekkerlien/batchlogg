@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { getMembershipRole } from "@/lib/auth/permissions";
+import { isFeatureEnabled } from "@/lib/features/toggles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,11 +26,21 @@ async function getUserAndClients() {
   return { ...clients, user };
 }
 
+async function academyUnavailable(clients: NonNullable<Awaited<ReturnType<typeof getUserAndClients>>>) {
+  const role = await getMembershipRole(clients.supabase, clients.user);
+  if (role === "developer" || await isFeatureEnabled(clients.supabase, "brewing-academy")) {
+    return null;
+  }
+  return NextResponse.json({ error: "Brewing Academy is not available" }, { status: 404 });
+}
+
 export async function GET() {
   const clients = await getUserAndClients();
   if (!clients) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
+  const unavailable = await academyUnavailable(clients);
+  if (unavailable) return unavailable;
 
   const { data, error } = await clients.serviceRole
     .from("brewing_academy_progress")
@@ -54,6 +66,8 @@ export async function POST(request: NextRequest) {
   if (!clients) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
+  const unavailable = await academyUnavailable(clients);
+  if (unavailable) return unavailable;
 
   let body: unknown;
   try {
@@ -119,6 +133,8 @@ export async function DELETE() {
   if (!clients) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
+  const unavailable = await academyUnavailable(clients);
+  if (unavailable) return unavailable;
 
   const { error } = await clients.serviceRole
     .from("brewing_academy_progress")

@@ -1,7 +1,7 @@
 "use client";
 
 import PageLoading from "@/app/components/PageLoading";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
@@ -11,7 +11,9 @@ import { Qty } from "@/app/components/Units";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { saveDownload } from "@/lib/desktopDownloads";
 import PageGuide from "@/app/components/PageGuide";
+import PremiumPreview from "@/app/components/PremiumPreview";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { isKnownRecipeType } from "@/lib/recipes/recipeTypes";
 
 type Batch = {
   id: string;
@@ -52,24 +54,84 @@ function monthKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function monthLabel(date: Date) {
-  return date.toLocaleDateString(undefined, { month: "short" });
+function createInsightsPreview(now: Date) {
+  const targets = {
+    Beer: { og: 1.050, abv: 5.0, volume_l: 20, days: 24 },
+    Cider: { og: 1.048, abv: 6.2, volume_l: 18, days: 35 },
+    Mead: { og: 1.090, abv: 11.6, volume_l: 10, days: 62 },
+  };
+  const examples = [
+    { name: "Sunset Pale Ale", type: "Beer", monthsAgo: 0, day: 1, og: 1.051, fg: 1.012, packaged: 18.5 },
+    { name: "Midnight Porter", type: "Beer", monthsAgo: 1, day: 22, og: 1.055, fg: 1.013, packaged: 18.8 },
+    { name: "Orchard Dry Cider", type: "Cider", monthsAgo: 1, day: 8, og: 1.048, fg: 1.001, packaged: 16.8, rackLoss: 0.7 },
+    { name: "Coastline Pilsner", type: "Beer", monthsAgo: 2, day: 19, og: 1.048, fg: 1.010, packaged: 19 },
+    { name: "Honey Blossom Mead", type: "Mead", monthsAgo: 2, day: 11, og: 1.092, fg: 1.004, packaged: 9.1, rackLoss: 0.5 },
+    { name: "Harvest Amber Ale", type: "Beer", monthsAgo: 2, day: 4, og: 1.054, fg: 1.012, packaged: 18.2 },
+    { name: "Windswept Wheat", type: "Beer", monthsAgo: 3, day: 16, og: 1.050, fg: 1.011, packaged: 18.6 },
+    { name: "Windfall Cider", type: "Cider", monthsAgo: 4, day: 23, og: 1.050, fg: 1.002, packaged: 17, rackLoss: 0.4 },
+    { name: "Northbound IPA", type: "Beer", monthsAgo: 4, day: 6, og: 1.056, fg: 1.012, packaged: 17.9 },
+    { name: "Wildflower Mead", type: "Mead", monthsAgo: 6, day: 14, og: 1.089, fg: 1.003, packaged: 9.3, rackLoss: 0.3 },
+    { name: "Crisp Apple Cider", type: "Cider", monthsAgo: 7, day: 10, og: 1.047, fg: 1.000, packaged: 16.5 },
+    { name: "Rainy Day Stout", type: "Beer", monthsAgo: 9, day: 18, og: 1.053, fg: 1.014, packaged: 18 },
+    { name: "Golden Hour Ale", type: "Beer", monthsAgo: 10, day: 12, og: 1.049, fg: 1.010, packaged: 19.2 },
+  ] as const satisfies readonly {
+    name: string; type: keyof typeof targets; monthsAgo: number; day: number;
+    og: number; fg: number; packaged: number; rackLoss?: number;
+  }[];
+  const conditioningRackLosses: Record<string, number> = {};
+  const batches: Batch[] = examples.map((example, index) => {
+    const id = `sample-${index + 1}`;
+    const { days, ...target } = targets[example.type];
+    const finished = new Date(now.getFullYear(), now.getMonth() - example.monthsAgo, example.day);
+    const start = new Date(finished);
+    start.setDate(start.getDate() - days - (index % 3));
+    if ("rackLoss" in example) conditioningRackLosses[id] = example.rackLoss;
+
+    return {
+      id,
+      name: example.name,
+      type: example.type,
+      status: "finished",
+      startdato: start.toISOString(),
+      finished_date: finished.toISOString(),
+      og: example.og,
+      fg: example.fg,
+      abv: Number(((example.og - example.fg) * 131.25).toFixed(1)),
+      volume_l: target.volume_l,
+      packaged_volume_l: example.packaged,
+      recipe_snapshot: target,
+    };
+  });
+  batches.push({
+    id: "sample-active",
+    name: "Copper Saison",
+    type: "Beer",
+    status: "active",
+    startdato: now.toISOString(),
+    finished_date: null,
+    og: 1.051,
+    fg: null,
+    abv: null,
+    volume_l: 20,
+  });
+
+  return { batches, conditioningRackLosses };
 }
 
 export default function BrewInsightsPage() {
   const router = useRouter();
-  const { t } = useTranslation();
-  const [batches, setBatches] = useState<Batch[]>([]);
+  const { t, language } = useTranslation();
+  const [accountBatches, setAccountBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [premiumRequired, setPremiumRequired] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [preview, setPreview] = useState<ReturnType<typeof createInsightsPreview> | null>(null);
   const [selectedType, setSelectedType] = useState("All");
   const [comparisonBatchIds, setComparisonBatchIds] = useState<[string, string]>([
     "",
     "",
   ]);
   const [lifecycleMigrationRequired, setLifecycleMigrationRequired] = useState(false);
-  const [conditioningRackLosses, setConditioningRackLosses] = useState<Record<string, number>>({});
+  const [accountRackLosses, setAccountRackLosses] = useState<Record<string, number>>({});
   const [conditioningActivityMigrationRequired, setConditioningActivityMigrationRequired] = useState(false);
 
   useEffect(() => {
@@ -89,6 +151,14 @@ export default function BrewInsightsPage() {
         cache: "no-store",
         credentials: "include",
       });
+      if (response.status === 403) {
+        if (active) {
+          const sample = createInsightsPreview(new Date());
+          setPreview(sample);
+          setComparisonBatchIds([sample.batches[0]?.id ?? "", sample.batches[1]?.id ?? ""]);
+        }
+        return;
+      }
       const result: {
         batches?: Batch[];
         lifecycleMigrationRequired?: boolean;
@@ -96,15 +166,11 @@ export default function BrewInsightsPage() {
         conditioningActivityMigrationRequired?: boolean;
         error?: string;
       } = await response.json();
-      if (response.status === 403) {
-        if (active) setPremiumRequired(true);
-        return;
-      }
-      if (!response.ok) throw new Error(result.error || t("Could not load brewing insights"));
+      if (!response.ok) throw new Error(result.error || "Could not load brewing insights");
       if (active) {
-        setBatches(result.batches ?? []);
+        setAccountBatches(result.batches ?? []);
         setLifecycleMigrationRequired(result.lifecycleMigrationRequired === true);
-        setConditioningRackLosses(result.conditioningRackLosses ?? {});
+        setAccountRackLosses(result.conditioningRackLosses ?? {});
         setConditioningActivityMigrationRequired(
           result.conditioningActivityMigrationRequired === true
         );
@@ -115,7 +181,7 @@ export default function BrewInsightsPage() {
     load()
       .catch((loadError) => {
         console.error("Could not load brewing insights", loadError);
-        if (active) setError(t("Your brewing analytics could not be loaded. Please try again."));
+        if (active) setLoadFailed(true);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -125,6 +191,12 @@ export default function BrewInsightsPage() {
     };
   }, [router]);
 
+  const premiumRequired = preview !== null;
+  const batches = preview?.batches ?? accountBatches;
+  const conditioningRackLosses = preview?.conditioningRackLosses ?? accountRackLosses;
+  const SectionHeading = premiumRequired ? "h3" : "h2";
+  const typeLabel = (type: string) => isKnownRecipeType(type) ? t(type) : type;
+  const displayDate = (date: string) => new Date(date).toLocaleDateString(language);
   const visibleBatches =
     selectedType === "All" ? batches : batches.filter((batch) => batch.type === selectedType);
   const completed = visibleBatches.filter(isFinished);
@@ -141,23 +213,27 @@ export default function BrewInsightsPage() {
   const comparisonRows = [
     {
       label: t("Brew type"),
-      values: comparisonBatches.map((batch) => batch?.type || "—"),
+      values: comparisonBatches.map((batch) => batch?.type ? typeLabel(batch.type) : "—"),
     },
     {
       label: t("Status"),
-      values: comparisonBatches.map((batch) => batch?.status || "—"),
+      values: comparisonBatches.map((batch) => {
+        if (batch?.status === "finished") return t("Finished");
+        if (batch?.status === "active") return t("Active");
+        return batch?.status || "—";
+      }),
     },
     {
       label: t("Started"),
       values: comparisonBatches.map((batch) =>
-        batch?.startdato ? new Date(batch.startdato).toLocaleDateString() : "—"
+        batch?.startdato ? displayDate(batch.startdato) : "—"
       ),
     },
     {
       label: t("Finished"),
       values: comparisonBatches.map((batch) =>
         batch?.finished_date
-          ? new Date(batch.finished_date).toLocaleDateString()
+          ? displayDate(batch.finished_date)
           : "—"
       ),
     },
@@ -309,7 +385,6 @@ export default function BrewInsightsPage() {
       count: counts.get(monthKey(month)) ?? 0,
     }));
   }, [visibleBatches]);
-  const maxMonthly = Math.max(1, ...monthlyFinished.map((month) => month.count));
   const attenuationValues = completed.flatMap((batch) => {
     const og = finiteNumber(batch.og);
     const fg = finiteNumber(batch.fg);
@@ -383,6 +458,15 @@ export default function BrewInsightsPage() {
     );
   }
 
+  const monthlyChart = (
+    <section className={`rounded-xl border p-4 sm:p-6 ${premiumRequired ? "col-span-full border-green-400/25 bg-gradient-to-b from-green-500/10 to-white/5 lg:col-span-3 lg:row-span-2" : "mt-8 border-white/10 bg-white/5"}`}>
+      <SectionHeading className="mb-1 text-lg font-semibold text-green-300">{t("Finished batches by month")}</SectionHeading>
+      <p className="mb-5 text-sm text-white/65">{t("Last 12 months, based on finish date (or start date when no finish date was recorded).")}</p>
+      <FinishedBatchChart months={monthlyFinished} />
+    </section>
+  );
+  const DashboardFrame = premiumRequired ? PremiumPreview : Fragment;
+
   return (
     <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
@@ -394,15 +478,22 @@ export default function BrewInsightsPage() {
         </div>
         <PageHeading
           title={t("Brewing insights")}
-          subtitle={t("Private trends from the batches you’ve logged.")}
+          subtitle={premiumRequired ? t("Explore a sample brewing history.") : t("Private trends from the batches you’ve logged.")}
         />
 
         {premiumRequired ? (
           <div className="rounded-xl border border-green-400/20 bg-green-500/10 p-6 text-center">
             <p className="text-white/80">{t("Brewing insights are part of Batchlogg Premium.")}</p>
-            <a href="/premium" className="mt-4 inline-block rounded-lg bg-green-700 px-5 py-3 font-semibold hover:bg-green-600">{t("Explore Premium")}</a>
+            <p className="mx-auto mt-3 max-w-2xl text-sm text-white/65">
+              {t("Compare results with recipe targets, spot patterns in ABV and brew time, and follow how your brewing changes across batches.")}
+            </p>
+            <Link href="/premium" className="mt-4 inline-block rounded-lg bg-green-700 px-5 py-3 font-semibold hover:bg-green-600">{t("Explore Premium")}</Link>
           </div>
-        ) : error && <p role="alert" className="mb-5 rounded-lg bg-red-950/50 p-3 text-center text-red-200">{error}</p>}
+        ) : loadFailed && (
+          <p role="alert" className="mb-5 rounded-lg bg-red-950/50 p-3 text-center text-red-200">
+            {t("Your brewing analytics could not be loaded. Please try again.")}
+          </p>
+        )}
         {!premiumRequired && lifecycleMigrationRequired && (
           <p role="status" className="mb-5 rounded-lg border border-amber-400/30 bg-amber-950/30 p-3 text-sm text-amber-100">
             {t("Packaging and recipe-result comparisons will appear after the batch lifecycle database migration is applied. Existing insights remain available.")}
@@ -426,9 +517,14 @@ export default function BrewInsightsPage() {
               {t("Go to dashboard")}
             </button>
           </div>
-        ) : !premiumRequired ? (
-          <>
-            <section className="mt-8 rounded-xl border border-white/10 bg-white/5 p-4">
+        ) : (
+          <DashboardFrame>
+            {premiumRequired && (
+              <p className="mb-4 text-sm text-white/75">
+                {t("Try the brew type filters and compare two sample batches. The preview does not use your brewing records.")}
+              </p>
+            )}
+            <section className={`${premiumRequired ? "" : "mt-8 "}rounded-xl border border-white/10 bg-white/5 p-4`}>
               <div className="flex w-full flex-wrap items-center justify-center gap-2 sm:justify-start" role="group" aria-label={t("Analyze batch type")}>
                 {["All", ...new Set(batches.map((batch) => batch.type).filter((type): type is string => Boolean(type))).values()].map((type) => (
                   <button
@@ -442,19 +538,23 @@ export default function BrewInsightsPage() {
                         : "border-white/20 bg-white/10 hover:bg-white/20"
                     }`}
                   >
-                    {type === "All" ? t("All types") : type}
+                    {type === "All" ? t("All types") : typeLabel(type)}
                   </button>
                 ))}
-                <button type="button" onClick={downloadCsv} className="mx-auto shrink-0 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20 sm:ml-auto sm:mr-0">
-                  {t("Export CSV")}
-                </button>
+                {!premiumRequired && (
+                  <button type="button" onClick={downloadCsv} className="mx-auto shrink-0 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20 sm:ml-auto sm:mr-0">
+                    {t("Export CSV")}
+                  </button>
+                )}
               </div>
             </section>
 
-            <section aria-label={t("Brewing summary")} className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-10">
+            <section aria-label={t("Brewing summary")} className={`mt-4 grid grid-cols-2 gap-3 ${premiumRequired ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-4 xl:grid-cols-10"}`}>
+              {premiumRequired && monthlyChart}
               <Metric label={t("Batches logged")} value={visibleBatches.length.toString()} />
               <Metric label={t("Finished batches")} value={completed.length.toString()} />
               <Metric label={t("Total packaged volume")} value={totalPackagedVolume > 0 ? `${totalPackagedVolume.toFixed(1)} L` : "—"} />
+              <Metric label={t("Average final ABV")} value={avgAbv === null ? "—" : `${avgAbv.toFixed(1)}%`} />
               <Metric
                 label={t("Recorded conditioning racking loss")}
                 value={
@@ -463,7 +563,6 @@ export default function BrewInsightsPage() {
                     : `${totalConditioningRackLoss.toFixed(2)} L`
                 }
               />
-              <Metric label={t("Average final ABV")} value={avgAbv === null ? "—" : `${avgAbv.toFixed(1)}%`} />
               <Metric label={t("Average time to finish")} value={avgDuration === null ? "—" : `${avgDuration.toFixed(0)} ${t("days")}`} />
               <Metric label={t("Average attenuation")} value={averageAttenuation === null ? "—" : `${averageAttenuation.toFixed(1)}%`} />
               <Metric label={t("Average packaged yield")} value={averagePackagedYield === null ? "—" : `${averagePackagedYield.toFixed(1)}%`} />
@@ -481,12 +580,12 @@ export default function BrewInsightsPage() {
               className="mt-8 rounded-xl border border-white/10 bg-white/5 p-4 sm:p-6"
             >
               <div>
-                <h2
+                <SectionHeading
                   id="compare-batches-title"
                   className="text-lg font-semibold text-green-300"
                 >
                   {t("Compare batches")}
-                </h2>
+                </SectionHeading>
                 <p className="mt-1 text-sm text-white/55">
                   {t("Choose two batches to compare their recipe targets and recorded results.")}
                 </p>
@@ -526,7 +625,7 @@ export default function BrewInsightsPage() {
                             >
                               {batchLabel(batch)}
                               {batch.finished_date
-                                ? ` · ${new Date(batch.finished_date).toLocaleDateString()}`
+                                ? ` · ${displayDate(batch.finished_date)}`
                                 : ""}
                             </option>
                           ))}
@@ -536,17 +635,17 @@ export default function BrewInsightsPage() {
                   </div>
                   {comparisonBatches.every(Boolean) && (
                     <div className="mt-5 overflow-x-auto rounded-lg border border-white/10">
-                      <table className="w-full min-w-[34rem] text-left text-sm">
+                      <table className={`w-full text-left text-sm ${premiumRequired ? "table-fixed [overflow-wrap:anywhere]" : "min-w-[34rem]"}`}>
                         <thead className="bg-black/25">
                           <tr>
-                            <th scope="col" className="px-3 py-3 font-medium text-white/55">
+                            <th scope="col" className="px-2 py-3 font-medium text-white/55 sm:px-3">
                               {t("Measurement")}
                             </th>
                             {comparisonBatches.map((batch) => (
                               <th
                                 key={batch?.id}
                                 scope="col"
-                                className="px-3 py-3 font-semibold text-green-200"
+                                className="px-2 py-3 font-semibold text-green-200 sm:px-3"
                               >
                                 {batch ? batchLabel(batch) : t("Unnamed batch")}
                               </th>
@@ -561,14 +660,14 @@ export default function BrewInsightsPage() {
                             >
                               <th
                                 scope="row"
-                                className="px-3 py-2.5 font-medium text-white/65"
+                                className="px-2 py-2.5 font-medium text-white/65 sm:px-3"
                               >
                                 {row.label}
                               </th>
                               {row.values.map((value, index) => (
                                 <td
                                   key={comparisonBatches[index]?.id}
-                                  className="px-3 py-2.5 text-white/85"
+                                  className="px-2 py-2.5 text-white/85 sm:px-3"
                                 >
                                   {value}
                                 </td>
@@ -583,33 +682,12 @@ export default function BrewInsightsPage() {
               )}
             </section>
 
-            <section className="mt-8 rounded-xl border border-white/10 bg-white/5 p-4 sm:p-6">
-              <h2 className="mb-1 text-lg font-semibold text-green-300">{t("Finished batches by month")}</h2>
-              <p className="mb-5 text-sm text-white/55">{t("Last 12 months, based on finish date (or start date when no finish date was recorded).")}</p>
-              <div
-                role="img"
-                aria-label={`${t("Finished batches per month")}: ${monthlyFinished.map(({ date, count }) => `${monthLabel(date)} ${count}`).join(", ")}`}
-                className="grid grid-cols-6 gap-2 sm:grid-cols-12"
-              >
-                {monthlyFinished.map(({ date, count }) => (
-                  <div key={monthKey(date)} className="flex min-w-0 flex-col items-center gap-2">
-                    <span className="text-xs text-white/60">{count}</span>
-                    <div className="flex h-28 w-full items-end rounded bg-black/30 p-1">
-                      <div
-                        className="w-full rounded-sm bg-green-500/80"
-                        style={{ height: `${Math.max(count ? 8 : 0, (count / maxMonthly) * 100)}%` }}
-                      />
-                    </div>
-                    <span className="text-xs text-white/60">{monthLabel(date)}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
+            {!premiumRequired && monthlyChart}
 
             <section className="mt-8 rounded-xl border border-white/10 bg-white/5 p-4 sm:p-6">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
                 <div>
-                  <h2 className="text-lg font-semibold text-green-300">{t("By brew type")}</h2>
+                  <SectionHeading className="text-lg font-semibold text-green-300">{t("By brew type")}</SectionHeading>
                   <p className="text-sm text-white/55">
                     {totalVolume > 0 ? <>{t("Logged volume:")} <Qty kind="volume" value={totalVolume} /></> : t("Volume is shown when recorded.")}
                   </p>
@@ -630,7 +708,7 @@ export default function BrewInsightsPage() {
                   <tbody>
                     {typeStats.map((stat) => (
                       <tr key={stat.type} className="border-b border-white/5 last:border-0">
-                        <th scope="row" className="py-3 pr-3 font-medium">{stat.type}</th>
+                        <th scope="row" className="py-3 pr-3 font-medium">{typeLabel(stat.type)}</th>
                         <td className="py-3 px-3 text-right">{stat.count}</td>
                         <td className="py-3 px-3 text-right">{stat.completed}</td>
                         <td className="py-3 pl-3 text-right"><Qty kind="volume" value={stat.volume} /></td>
@@ -647,9 +725,9 @@ export default function BrewInsightsPage() {
             </section>
 
             <section className="mt-8">
-              <h2 className="mb-3 text-lg font-semibold text-green-300">{t("Recent finished batches")}</h2>
+              <SectionHeading className="mb-3 text-lg font-semibold text-green-300">{t("Recent finished batches")}</SectionHeading>
               <ul className="space-y-2">
-                {completed.slice(0, 8).map((batch) => {
+                {completed.slice(0, premiumRequired ? 4 : 8).map((batch) => {
                   const abv = finiteNumber(batch.abv) ??
                     (() => {
                       const og = finiteNumber(batch.og);
@@ -661,24 +739,26 @@ export default function BrewInsightsPage() {
                       <div className="min-w-0">
                         <span className="font-medium">{batchLabel(batch)}</span>
                         <span className="mt-1 block text-sm text-white/60">
-                          {[batch.type, batch.finished_date ? new Date(batch.finished_date).toLocaleDateString() : null, abv === null ? null : `${abv.toFixed(1)}% ABV`]
+                          {[batch.type ? typeLabel(batch.type) : null, batch.finished_date ? displayDate(batch.finished_date) : null, abv === null ? null : `${abv.toFixed(1)}% ABV`]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
                       </div>
-                      <Link
-                        href={`/brew-insights/${encodeURIComponent(batch.id)}`}
-                        className="shrink-0 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10 hover:text-white"
-                      >
-                        {t("View batch insights")}
-                      </Link>
+                      {!premiumRequired && (
+                        <Link
+                          href={`/brew-insights/${encodeURIComponent(batch.id)}`}
+                          className="shrink-0 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10 hover:text-white"
+                        >
+                          {t("View batch insights")}
+                        </Link>
+                      )}
                     </li>
                   );
                 })}
               </ul>
             </section>
-          </>
-        ) : null}
+          </DashboardFrame>
+        )}
       </div>
       <PageGuide
         buttonLabel={t("Brewing insights guide")}
@@ -716,6 +796,38 @@ export default function BrewInsightsPage() {
         ]}
       />
     </main>
+  );
+}
+
+function FinishedBatchChart({ months }: { months: { date: Date; count: number }[] }) {
+  const { t, language } = useTranslation();
+  const maxCount = Math.max(1, ...months.map(({ count }) => count));
+  const formatMonth = new Intl.DateTimeFormat(language, { month: "short" });
+  const bars = months.map(({ date, count }) => ({
+    key: monthKey(date),
+    month: formatMonth.format(date),
+    count,
+  }));
+
+  return (
+    <div
+      role="img"
+      aria-label={`${t("Finished batches per month")}: ${bars.map(({ month, count }) => `${month} ${count}`).join(", ")}`}
+      className="grid grid-cols-6 gap-2 sm:grid-cols-12"
+    >
+      {bars.map(({ key, month, count }) => (
+        <div key={key} className="flex min-w-0 flex-col items-center gap-2">
+          <span className="text-xs text-white/60">{count}</span>
+          <div className="flex h-28 w-full items-end rounded bg-black/30 p-1">
+            <div
+              className="w-full rounded-sm bg-green-500/80"
+              style={{ height: `${Math.max(count ? 8 : 0, (count / maxCount) * 100)}%` }}
+            />
+          </div>
+          <span className="text-xs text-white/60">{month}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

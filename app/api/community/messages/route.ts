@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
-import { validatePublicMentions } from "@/lib/community/mentions";
+import { validateMessageMentions } from "@/lib/community/mentions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -253,9 +253,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    if (!(await validatePublicMentions(serviceRole, user.id, message))) {
+    if (!(await validateMessageMentions(serviceRole, user.id, message))) {
       return NextResponse.json(
-        { error: "Only your own currently public recipes and batches can be tagged." },
+        { error: "Only your own public recipes and batches, or active private recipe links, can be tagged." },
         { status: 400 }
       );
     }

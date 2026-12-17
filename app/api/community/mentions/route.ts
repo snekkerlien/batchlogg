@@ -9,6 +9,8 @@ const MAX_RESULTS = 8;
 export async function GET(request: NextRequest) {
   const type = request.nextUrl.searchParams.get("type");
   const search = request.nextUrl.searchParams.get("search")?.trim() ?? "";
+  const includePrivateRecipes =
+    request.nextUrl.searchParams.get("include_private_recipes") === "true";
   if (
     (type !== "recipe" && type !== "batch") ||
     search.length > 100
@@ -27,40 +29,91 @@ export async function GET(request: NextRequest) {
 
   const pattern = `%${search.replace(/[%_\\]/g, "\\$&")}%`;
   if (type === "recipe") {
-    const { data: recipes, error: recipeError } = await serviceRole
-      .from("recipes")
-      .select("id, name, user_id, type, ingredients")
-      .eq("is_public", true)
-      .eq("user_id", user.id)
-      .ilike("name", pattern)
-      .order("name", { ascending: true })
-      .limit(50);
-    if (recipeError) {
-      console.error("Could not search public recipes for mentions", recipeError);
+    const [
+      { data: recipes, error: recipeError },
+      { data: profile, error: profileError },
+    ] = await Promise.all([
+      serviceRole
+        .from("recipes")
+        .select("id, name, user_id, type, ingredients")
+        .eq("is_public", true)
+        .eq("user_id", user.id)
+        .ilike("name", pattern)
+        .order("name", { ascending: true })
+        .limit(50),
+      serviceRole
+        .from("profiles")
+        .select("id")
+        .eq("id", user.id)
+        .eq("is_public", true)
+        .maybeSingle(),
+    ]);
+    if (recipeError || profileError) {
+      console.error(
+        "Could not search recipe links for mentions",
+        recipeError || profileError
+      );
       return NextResponse.json({ error: "Could not load public recipes." }, { status: 500 });
     }
 
-    const { data: profile, error: profileError } = await serviceRole
-      .from("profiles")
-      .select("id")
-      .eq("id", user.id)
-      .eq("is_public", true)
-      .maybeSingle();
-    if (profileError) {
-      console.error("Could not check public recipe profiles for mentions", profileError);
+    const { data: shareLinks, error: shareLinksError } = includePrivateRecipes
+      ? await serviceRole
+          .from("recipe_share_links")
+          .select("token, recipe_id")
+          .eq("owner_id", user.id)
+          .is("revoked_at", null)
+          .limit(50)
+      : { data: [], error: null };
+    if (shareLinksError) {
+      console.error("Could not search private recipe links for mentions", shareLinksError);
       return NextResponse.json({ error: "Could not load public recipes." }, { status: 500 });
     }
-    if (!profile) return NextResponse.json({ mentions: [] });
 
-    return NextResponse.json({
-      mentions: (recipes ?? [])
-        .slice(0, MAX_RESULTS)
-        .map((recipe) => ({
+    const privateRecipeIds = (shareLinks ?? []).map((link) => link.recipe_id);
+    const { data: privateRecipes, error: privateRecipesError } =
+      includePrivateRecipes && privateRecipeIds.length
+      ? await serviceRole
+          .from("recipes")
+          .select("id, name, type, ingredients")
+          .in("id", privateRecipeIds)
+          .eq("user_id", user.id)
+          .eq("is_public", false)
+          .ilike("name", pattern)
+          .order("name", { ascending: true })
+          .limit(50)
+      : { data: [], error: null };
+    if (privateRecipesError) {
+      console.error("Could not search private shared recipes for mentions", privateRecipesError);
+      return NextResponse.json({ error: "Could not load public recipes." }, { status: 500 });
+    }
+
+    const publicMentions = profile
+      ? (recipes ?? []).map((recipe) => ({
           type: "recipe",
           id: recipe.id,
           name: recipe.name || "Unnamed recipe",
           context: getRecipeContext(recipe.type, recipe.ingredients),
-        })),
+        }))
+      : [];
+    const tokenByRecipeId = new Map(
+      (shareLinks ?? []).map((link) => [link.recipe_id, link.token])
+    );
+    const privateMentions = (privateRecipes ?? []).flatMap((recipe) => {
+      const token = tokenByRecipeId.get(recipe.id);
+      return token
+        ? [{
+            type: "shared-recipe",
+            id: token,
+            name: recipe.name || "Unnamed recipe",
+            context: getRecipeContext(recipe.type, recipe.ingredients),
+          }]
+        : [];
+    });
+
+    return NextResponse.json({
+      mentions: [...publicMentions, ...privateMentions]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .slice(0, MAX_RESULTS),
     });
   }
 

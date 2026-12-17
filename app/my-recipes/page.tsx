@@ -14,6 +14,7 @@ import VisibilitySwitch from "../components/VisibilitySwitch";
 import RecipeFilters, { type RecipeSort } from "./RecipeFilters";
 import RecipesGuide from "./RecipesGuide";
 import RecipeImport from "./RecipeImport";
+import RecipeLabelPreview from "./RecipeLabelPreview";
 import RecipeAdditiveFields from "./new/RecipeAdditiveFields";
 import RecipeSecondaryFields from "./new/RecipeSecondaryFields";
 import RecipePresentation, { RecipeBadges } from "@/app/components/RecipePresentation";
@@ -713,8 +714,8 @@ function removeDryHop(index: number) {
   }
 
   return (
-    <main className="min-h-screen px-3 pb-6 pt-12 text-white flex justify-center sm:px-6 sm:pb-12">
-      <div className="bg-black/60 backdrop-blur-md p-4 sm:p-8 rounded-xl w-full max-w-3xl border border-white/10 relative pt-16 sm:pt-16">
+    <main className="min-h-screen px-6 py-12 text-white flex justify-center">
+      <div className="bg-black/60 backdrop-blur-md p-8 rounded-xl w-full max-w-4xl border border-white/10 relative pt-16 sm:pt-16">
 
         {/* TOP BAR */}
         <div className="absolute top-2 sm:top-4 right-4 z-40">
@@ -815,7 +816,7 @@ function removeDryHop(index: number) {
               return (
                               <div
                 key={r.id}
-                className="bg-white/10 border border-white/20 rounded-xl p-4 sm:p-6"
+                className="rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.09] via-white/[0.05] to-black/40 p-4 shadow-lg shadow-black/15 sm:p-5"
               >
 
 
@@ -922,6 +923,7 @@ function removeDryHop(index: number) {
                           {t("This is your version of a shared community recipe.")}
                         </p>
                       )}
+                      {expanded === r.id && <RecipeLabelPreview recipeId={r.id} />}
                       <RecipePresentation
                         recipe={r}
                         compact

@@ -3,7 +3,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "../../../lib/supabase/supabaseBrowser";
-import { inferAcquisitionSource } from "@/lib/analytics/acquisitionSource";
+import {
+  ACQUISITION_SOURCE_STORAGE_KEY,
+  getAcquisitionSource,
+  inferAcquisitionSource,
+} from "@/lib/analytics/acquisitionSource";
 import FormField from "@/app/components/FormField";
 import AuthRequiredLabel from "../AuthRequiredLabel";
 import AuthShell, { AuthError, authInputClass, authLinkClass, authPrimaryButtonClass, authSecondaryButtonClass } from "../AuthShell";
@@ -160,6 +164,14 @@ export default function SignupClient() {
 
     setCreatingAccount(true);
     try {
+      let storedSource: ReturnType<typeof getAcquisitionSource> = null;
+      try {
+        storedSource = getAcquisitionSource(
+          window.sessionStorage.getItem(ACQUISITION_SOURCE_STORAGE_KEY)
+        );
+      } catch (storageError) {
+        console.error("Could not read the signup source category for this session", storageError);
+      }
       const signupResponse = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -168,11 +180,11 @@ export default function SignupClient() {
           email: normalizedEmail,
           password,
           username,
-          signupSource: inferAcquisitionSource(
-            document.referrer,
-            window.location.search,
-            window.location.hostname
-          ),
+          signupSource: storedSource ?? inferAcquisitionSource(
+              document.referrer,
+              window.location.search,
+              window.location.hostname
+            ),
         }),
       });
       const signupResult = await signupResponse.json();

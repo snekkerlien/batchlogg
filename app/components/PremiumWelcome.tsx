@@ -14,7 +14,7 @@ const premiumFeatures = [
   {
     href: "/dashboard",
     title: "More room to brew",
-    description: "Track up to 20 vessels instead of the Free plan's 6.",
+    description: "Track up to 20 vessels instead of the Free plan's 2.",
     label: "Grow your setup",
   },
   {

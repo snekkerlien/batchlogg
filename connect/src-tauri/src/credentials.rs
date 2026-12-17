@@ -1,0 +1,31 @@
+use keyring::Entry;
+
+const SERVICE: &str = "com.batchlogg.connect";
+const ACCOUNT: &str = "connect-session";
+
+fn entry() -> Result<Entry, String> {
+    Entry::new(SERVICE, ACCOUNT)
+        .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))
+}
+
+/// The Connect token is stored in Windows Credential Manager, never in the app data folder.
+pub fn load_token() -> Result<Option<String>, String> {
+    match entry()?.get_password() {
+        Ok(token) => Ok(Some(token)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(format!("Could not read the saved sign-in: {error}")),
+    }
+}
+
+pub fn save_token(token: &str) -> Result<(), String> {
+    entry()?
+        .set_password(token)
+        .map_err(|error| format!("Could not save the sign-in: {error}"))
+}
+
+pub fn clear_token() -> Result<(), String> {
+    match entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(format!("Could not remove the saved sign-in: {error}")),
+    }
+}

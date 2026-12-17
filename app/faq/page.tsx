@@ -111,7 +111,7 @@ const topics = [
     questions: [
       {
         question: "What’s included in the free plan versus Premium?",
-        answers: ["The free plan includes brewing tools, recipes, and up to six vessels. Premium adds more capacity and features such as recipe history, brewing insights, and collaboration tools. See the Premium page for current details and pricing."],
+        answers: ["The free plan includes brewing tools, recipes, and up to two vessels. Premium adds room for more vessels, custom menu presets, shopping lists, recipe history, brewing insights, and collaboration tools. See the Premium page for details and pricing."],
         links: [{ href: "/premium", label: "View plans and billing" }],
       },
       {
@@ -166,8 +166,11 @@ const topics = [
       },
       {
         question: "How can I customize the navigation menu?",
-        answers: ["Open the menu and choose Edit. Select Customize menu to choose and organize what appears, then save your preset. You can save up to three custom presets."],
-        links: [{ href: "/menu-customization", label: "Edit menu" }],
+        answers: ["Menu customization is a Premium feature. Your current menu remains available, but you need Premium to edit it."],
+        links: [
+          { href: "/menu-customization", label: "Edit menu" },
+          { href: "/premium", label: "Explore Premium" },
+        ],
       },
       {
         question: "How do I manage friend requests and messages?",

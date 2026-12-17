@@ -203,6 +203,41 @@ async function getUserNoteImagePaths(
   return paths;
 }
 
+async function getPersonalNoteImagePaths(
+  serviceRole: SupabaseClient,
+  userId: string,
+): Promise<string[]> {
+  const paths: string[] = [];
+  for (let offset = 0; ; offset += STORAGE_PAGE_SIZE) {
+    const { data, error } = await serviceRole
+      .from("user_note_images")
+      .select("note_id, object_path")
+      .eq("user_id", userId)
+      .range(offset, offset + STORAGE_PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(`Could not load personal note images: ${error.message}`);
+    }
+
+    const images = data ?? [];
+    for (const image of images) {
+      const path = image.object_path;
+      if (typeof path !== "string" || typeof image.note_id !== "string") {
+        throw new Error("Personal note contains an invalid image storage path");
+      }
+      const parts = path.split("/");
+      if (
+        !path.startsWith(`${userId}/${image.note_id}/`) ||
+        parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))
+      ) {
+        throw new Error("Personal note contains an invalid image storage path");
+      }
+      paths.push(path);
+    }
+    if (images.length < STORAGE_PAGE_SIZE) break;
+  }
+  return paths;
+}
+
 async function deleteRows(
   serviceRole: SupabaseClient,
   table: string,
@@ -280,10 +315,11 @@ export async function deleteUserData(
   serviceRole: SupabaseClient,
   userId: string,
 ) {
-  const [avatarPath, batchIds, noteImagePaths] = await Promise.all([
+  const [avatarPath, batchIds, noteImagePaths, personalNoteImagePaths] = await Promise.all([
     getUserAvatarPath(serviceRole, userId),
     getOwnedBatchIds(serviceRole, userId),
     getUserNoteImagePaths(serviceRole, userId),
+    getPersonalNoteImagePaths(serviceRole, userId),
   ]);
 
   const avatarPaths = new Set<string>();
@@ -313,6 +349,7 @@ export async function deleteUserData(
     }
   }
   await removeStorageFiles(serviceRole, "batch-images", [...batchImagePaths]);
+  await removeStorageFiles(serviceRole, "user-note-images", personalNoteImagePaths);
 
   await deleteRows(serviceRole, "batch_notes", "user_id", userId);
   await deleteRows(serviceRole, "inventory_items", "user_id", userId);

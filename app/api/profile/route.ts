@@ -4,7 +4,7 @@ export const revalidate = 0;
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { hasPremiumEntitlement } from "@/lib/auth/plan";
+import { hasPremiumEntitlement, hasProEntitlement } from "@/lib/auth/plan";
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("Authorization") ?? "";
@@ -84,6 +84,10 @@ export async function GET(request: NextRequest) {
     membership_status: profile.membership_status,
     account_tier: profile.account_tier,
     has_premium_access: hasPremiumEntitlement(
+      profile.account_tier,
+      profile.membership_status
+    ),
+    has_pro_access: hasProEntitlement(
       profile.account_tier,
       profile.membership_status
     ),

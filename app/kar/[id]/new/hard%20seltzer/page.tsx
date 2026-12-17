@@ -22,7 +22,7 @@ export default function NewSeltzerPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams?: { recipe?: string };
+  searchParams?: { recipe?: string; brew_day?: string };
 }) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -64,6 +64,9 @@ export default function NewSeltzerPage({
           >
           {/* Hidden fields */}
           <input type="hidden" name="kar" value={params.id} />
+          {searchParams?.brew_day && (
+            <input type="hidden" name="brew_day_id" value={searchParams.brew_day} />
+          )}
           <input type="hidden" name="type" value="Seltzer" />
 
           {/* Batch name */}

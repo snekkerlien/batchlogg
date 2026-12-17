@@ -113,6 +113,44 @@ function BrewPreview() {
           <TranslatedText text="Primary fermentation" />
         </Metric>
       </dl>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <section className="rounded-lg border border-white/10 bg-black/20 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold text-white">
+              <TranslatedText text="Fermentation graph" />
+            </h4>
+            <span className="text-xs text-white/50">SG</span>
+          </div>
+          <svg
+            viewBox="0 0 240 88"
+            className="mt-3 h-20 w-full"
+            aria-hidden="true"
+          >
+            <path d="M24 8v62h200" fill="none" stroke="rgb(255 255 255 / 15%)" />
+            <path d="M24 18 C52 25 61 39 85 43 S122 54 145 60 S190 65 224 68" fill="none" stroke="#86efac" strokeWidth="3" />
+            <circle cx="224" cy="68" r="4" fill="#86efac" />
+          </svg>
+          <div className="flex justify-between text-xs text-white/55">
+            <span>1.052</span>
+            <span>1.010</span>
+          </div>
+        </section>
+        <section className="rounded-lg border border-white/10 bg-black/20 p-3">
+          <h4 className="text-sm font-semibold text-white">
+            <TranslatedText text="Keg tracking" />
+          </h4>
+          <div className="mt-3 flex items-baseline justify-between gap-2">
+            <span className="text-sm text-white/70">Pale Ale</span>
+            <span className="font-semibold text-green-200">18 L</span>
+          </div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+            <span className="block h-full w-3/4 rounded-full bg-green-400" />
+          </div>
+          <p className="mt-2 text-xs text-white/55">
+            42 <TranslatedText text="Pours remaining" />
+          </p>
+        </section>
+      </div>
       <h4 className="mb-2 mt-4 text-sm font-semibold text-white">
         <TranslatedText text="Reminders" />
       </h4>
@@ -197,6 +235,10 @@ export default function HomePreview({ step }: { step: WorkflowStep }) {
       className="mx-auto mt-4 w-full max-w-xl rounded-xl border border-white/10 bg-white/5 p-5 text-left shadow-lg shadow-black/30"
       aria-hidden="true"
     >
+      <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3 text-xs text-white/50">
+        <span><TranslatedText text="Product preview" /></span>
+        <span>Batchlogg</span>
+      </div>
       {step === "plan" && <PlanPreview />}
       {step === "brew" && <BrewPreview />}
       {step === "improve" && <ImprovePreview />}

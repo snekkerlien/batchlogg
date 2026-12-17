@@ -27,6 +27,7 @@ import { LanguageProvider } from "../components/LanguageProvider";
 import TranslatedText from "../components/TranslatedText";
 import SiteStatusBanner from "../components/SiteStatusBanner";
 import SiteFooter from "../components/SiteFooter";
+import AcquisitionSourceTracker from "../components/AcquisitionSourceTracker";
 import {
   applyAccentColor,
   DEFAULT_ACCENT_COLOR,
@@ -291,6 +292,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       <UserAccentTheme>
         <LanguageProvider>
         <UnitsProvider>
+        <AcquisitionSourceTracker />
     <a href="#main-content" className="skip-to-content">
       <TranslatedText text="Skip to main content" />
     </a>

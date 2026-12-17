@@ -7,8 +7,17 @@ import { useTranslation } from "@/lib/i18n/useTranslation";
 export type SGReading = {
   id: string;
   sg: number | string;
+  temperature_c?: number | string | null;
+  source?: string | null;
   created_at: string;
 };
+
+export function readingTemperature(reading: SGReading, imperial: boolean) {
+  if (reading.temperature_c === null || reading.temperature_c === undefined) return null;
+  const celsius = Number(reading.temperature_c);
+  if (!Number.isFinite(celsius)) return null;
+  return imperial ? celsius * 9 / 5 + 32 : celsius;
+}
 
 export function useSGReadingDeletion(
   batchId: string,

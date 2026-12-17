@@ -2,66 +2,11 @@ import Stripe from "stripe";
 import { NextRequest, NextResponse } from "next/server";
 import { getStripeClient } from "@/lib/billing/stripe";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
-import { getMaxVessels } from "@/lib/vessels/limits";
+import { syncSubscription } from "@/lib/billing/subscriptionSync";
 import { syncRefundEvent } from "@/lib/billing/refundSync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-async function syncSubscription(
-  stripe: Stripe,
-  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
-  subscription: Stripe.Subscription
-) {
-  const customerId =
-    typeof subscription.customer === "string"
-      ? subscription.customer
-      : subscription.customer.id;
-  const userId = subscription.metadata.user_id;
-
-  let query = serviceRole
-    .from("profiles")
-    .select("id, account_tier, premium_grant_source, membership_status")
-    .limit(1);
-  query = userId
-    ? query.eq("id", userId)
-    : query.eq("stripe_customer_id", customerId);
-  const { data: profiles, error: profileError } = await query;
-  if (profileError) throw new Error(`Could not find subscription owner: ${profileError.message}`);
-  const profile = profiles?.[0];
-  if (!profile) {
-    throw new Error(`No Batchlogg profile is linked to Stripe customer ${customerId}`);
-  }
-
-  const active = ["active", "trialing", "past_due"].includes(subscription.status);
-  const currentPeriodEnds = subscription.items.data
-    .map((item) => item.current_period_end)
-    .filter((value): value is number => typeof value === "number");
-  let accountTier = profile.account_tier;
-  const update: Record<string, string | number | null> = {
-    stripe_customer_id: customerId,
-    stripe_subscription_id: subscription.id,
-    stripe_subscription_status: subscription.status,
-    stripe_current_period_end: currentPeriodEnds.length
-      ? new Date(Math.max(...currentPeriodEnds) * 1000).toISOString()
-      : null,
-  };
-
-  if (profile.premium_grant_source === "stripe" || !profile.premium_grant_source) {
-    accountTier = active ? "premium" : "free";
-    update.account_tier = accountTier;
-    update.premium_grant_source = active ? "stripe" : null;
-  }
-  update.max_vessels = getMaxVessels(accountTier, profile.membership_status);
-
-  const { error: updateError } = await serviceRole
-    .from("profiles")
-    .update(update)
-    .eq("id", profile.id);
-  if (updateError) {
-    throw new Error(`Could not sync Stripe subscription: ${updateError.message}`);
-  }
-}
 
 async function syncBrewerySubscription(
   serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
@@ -136,7 +81,7 @@ export async function POST(request: NextRequest) {
       if (subscription.metadata.brewery_id) {
         await syncBrewerySubscription(serviceRole, subscription);
       } else {
-        await syncSubscription(getStripeClient(), serviceRole, subscription);
+        await syncSubscription(serviceRole, subscription);
       }
     } else if (event.type === "checkout.session.completed") {
       const session = event.data.object as Stripe.Checkout.Session;
@@ -149,7 +94,7 @@ export async function POST(request: NextRequest) {
         if (subscription.metadata.brewery_id) {
           await syncBrewerySubscription(serviceRole, subscription);
         } else {
-          await syncSubscription(getStripeClient(), serviceRole, subscription);
+          await syncSubscription(serviceRole, subscription);
         }
       }
     }

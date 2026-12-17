@@ -15,9 +15,9 @@ import { translateBillingError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 type BillingProfile = {
-  account_tier: "free" | "premium";
+  account_tier: "free" | "premium" | "pro";
   has_premium_access: boolean;
-  membership_status: string;
+  has_pro_access: boolean;
   premium_grant_source: string | null;
   stripe_subscription_status: string | null;
 };
@@ -70,9 +70,12 @@ export default function PremiumPage() {
       const data = await response.json();
       if (active) {
         setProfile({
-          account_tier: data.account_tier === "premium" ? "premium" : "free",
+          account_tier:
+            data.account_tier === "premium" || data.account_tier === "pro"
+              ? data.account_tier
+              : "free",
           has_premium_access: data.has_premium_access === true,
-          membership_status: data.membership_status ?? "member",
+          has_pro_access: data.has_pro_access === true,
           premium_grant_source: data.premium_grant_source ?? null,
           stripe_subscription_status: data.stripe_subscription_status ?? null,
         });
@@ -106,16 +109,26 @@ export default function PremiumPage() {
     };
   }, [t]);
 
-  async function openBillingEndpoint(endpoint: "checkout" | "portal" | "cancel") {
+  async function openBillingEndpoint(
+    endpoint: "checkout" | "portal" | "cancel",
+    plan: "premium" | "pro" = "premium"
+  ) {
     setBusy(true);
     setMessage("");
     try {
       const response = await fetch(`/api/billing/${endpoint}`, {
         method: "POST",
         credentials: "include",
+        ...(endpoint === "checkout"
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan }) }
+          : {}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || t("Could not open billing"));
+      if (result.upgraded) {
+        window.location.assign("/premium?checkout=success");
+        return;
+      }
       window.location.assign(result.url);
     } catch (error) {
       console.error(`Could not open billing ${endpoint}`, error);
@@ -240,22 +253,19 @@ export default function PremiumPage() {
                 <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-4 py-2 text-sm text-white/70">
                   <span>{t("Your current plan")}</span>
                   <span className="font-semibold text-green-100">
-                    {profile.has_premium_access ? t("Premium access") : t("Free")}
+                    {profile.has_pro_access
+                      ? t("Pro access")
+                      : profile.has_premium_access
+                        ? t("Premium access")
+                        : t("Free")}
                   </span>
                 </div>
-                {profile.has_premium_access &&
-                  (profile.premium_grant_source === "manual" ||
-                    profile.account_tier !== "premium") && (
+                {(profile.has_pro_access ||
+                  (profile.has_premium_access && profile.premium_grant_source === "manual")) && (
                     <p className="mx-auto mt-2 max-w-xl text-sm text-white/65">
-                      {profile.membership_status === "developer" ||
-                      profile.membership_status === "owner"
-                        ? t("Your Premium access is included with the Developer role.")
-                        : profile.premium_grant_source === "manual" ||
-                          ["sponsor", "partner", "founder"].includes(profile.membership_status)
-                        ? t("Your Premium access has been sponsored by Batchlogg!")
-                        : ["admin", "moderator", "developer", "owner"].includes(profile.membership_status)
-                        ? <>{t("You’ve been granted Premium access because you’re a")} {profile.membership_status}.</>
-                        : t("Your Premium access has been granted to your account.")}
+                      {profile.has_pro_access
+                        ? t("You have Pro, which includes everything in Premium and Batchlogg Connect.")
+                        : t("Your Premium access has been sponsored by Batchlogg!")}
                     </p>
                   )}
               </>
@@ -304,9 +314,51 @@ export default function PremiumPage() {
               </div>
             </div>
           )}
+
+          {profile?.has_pro_access !== true && (
+            <div className="relative z-10 mx-auto mt-4 grid max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-black/55 shadow-xl shadow-black/20 backdrop-blur-md md:grid-cols-[1fr_auto]">
+              <div className="p-5 sm:p-7">
+                <p className="text-sm font-medium text-green-100/70">{t("Pro membership")}</p>
+                <p className="mt-1 text-4xl font-bold tracking-tight text-white">
+                  $11.99 <span className="text-base font-medium text-white/60">{t("USD / month")}</span>
+                </p>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-white/65">
+                  {t("Everything in Premium, plus Batchlogg Connect: automatic hydrometer readings from Tilt, iSpindel and GravityMon, and live BrewCam video on your batches.")}
+                </p>
+                <p className="mt-3 text-xs leading-5 text-white/50">
+                  {profile?.account_tier === "premium" && profile.premium_grant_source === "stripe"
+                    ? t("Your Premium subscription switches to Pro right away. You pay the prorated difference for the rest of this billing period today.")
+                    : t("Before applicable VAT. VAT is calculated from your billing address, and the final total is shown before payment.")}
+                </p>
+              </div>
+              <div className="flex items-center justify-center border-t border-white/10 p-5 md:border-l md:border-t-0 md:px-7">
+                {profile && !loading && !(profile.account_tier === "premium" && profile.premium_grant_source !== "stripe") ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void openBillingEndpoint("checkout", "pro")}
+                    className="min-h-12 w-full rounded-xl border border-green-200/30 bg-green-500 px-6 py-3 font-bold text-zinc-950 shadow-lg shadow-green-950/30 transition hover:bg-green-400 disabled:cursor-wait disabled:opacity-50 md:w-auto"
+                  >
+                    {busy ? t("Opening checkout…") : t("Upgrade to Pro")}
+                  </button>
+                ) : profile && !loading ? (
+                  <p className="max-w-48 text-center text-sm text-white/65">
+                    {t("Contact us through Settings to upgrade to Pro.")}
+                  </p>
+                ) : !profile && !loading ? (
+                  <Link
+                    href="/auth/signup"
+                    className="inline-flex min-h-12 items-center justify-center rounded-xl border border-green-200/30 bg-green-500 px-6 py-3 font-bold text-zinc-950 shadow-lg shadow-green-950/30 transition hover:bg-green-400"
+                  >
+                    {t("Get started")}
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          )}
         </section>
 
-        {profile?.account_tier === "premium" && profile.premium_grant_source === "stripe" && (
+        {(profile?.account_tier === "premium" || profile?.account_tier === "pro") && profile.premium_grant_source === "stripe" && (
           <div className="mt-6 flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-6">
             <button
               type="button"
@@ -502,7 +554,7 @@ export default function PremiumPage() {
               <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-green-300/20 bg-green-300/10 text-sm font-bold text-green-200">01</span>
               <h3 className="text-lg font-semibold text-white">{t("Room for more brewing")}</h3>
               <p className="mt-2 text-sm leading-6 text-white/65">
-                {t("Get space for up to 20 vessels, more than three times the Free limit of 6. Keep more batches moving without clearing a vessel just to make room for your next brew.")}
+                {t("Get space for up to 20 vessels, ten times the Free limit of 2. Keep more batches moving without clearing a vessel just to make room for your next brew.")}
               </p>
             </section>
             <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
@@ -538,6 +590,20 @@ export default function PremiumPage() {
                   {t("Feature one of your public recipes on your profile, so visitors can find a brew you’re proud to share. The profile banner is available on Free too. Premium adds the featured recipe.")}
                 </p>
               </div>
+            </section>
+            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
+              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-green-300/20 bg-green-300/10 text-sm font-bold text-green-200">06</span>
+              <h3 className="text-lg font-semibold text-white">{t("Customize your menu")}</h3>
+              <p className="mt-2 text-sm leading-6 text-white/65">
+                {t("Save custom menu presets and organize your navigation around the tools you use most.")}
+              </p>
+            </section>
+            <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">
+              <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-blue-300/20 bg-blue-300/10 text-sm font-bold text-blue-200">07</span>
+              <h3 className="text-lg font-semibold text-white">{t("Shop with a plan")}</h3>
+              <p className="mt-2 text-sm leading-6 text-white/65">
+                {t("Build shopping lists from recipes, account for what is already in your inventory, and track what you still need to buy.")}
+              </p>
             </section>
           </div>
         </section>

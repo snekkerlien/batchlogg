@@ -4,8 +4,9 @@ import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { uploadNoteImage } from "@/lib/supabase/uploadNoteImage";
 import { revalidatePath } from "next/cache";
 import { validatePublicMentions } from "@/lib/community/mentions";
+import { recordBatchActivity } from "@/lib/brewing/batchActivity";
 
-export async function addNote(formData: FormData) {
+export async function addNote(formData: FormData): Promise<{ activityWarning: boolean }> {
   console.log("=== addNote START ===");
 
   const { supabase, serviceRole } = await supabaseServer();
@@ -47,7 +48,7 @@ export async function addNote(formData: FormData) {
   // ⭐ NYTT: Tillat bilde uten tekst, men stopp hvis begge er tomme
   if (!note && !imageFile) {
     console.log("[addNote] Ingen tekst eller bilde → avbryter");
-    return;
+    return { activityWarning: false };
   }
 
   let imageUrl: string | null = null;
@@ -76,7 +77,15 @@ export async function addNote(formData: FormData) {
   console.log("[addNote] InsertError:", insertError);
 
   if (insertError) throw new Error(`Could not save note: ${insertError.message}`);
+  const activityRecorded = await recordBatchActivity(
+    serviceRole,
+    batchId,
+    user.id,
+    imageUrl ? "photo" : "batch_note",
+    note
+  );
   revalidatePath(`/kar/${karId}`);
 
   console.log("=== addNote END ===");
+  return { activityWarning: !activityRecorded };
 }

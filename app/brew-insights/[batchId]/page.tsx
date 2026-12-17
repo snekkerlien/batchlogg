@@ -149,6 +149,7 @@ export default function BatchInsightsPage() {
   const searchParams = useSearchParams();
   const batchId = params.batchId;
   const recipeLimitReached = searchParams.get("recipeLimit") === "reached";
+  const labelDesignTransferFailed = searchParams.get("labelDesignTransfer") === "failed";
   const [batch, setBatch] = useState<BatchInsight | null>(null);
   const [readings, setReadings] = useState<GravityReading[]>([]);
   const [conditioningEntries, setConditioningEntries] = useState<ConditioningEntry[]>([]);
@@ -296,6 +297,11 @@ export default function BatchInsightsPage() {
             {t("Your batch was finished, but it wasn't saved as a recipe because free accounts can save up to 20 recipes.")}
             {" "}<Link href="/my-recipes" className="font-semibold underline">{t("Manage recipes")}</Link>
             {" "}{t("or")}{" "}<Link href="/premium" className="font-semibold underline">{t("view Premium")}</Link>.
+          </p>
+        )}
+        {labelDesignTransferFailed && (
+          <p role="status" className="mb-4 rounded-lg border border-amber-400/30 bg-amber-950/40 p-3 text-sm text-amber-100">
+            {t("Your batch was finished, but its label design could not be transferred to the saved recipe. You can upload it from the recipe page.")}
           </p>
         )}
 

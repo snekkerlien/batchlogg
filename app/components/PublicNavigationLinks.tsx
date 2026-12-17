@@ -12,8 +12,14 @@ export default function PublicNavigationLinks({
   const features = useFeatureVisibility();
   return (
     <div className={className}>
+      <Link href="/" className="hover:text-white hover:underline">
+        <TranslatedText text="Back to homepage" />
+      </Link>
       <Link href="/about" className="hover:text-white hover:underline">
         <TranslatedText text="About" />
+      </Link>
+      <Link href="/connect" className="hover:text-white hover:underline">
+        <TranslatedText text="Batchlogg Connect" />
       </Link>
       <Link href="/contact" className="hover:text-white hover:underline">
         <TranslatedText text="Contact" />
@@ -28,9 +34,6 @@ export default function PublicNavigationLinks({
       )}
       <Link href="/abv-tools" className="hover:text-white hover:underline">
         <TranslatedText text="ABV tools" />
-      </Link>
-      <Link href="/games" className="hover:text-white hover:underline">
-        <TranslatedText text="Brewing Academy" />
       </Link>
       {showAuthLinks && (
         <>

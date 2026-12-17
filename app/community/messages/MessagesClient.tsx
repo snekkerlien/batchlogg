@@ -499,6 +499,7 @@ export default function MessagesPage() {
                 aria-label={t("Write a message")}
                 value={messageText}
                 onChange={setMessageText}
+                includePrivateRecipes
                 onKeyDown={(event) => {
                   if (
                     event.key !== "Enter" ||

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import type { ReactNode } from "react";
 import TranslatedText from "@/app/components/TranslatedText";
 
@@ -47,7 +48,17 @@ export default function AuthShell({
               <TranslatedText text="Your brewing companion" />
             </p>
           </div>
-          <ul className="mt-8 space-y-3 text-sm text-white/80">
+          <div className="flex flex-1 items-center justify-center py-8">
+            <Image
+              src="/batchlogg-logo.png"
+              alt=""
+              width={160}
+              height={160}
+              priority
+              className="h-40 w-40 object-contain drop-shadow-[0_18px_22px_rgba(0,0,0,0.85)]"
+            />
+          </div>
+          <ul className="space-y-3 text-sm text-white/80">
             {benefits.map((benefit) => (
               <li key={benefit} className="flex gap-2">
                 <span aria-hidden="true" className="text-green-300">✓</span>
@@ -64,7 +75,17 @@ export default function AuthShell({
             </svg>
             <TranslatedText text="Back to homepage" />
           </Link>
-          <p className="text-2xl font-bold lg:hidden">Batchlogg</p>
+          <div className="mb-4 flex items-center gap-2 lg:hidden">
+            <Image
+              src="/batchlogg-logo.png"
+              alt=""
+              width={36}
+              height={36}
+              priority
+              className="h-9 w-9 object-contain brightness-0 invert"
+            />
+            <p className="text-2xl font-bold">Batchlogg</p>
+          </div>
           <h1 className="mt-1 text-3xl font-bold lg:mt-0">{title}</h1>
           {subtitle && <p className="mt-2 text-white/70">{subtitle}</p>}
           <div className="mt-6">{children}</div>

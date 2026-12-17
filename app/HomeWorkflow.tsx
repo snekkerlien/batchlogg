@@ -37,6 +37,15 @@ const steps = [
   },
 ] as const;
 
+const batchJourney = [
+  "Recipe creation",
+  "Brew day",
+  "Fermentation",
+  "Packaging",
+  "Tasting notes",
+  "Improve next time",
+] as const;
+
 export default function HomeWorkflow() {
   const { t } = useTranslation();
   const [activeId, setActiveId] = useState<(typeof steps)[number]["id"]>("plan");
@@ -44,6 +53,22 @@ export default function HomeWorkflow() {
 
   return (
     <div className="mt-6">
+      <ol
+        aria-label={t("Follow Your Batch")}
+        className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6"
+      >
+        {batchJourney.map((stage, index) => (
+          <li
+            key={stage}
+            className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-left text-xs font-medium text-white/75 sm:text-sm"
+          >
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-green-500/15 text-[11px] font-bold text-green-200">
+              {index + 1}
+            </span>
+            <span>{t(stage)}</span>
+          </li>
+        ))}
+      </ol>
       <div role="tablist" aria-label={t("Plan a brew. Track every step. Improve the next.")}
         className="mx-auto grid max-w-md grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/40 p-1">
         {steps.map((step, index) => {

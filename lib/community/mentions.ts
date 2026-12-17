@@ -1,7 +1,7 @@
 import type { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
-export interface PublicMention {
-  type: "recipe" | "batch";
+export interface MessageMention {
+  type: "recipe" | "batch" | "shared-recipe";
   id: string;
   name: string;
   context?: string;
@@ -9,8 +9,13 @@ export interface PublicMention {
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MENTION_PATTERN =
-  /\[@([^\]\r\n]{1,1000})\]\(batchlogg:\/\/(recipe|batch)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\?context=([^)\r\n]{1,500}))?\)/gi;
+const SHARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const MESSAGE_MENTION_PATTERN_SOURCE =
+  String.raw`\[@([^\]\r\n]{1,1000})\]\(batchlogg:\/\/(recipe|batch|shared-recipe)\/([A-Za-z0-9_-]{1,128})(?:\?context=([^)\r\n]{1,500}))?\)`;
+
+function messageMentionPattern() {
+  return new RegExp(MESSAGE_MENTION_PATTERN_SOURCE, "gi");
+}
 
 function decodeMentionValue(value: string | undefined) {
   if (!value) return undefined;
@@ -21,14 +26,21 @@ function decodeMentionValue(value: string | undefined) {
   }
 }
 
-export function parsePublicMentions(text: string | null | undefined): PublicMention[] {
+export function parseMessageMentions(text: string | null | undefined): MessageMention[] {
   if (!text) return [];
 
-  const mentions: PublicMention[] = [];
-  for (const match of text.matchAll(MENTION_PATTERN)) {
-    if (!UUID_PATTERN.test(match[3])) continue;
+  const mentions: MessageMention[] = [];
+  for (const match of text.matchAll(messageMentionPattern())) {
+    const type = match[2].toLowerCase() as MessageMention["type"];
+    if (
+      type === "shared-recipe"
+        ? !SHARE_TOKEN_PATTERN.test(match[3])
+        : !UUID_PATTERN.test(match[3])
+    ) {
+      continue;
+    }
     mentions.push({
-      type: match[2].toLowerCase() as PublicMention["type"],
+      type,
       id: match[3],
       name: match[1],
       context: decodeMentionValue(match[4]),
@@ -37,14 +49,21 @@ export function parsePublicMentions(text: string | null | undefined): PublicMent
   return mentions;
 }
 
-export async function validatePublicMentions(
+async function validateMentions(
   serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
   userId: string,
-  text: string
+  text: string,
+  allowSharedRecipeLinks: boolean
 ) {
-  const mentions = parsePublicMentions(text);
+  const mentions = parseMessageMentions(text);
+  if (!allowSharedRecipeLinks && mentions.some((item) => item.type === "shared-recipe")) {
+    return false;
+  }
   const recipeIds = [...new Set(mentions.filter((item) => item.type === "recipe").map((item) => item.id))];
   const batchIds = [...new Set(mentions.filter((item) => item.type === "batch").map((item) => item.id))];
+  const shareTokens = [...new Set(
+    mentions.filter((item) => item.type === "shared-recipe").map((item) => item.id)
+  )];
 
   if (recipeIds.length) {
     const { data: recipes, error: recipesError } = await serviceRole
@@ -102,5 +121,32 @@ export async function validatePublicMentions(
     if (batchIds.some((id) => !visibleBatches.has(id))) return false;
   }
 
+  if (allowSharedRecipeLinks && shareTokens.length) {
+    const { data: links, error: linksError } = await serviceRole
+      .from("recipe_share_links")
+      .select("token")
+      .in("token", shareTokens)
+      .is("revoked_at", null);
+    if (linksError) throw linksError;
+    const activeTokens = new Set((links ?? []).map((link) => link.token));
+    if (shareTokens.some((token) => !activeTokens.has(token))) return false;
+  }
+
   return true;
+}
+
+export function validatePublicMentions(
+  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
+  userId: string,
+  text: string
+) {
+  return validateMentions(serviceRole, userId, text, false);
+}
+
+export function validateMessageMentions(
+  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
+  userId: string,
+  text: string
+) {
+  return validateMentions(serviceRole, userId, text, true);
 }

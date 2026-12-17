@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { membershipLabel } from "@/lib/auth/membership";
+import { planTierLabel, type PlanTier } from "@/lib/auth/plan";
 
 type AdminUser = {
   id: string;
@@ -12,7 +13,7 @@ type AdminUser = {
   avatar_url: string | null;
   is_public: boolean;
   membership_status: string;
-  account_tier: "premium" | "free";
+  account_tier: PlanTier;
 };
 
 export default function AdminUsersList({ users }: { users: AdminUser[] }) {
@@ -84,7 +85,7 @@ export default function AdminUsersList({ users }: { users: AdminUser[] }) {
                     Role: {membershipLabel(user.membership_status)}
                   </p>
                   <p className="mt-1 text-sm text-green-200">
-                    Tier: {user.account_tier === "premium" ? "Premium" : "Free"}
+                    Tier: {planTierLabel(user.account_tier)}
                   </p>
                 </div>
                 <span

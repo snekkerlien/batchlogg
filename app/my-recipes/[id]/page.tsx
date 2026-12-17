@@ -10,6 +10,9 @@ import { useRouter } from "next/navigation";
 import PageHeading from "@/app/components/PageHeading";
 import RecipeDetailsContent from "../RecipeDetailsContent";
 import RecipeBatchResults from "./RecipeBatchResults";
+import RecipeShareControls from "@/app/components/RecipeShareControls";
+import LabelDesignUpload from "@/app/components/LabelDesignUpload";
+import NoteBacklinks from "@/app/components/NoteBacklinks";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 export default function RecipeNotesPage({ params }: { params: { id: string } }) {
@@ -130,7 +133,10 @@ export default function RecipeNotesPage({ params }: { params: { id: string } }) 
           </a>
         </div>
 
+        <RecipeShareControls recipeId={recipe.id} isPublic={recipe.is_public === true} />
+        <LabelDesignUpload entity="recipe" entityId={recipe.id} />
         <RecipeDetailsContent recipe={recipe} />
+        <NoteBacklinks type="recipe" itemId={recipe.id} />
         <div id="recipe-batch-results" className="mt-8 scroll-mt-6">
           <RecipeBatchResults recipeId={recipe.id} />
         </div>

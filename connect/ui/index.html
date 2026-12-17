@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="stylesheet" href="./app.css" />
+    <title>Batchlogg Connect</title>
+  </head>
+  <body>
+    <div class="app-background" aria-hidden="true"></div>
+    <div class="app-background-fade" aria-hidden="true"></div>
+
+    <main id="login-view" class="login" hidden>
+      <div class="auth-card">
+        <aside class="auth-aside">
+          <div>
+            <p class="auth-brand-name">Batchlogg</p>
+            <p class="auth-tagline" data-i18n="brandTagline"></p>
+          </div>
+          <div class="auth-mark">
+            <img src="./assets/batchlogg-logo.png" alt="" class="logo logo-mark" />
+          </div>
+          <ul class="auth-benefits">
+            <li><span aria-hidden="true">✓</span><span data-i18n="benefitBluetooth"></span></li>
+            <li><span aria-hidden="true">✓</span><span data-i18n="benefitWifi"></span></li>
+            <li><span aria-hidden="true">✓</span><span data-i18n="benefitBatch"></span></li>
+          </ul>
+        </aside>
+
+        <section class="auth-main">
+          <div class="auth-brand auth-brand-compact">
+            <img src="./assets/batchlogg-logo.png" alt="" class="logo" />
+            <p class="auth-brand-name">Batchlogg</p>
+          </div>
+          <p class="auth-product">Connect</p>
+          <h1 data-i18n="loginTitle"></h1>
+          <p class="auth-subtitle" data-i18n="loginSubtitle"></p>
+
+          <form id="login-form" class="auth-form" novalidate>
+            <p id="login-error" class="auth-error" role="alert" hidden></p>
+
+            <div class="field">
+              <label for="login-email"><span data-i18n="emailLabel"></span><span aria-hidden="true"> *</span><span class="sr-only"> (<span data-i18n="required"></span>)</span></label>
+              <input id="login-email" type="email" name="email" autocomplete="email" required />
+            </div>
+
+            <div class="field">
+              <label for="login-password"><span data-i18n="passwordLabel"></span><span aria-hidden="true"> *</span><span class="sr-only"> (<span data-i18n="required"></span>)</span></label>
+              <div class="password-control">
+                <input id="login-password" type="password" name="password" autocomplete="current-password" required />
+                <button id="toggle-password" class="password-toggle" type="button" aria-controls="login-password" aria-pressed="false"></button>
+              </div>
+              <p id="caps-lock-warning" class="hint" role="status" hidden></p>
+            </div>
+
+            <label class="remember-email">
+              <input id="remember-email" type="checkbox" />
+              <span data-i18n="rememberEmail"></span>
+            </label>
+
+            <div class="auth-forgot">
+              <a href="https://batchlogg.com/auth/forgot" class="auth-link" data-external data-i18n="forgotPassword"></a>
+            </div>
+
+            <button id="login-submit" type="submit" class="button-primary" data-i18n="loginButton"></button>
+
+            <p class="auth-preview-note" data-preview-only data-i18n="loginPreviewNote"></p>
+
+            <p class="auth-signup">
+              <span data-i18n="newToBatchlogg"></span>
+              <a href="https://batchlogg.com/auth/signup" class="auth-link" data-external data-i18n="createAccount"></a>
+            </p>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <div id="dashboard-view" class="dashboard-shell" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <img src="./assets/batchlogg-logo.png" alt="" class="logo" />
+          <p class="brand-name" data-i18n="appTitle"></p>
+          <span class="badge badge-preview" data-i18n="previewBadge"></span>
+        </div>
+        <div class="topbar-actions">
+          <span id="signed-in-as" class="muted account"></span>
+          <label class="language">
+            <span data-i18n="languageLabel"></span>
+            <select id="language">
+              <option value="en">English</option>
+              <option value="nb">Norsk</option>
+            </select>
+          </label>
+          <button id="open-settings" type="button" class="button-secondary" data-i18n="settingsTitle"></button>
+          <button id="logout" type="button" class="button-secondary" data-i18n="logout"></button>
+        </div>
+      </header>
+
+      <main class="dashboard">
+        <p id="dashboard-notice" class="notice" role="note" data-i18n="previewNotice"></p>
+
+        <section aria-labelledby="connections-title">
+          <h2 id="connections-title" class="section-title" tabindex="-1" data-i18n="connectionsTitle"></h2>
+          <div class="connections">
+            <article class="card">
+              <div class="card-head">
+                <h3 data-i18n="bluetoothTitle"></h3>
+                <span id="bluetooth-status" class="badge badge-idle" data-i18n="sourceInactive"></span>
+              </div>
+              <p class="muted" data-i18n="bluetoothBody"></p>
+              <p id="bluetooth-error" class="hint sync-error" role="status" aria-live="polite"></p>
+              <button id="restart-bluetooth" class="button-secondary" type="button" hidden data-i18n="bluetoothRetry"></button>
+            </article>
+            <article id="brewcam-card" class="card">
+              <div class="card-head">
+                <h3 data-i18n="brewcamTitle"></h3>
+                <span id="brewcam-status" class="badge badge-idle" data-i18n="brewcamStopped"></span>
+              </div>
+              <p class="muted" data-i18n="brewcamDescription"></p>
+              <p class="hint" data-i18n="brewcamPrivacy"></p>
+              <ul id="brewcam-slots" class="brewcam-slots"></ul>
+              <button id="brewcam-add" class="button-secondary" type="button" aria-describedby="brewcam-limit"></button>
+              <p id="brewcam-limit" class="hint"></p>
+            </article>
+            <article class="card">
+              <div class="card-head">
+                <h3 data-i18n="wifiTitle"></h3>
+                <span id="wifi-status" class="badge badge-idle" data-i18n="sourceInactive"></span>
+              </div>
+              <p class="muted" data-i18n="wifiBody"></p>
+              <p id="wifi-error" class="hint sync-error" role="status" aria-live="polite"></p>
+              <p class="address-label" data-i18n="wifiAddressLabel"></p>
+              <code id="wifi-address" class="address">http://192.168.1.20:8085/readings</code>
+              <p class="hint" data-i18n="wifiAddressHint"></p>
+              <button id="copy-address" class="button-secondary" type="button" data-i18n="copyAddress"></button>
+              <p id="address-status" class="hint" role="status" aria-live="polite"></p>
+              <p class="address-label" data-i18n="brewfatherAddressLabel"></p>
+              <code id="brewfather-address" class="address">http://192.168.1.20:8085/stream?id=local</code>
+              <p class="hint" data-i18n="brewfatherAddressHint"></p>
+              <button id="open-wifi-guide" class="text-button" type="button" aria-expanded="false" aria-controls="wifi-guide" data-i18n="wifiGuideButton"></button>
+              <button id="simulate-wifi-reading" class="button-secondary" type="button" data-preview-only data-i18n="simulateWifiReading"></button>
+              <p id="simulation-status" class="hint" role="status" aria-live="polite"></p>
+            </article>
+          </div>
+          <article id="wifi-guide" class="card wifi-guide" hidden>
+            <h3 data-i18n="wifiGuideTitle"></h3>
+            <ol>
+              <li data-i18n="wifiStepOne"></li>
+              <li data-i18n="wifiStepTwo"></li>
+              <li data-i18n="wifiStepThree"></li>
+              <li data-i18n="wifiStepFour"></li>
+            </ol>
+            <p id="wifi-guide-note" class="hint" data-i18n="wifiGuideNote"></p>
+          </article>
+        </section>
+
+        <section class="card sync-card" aria-labelledby="sync-title">
+          <div class="card-head">
+            <h2 id="sync-title" data-i18n="syncTitle"></h2>
+            <span id="sync-mode" class="badge badge-preview"></span>
+          </div>
+          <div class="sync-stats">
+            <p><span data-i18n="lastSync"></span><strong id="last-sync"></strong></p>
+            <p><span data-i18n="queuedReadings"></span><strong id="queued-readings"></strong></p>
+          </div>
+          <p id="sync-note" class="hint" data-i18n="syncPreviewNote"></p>
+          <p id="sync-error" class="hint sync-error" role="status" aria-live="polite"></p>
+          <button id="toggle-sync" class="button-secondary sync-toggle" type="button"></button>
+        </section>
+
+        <section aria-labelledby="devices-title">
+          <div class="section-head">
+            <h2 id="devices-title" class="section-title" data-i18n="devicesTitle"></h2>
+            <div class="section-actions">
+              <span id="devices-count" class="muted"></span>
+              <button id="toggle-sample-data" class="text-button" type="button" data-preview-only></button>
+            </div>
+          </div>
+          <div id="filters" class="filters" role="group" aria-labelledby="devices-title"></div>
+          <article id="empty-devices" class="card empty-state" hidden>
+            <h3 data-i18n="emptyDevicesTitle"></h3>
+            <p class="muted" data-i18n="emptyDevicesBody"></p>
+            <p class="muted" data-i18n="emptyDevicesHelp"></p>
+          </article>
+          <ul id="devices" class="devices"></ul>
+        </section>
+
+        <p class="footer muted" data-i18n="footer"></p>
+      </main>
+    </div>
+    <dialog id="device-dialog" class="modal">
+      <form id="device-form" class="modal-content">
+        <div class="card-head">
+          <h2 id="device-dialog-title"></h2>
+          <button id="close-device-dialog" class="button-secondary" type="button" data-i18n-aria-label="closeDialog" aria-label="Close">×</button>
+        </div>
+        <p id="device-dialog-model" class="muted"></p>
+        <svg id="device-chart" class="device-chart" viewBox="0 0 600 220" role="img"></svg>
+        <div class="chart-legend">
+          <span class="legend-gravity" data-i18n="gravity"></span>
+          <span class="legend-temperature" data-i18n="temperature"></span>
+        </div>
+        <label class="assign">
+          <span data-i18n="renameDevice"></span>
+          <input id="device-name" type="text" maxlength="40" required />
+        </label>
+        <div class="modal-actions">
+          <button id="forget-device" class="button-secondary" type="button" data-i18n="forgetDevice"></button>
+          <button id="cancel-device-edit" class="button-secondary" type="button" data-i18n="cancel"></button>
+          <button class="button-primary" type="submit" data-i18n="saveName"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="settings-dialog" class="modal">
+      <form id="settings-form" class="modal-content">
+        <div class="card-head">
+          <h2 data-i18n="settingsTitle"></h2>
+          <button id="close-settings-dialog" class="button-secondary" type="button" data-i18n-aria-label="closeDialog" aria-label="Close">×</button>
+        </div>
+        <label class="assign">
+          <span data-i18n="temperatureUnits"></span>
+          <select id="temperature-unit">
+            <option value="celsius" data-i18n="celsius"></option>
+            <option value="fahrenheit" data-i18n="fahrenheit"></option>
+          </select>
+        </label>
+        <label class="assign">
+          <span data-i18n="gravityUnits"></span>
+          <select id="gravity-unit">
+            <option value="sg" data-i18n="specificGravityUnit"></option>
+            <option value="plato" data-i18n="platoUnit"></option>
+          </select>
+        </label>
+        <label class="setting-toggle"><input id="start-with-windows" type="checkbox" /><span data-i18n="startWithWindows"></span></label>
+        <label class="setting-toggle"><input id="minimize-to-tray" type="checkbox" /><span data-i18n="minimizeToTray"></span></label>
+        <p class="hint" data-preview-only data-i18n="settingsPreviewNote"></p>
+        <p id="settings-error" class="auth-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button id="cancel-settings" class="button-secondary" type="button" data-i18n="cancel"></button>
+          <button class="button-primary" type="submit" data-i18n="saveSettings"></button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

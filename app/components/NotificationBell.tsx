@@ -54,8 +54,9 @@ interface SocialNotification {
   kind: "social";
   id: string;
   actor_id: string;
-  type: "friend_request" | "message";
+  type: "friend_request" | "message" | "brew_day_invitation";
   message_id: string | null;
+  target_id: string | null;
   created_at: string;
   read_at: string | null;
   actor_name: string;
@@ -496,6 +497,12 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       router.push("/my-account");
     } else if (notification.kind === "refund") {
       router.push("/premium#refund-status-heading");
+    } else if (notification.type === "brew_day_invitation") {
+      router.push(
+        notification.target_id
+          ? `/brew-days/${encodeURIComponent(notification.target_id)}`
+          : "/brew-days"
+      );
     } else {
       router.push(
         notification.type === "friend_request"
@@ -836,9 +843,11 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
                         <span className="block text-sm font-semibold text-green-300">
                           {notification.type === "friend_request"
                             ? t("Friend request")
-                            : (notification.messageCount ?? 1) > 1
-                              ? t("New messages")
-                              : t("New message")}
+                            : notification.type === "brew_day_invitation"
+                              ? t("Brew Day invitation")
+                              : (notification.messageCount ?? 1) > 1
+                                ? t("New messages")
+                                : t("New message")}
                         </span>
                         <span className="mt-1 flex items-center gap-2 text-sm font-medium">
                           <span className="min-w-0 flex-1 truncate">{notification.actor_name}</span>

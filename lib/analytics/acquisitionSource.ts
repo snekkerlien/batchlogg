@@ -1,6 +1,7 @@
 export const ACQUISITION_SOURCES = [
   "direct",
   "search",
+  "visit_card",
   "social",
   "referral",
   "campaign",
@@ -8,6 +9,7 @@ export const ACQUISITION_SOURCES = [
 ] as const;
 
 export type AcquisitionSource = (typeof ACQUISITION_SOURCES)[number];
+export const ACQUISITION_SOURCE_STORAGE_KEY = "batchlogg:signup-source";
 
 export function getAcquisitionSource(value: unknown): AcquisitionSource | null {
   return typeof value === "string" &&
@@ -19,14 +21,21 @@ export function getAcquisitionSource(value: unknown): AcquisitionSource | null {
 export function inferAcquisitionSource(
   referrer: string,
   search: string,
-  currentHost: string
+  currentHost: string,
+  pathname = ""
 ): AcquisitionSource {
+  if (pathname.replace(/\/+$/, "") === "/visit-card") return "visit_card";
+
   const params = new URLSearchParams(search);
   const utmSource = params.get("utm_source")?.toLowerCase().trim() ?? "";
   const utmMedium = params.get("utm_medium")?.toLowerCase().trim() ?? "";
   const hasCampaign = ["utm_source", "utm_medium", "utm_campaign"].some(
     (key) => Boolean(params.get(key)?.trim())
   );
+  const normalizedUtmSource = utmSource.replace(/[-\s]/g, "_");
+  if (["visit_card", "business_card"].includes(normalizedUtmSource)) {
+    return "visit_card";
+  }
 
   let hostname = "";
   if (utmSource) {

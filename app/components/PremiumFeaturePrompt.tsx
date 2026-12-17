@@ -11,7 +11,7 @@ export default function PremiumFeaturePrompt({
   benefits: string[];
 }) {
   return (
-    <aside className="rounded-xl border border-green-400/25 bg-green-950/25 p-5 text-left">
+    <aside className="rounded-xl border border-green-400/25 bg-[color-mix(in_srgb,var(--user-accent)_14%,#0a0a0a)] p-5 text-left shadow-lg shadow-black/40">
       <p className="text-xs font-semibold uppercase tracking-wide text-green-200/70">
         <TranslatedText text="Premium feature" />
       </p>

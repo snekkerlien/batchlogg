@@ -1,0 +1,663 @@
+pub mod api;
+pub mod bluetooth;
+pub mod credentials;
+pub mod devices;
+pub mod queue;
+pub mod settings;
+pub mod tilt;
+pub mod wifi;
+
+use api::{Account, ApiClient, ApiError, Batch};
+use devices::{DeviceRecord, DeviceRegistry, DeviceReport};
+use queue::{QueuedReading, UploadQueue};
+use serde::Serialize;
+use settings::{AppFiles, Settings};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::{PermissionKind, PermissionResponse};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent, Wry};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+
+const UPLOAD_BATCH_SIZE: usize = 100;
+const SYNC_INTERVAL: Duration = Duration::from_secs(30);
+const MAX_BACKOFF_TICKS: u32 = 10;
+const MINIMIZED_ARG: &str = "--minimized";
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncStatus {
+    queued: usize,
+    online: bool,
+    last_upload_at: Option<u64>,
+    last_error: Option<ApiError>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionInfo {
+    account: Account,
+    offline: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopSettings {
+    close_to_tray: bool,
+    start_with_windows: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WifiReceiverStatus {
+    listening: bool,
+    address: Option<String>,
+    error: Option<String>,
+}
+
+struct TrayLabels {
+    show: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+struct AppState {
+    api: ApiClient,
+    files: AppFiles,
+    token: Mutex<Option<String>>,
+    queue: Mutex<UploadQueue>,
+    devices: Mutex<DeviceRegistry>,
+    wifi: Mutex<WifiReceiverStatus>,
+    bluetooth: Mutex<bluetooth::ScannerStatus>,
+    scanner: Mutex<Option<bluetooth::Scanner>>,
+    settings: Mutex<Settings>,
+    sync: Mutex<SyncStatus>,
+    flushing: AtomicBool,
+    failed_flushes: AtomicU32,
+}
+
+impl AppState {
+    fn token(&self) -> Option<String> {
+        self.token.lock().unwrap().clone()
+    }
+
+    fn status(&self) -> SyncStatus {
+        let mut status = self.sync.lock().unwrap().clone();
+        status.queued = self.queue.lock().unwrap().len();
+        status
+    }
+
+    /// Forgets the sign-in on this computer. Queued readings belong to the signed-out account, so
+    /// they are discarded rather than uploaded later under someone else's sign-in.
+    fn sign_out_locally(&self) {
+        *self.token.lock().unwrap() = None;
+        let _ = credentials::clear_token();
+        self.files.clear_account();
+        let _ = self.queue.lock().unwrap().clear();
+        let _ = self.devices.lock().unwrap().clear_assignments();
+        *self.sync.lock().unwrap() = SyncStatus {
+            online: true,
+            ..SyncStatus::default()
+        };
+        self.failed_flushes.store(0, Ordering::SeqCst);
+    }
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn handle_signed_out(app: &AppHandle, state: &AppState) {
+    state.sign_out_locally();
+    let _ = app.emit("connect://signed-out", ());
+}
+
+async fn flush(app: &AppHandle) -> SyncStatus {
+    let state = app.state::<AppState>();
+    if state.flushing.swap(true, Ordering::SeqCst) {
+        return state.status();
+    }
+
+    loop {
+        let Some(token) = state.token() else { break };
+        let batch = state.queue.lock().unwrap().next_batch(UPLOAD_BATCH_SIZE);
+        if batch.is_empty() {
+            break;
+        }
+        match state.api.upload(&token, &batch).await {
+            Ok(result) => {
+                let done: HashSet<String> = result
+                    .accepted
+                    .into_iter()
+                    .chain(
+                        result
+                            .rejected
+                            .into_iter()
+                            .filter_map(|rejected| rejected.id),
+                    )
+                    .map(|id| id.to_lowercase())
+                    .collect();
+                let removed = !done.is_empty();
+                if let Err(error) = state.queue.lock().unwrap().remove(&done) {
+                    eprintln!("{error}");
+                }
+                state.failed_flushes.store(0, Ordering::SeqCst);
+                let mut sync = state.sync.lock().unwrap();
+                sync.online = true;
+                sync.last_error = None;
+                sync.last_upload_at = Some(now_millis());
+                drop(sync);
+                if !removed {
+                    break;
+                }
+            }
+            Err(ApiError::SignedOut) => {
+                handle_signed_out(app, &state);
+                break;
+            }
+            Err(error) => {
+                state.failed_flushes.fetch_add(1, Ordering::SeqCst);
+                let mut sync = state.sync.lock().unwrap();
+                sync.online = false;
+                sync.last_error = Some(error);
+                break;
+            }
+        }
+    }
+
+    state.flushing.store(false, Ordering::SeqCst);
+    let status = state.status();
+    let _ = app.emit("connect://sync", status.clone());
+    status
+}
+
+/// Adds a hydrometer reading to the offline queue and starts an upload.
+pub fn enqueue_reading(app: &AppHandle, reading: QueuedReading) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.queue.lock().unwrap().push(reading)?;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        flush(&app).await;
+    });
+    Ok(())
+}
+
+/// Stores a report from a Wi-Fi or Bluetooth hydrometer and queues it for upload when the device
+/// is assigned to a batch. Readings are only queued while an account is signed in.
+fn handle_report(app: &AppHandle, report: DeviceReport) -> Result<(), &'static str> {
+    let state = app.state::<AppState>();
+    let signed_in = state.token().is_some();
+    let queued = state
+        .devices
+        .lock()
+        .unwrap()
+        .record(report, now_millis(), || uuid::Uuid::new_v4().to_string())
+        .map_err(|error| {
+            if let devices::RecordError::Storage(message) = &error {
+                eprintln!("{message}");
+            }
+            error.code()
+        })?;
+    if let Some(reading) = queued.filter(|_| signed_in) {
+        enqueue_reading(app, reading).map_err(|error| {
+            eprintln!("{error}");
+            "storage"
+        })?;
+    }
+    let _ = app.emit("connect://devices", state.devices.lock().unwrap().list());
+    Ok(())
+}
+
+fn start_wifi_receiver(app: &AppHandle) {
+    let handler_app = app.clone();
+    let result = wifi::start(
+        &format!("0.0.0.0:{}", wifi::WIFI_PORT),
+        Arc::new(move |report| handle_report(&handler_app, report)),
+    );
+    let status = match result {
+        Ok(_) => WifiReceiverStatus {
+            listening: true,
+            address: wifi::receiver_address(),
+            error: None,
+        },
+        Err(error) => WifiReceiverStatus {
+            listening: false,
+            address: wifi::receiver_address(),
+            error: Some(error),
+        },
+    };
+    *app.state::<AppState>().wifi.lock().unwrap() = status;
+}
+
+fn set_bluetooth_status(app: &AppHandle, status: bluetooth::ScannerStatus) {
+    *app.state::<AppState>().bluetooth.lock().unwrap() = status.clone();
+    let _ = app.emit("connect://bluetooth", status);
+}
+
+fn start_bluetooth_scanner(app: &AppHandle) {
+    let report_app = app.clone();
+    let status_app = app.clone();
+    let result = bluetooth::start(
+        Arc::new(move |report| {
+            let _ = handle_report(&report_app, report);
+        }),
+        Arc::new(move |status| set_bluetooth_status(&status_app, status)),
+    );
+    match result {
+        Ok(scanner) => {
+            *app.state::<AppState>().scanner.lock().unwrap() = Some(scanner);
+            set_bluetooth_status(
+                app,
+                bluetooth::ScannerStatus {
+                    listening: true,
+                    error: None,
+                },
+            );
+        }
+        Err(error) => set_bluetooth_status(
+            app,
+            bluetooth::ScannerStatus {
+                listening: false,
+                error: Some(error),
+            },
+        ),
+    }
+}
+
+#[tauri::command]
+fn bluetooth_scanner(state: State<'_, AppState>) -> bluetooth::ScannerStatus {
+    state.bluetooth.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn restart_bluetooth(app: AppHandle) -> bluetooth::ScannerStatus {
+    let previous = app.state::<AppState>().scanner.lock().unwrap().take();
+    drop(previous);
+    start_bluetooth_scanner(&app);
+    app.state::<AppState>().bluetooth.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn connect_devices(state: State<'_, AppState>) -> Vec<DeviceRecord> {
+    state.devices.lock().unwrap().list()
+}
+
+#[tauri::command]
+fn assign_device(
+    state: State<'_, AppState>,
+    external_id: String,
+    batch_id: Option<String>,
+) -> Result<(), String> {
+    state.devices.lock().unwrap().assign(&external_id, batch_id)
+}
+
+#[tauri::command]
+fn rename_device(
+    state: State<'_, AppState>,
+    external_id: String,
+    name: String,
+) -> Result<(), String> {
+    state.devices.lock().unwrap().rename(&external_id, &name)
+}
+
+#[tauri::command]
+fn forget_device(state: State<'_, AppState>, external_id: String) -> Result<(), String> {
+    state.devices.lock().unwrap().forget(&external_id)
+}
+
+#[tauri::command]
+fn wifi_receiver(state: State<'_, AppState>) -> WifiReceiverStatus {
+    let mut status = state.wifi.lock().unwrap().clone();
+    // The computer may have moved to another network since the receiver started.
+    status.address = wifi::receiver_address().or(status.address);
+    status
+}
+
+#[tauri::command]
+async fn connect_session(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<SessionInfo>, ApiError> {
+    let Some(token) = state.token() else {
+        return Ok(None);
+    };
+    match state.api.account(&token).await {
+        Ok(account) => {
+            let _ = state.files.save_account(&account);
+            Ok(Some(SessionInfo {
+                account,
+                offline: false,
+            }))
+        }
+        Err(ApiError::SignedOut) => {
+            handle_signed_out(&app, &state);
+            Ok(None)
+        }
+        Err(error @ (ApiError::RequiresPro | ApiError::Restricted)) => {
+            state.sign_out_locally();
+            Err(error)
+        }
+        Err(error) => match state.files.load_account() {
+            Some(account) => Ok(Some(SessionInfo {
+                account,
+                offline: true,
+            })),
+            None => Err(error),
+        },
+    }
+}
+
+#[tauri::command]
+async fn connect_login(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    email: String,
+    password: String,
+) -> Result<SessionInfo, ApiError> {
+    let sign_in = state.api.sign_in(email.trim(), &password).await?;
+    if let Some(previous) = state.token() {
+        let _ = state.api.sign_out(&previous).await;
+    }
+    state.sign_out_locally();
+    if credentials::save_token(&sign_in.token).is_err() {
+        let _ = state.api.sign_out(&sign_in.token).await;
+        return Err(ApiError::CredentialStore);
+    }
+    *state.token.lock().unwrap() = Some(sign_in.token);
+    let _ = state.files.save_account(&sign_in.account);
+    tauri::async_runtime::spawn(async move {
+        flush(&app).await;
+    });
+    Ok(SessionInfo {
+        account: sign_in.account,
+        offline: false,
+    })
+}
+
+#[tauri::command]
+async fn connect_logout(state: State<'_, AppState>) -> Result<(), ApiError> {
+    if let Some(token) = state.token() {
+        // Signing out still works offline; the server session then expires after 90 idle days.
+        let _ = state.api.sign_out(&token).await;
+    }
+    state.sign_out_locally();
+    Ok(())
+}
+
+#[tauri::command]
+async fn connect_batches(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<Batch>, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    let result = state.api.batches(&token).await;
+    if result.as_ref().err() == Some(&ApiError::SignedOut) {
+        handle_signed_out(&app, &state);
+    }
+    result
+}
+
+#[tauri::command]
+async fn brewcam_start(
+    state: State<'_, AppState>,
+    batch_id: String,
+    camera_name: String,
+    camera_key: String,
+) -> Result<String, ApiError> {
+    let camera_key = uuid::Uuid::parse_str(&camera_key).map_err(|_| ApiError::Server)?;
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state
+        .api
+        .start_brewcam(&token, &batch_id, &camera_name, &camera_key.to_string())
+        .await
+}
+
+#[tauri::command]
+async fn brewcam_offer(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<serde_json::Value, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state.api.brewcam_offer(&token, &session_id).await
+}
+
+#[tauri::command]
+async fn brewcam_answer(
+    state: State<'_, AppState>,
+    session_id: String,
+    answer: serde_json::Value,
+) -> Result<(), ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state.api.answer_brewcam(&token, &session_id, &answer).await
+}
+
+#[tauri::command]
+async fn brewcam_heartbeat(state: State<'_, AppState>, session_id: String) -> Result<(), ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state.api.heartbeat_brewcam(&token, &session_id).await
+}
+
+#[tauri::command]
+async fn brewcam_stop(state: State<'_, AppState>, session_id: String) -> Result<(), ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state.api.stop_brewcam(&token, &session_id).await
+}
+
+#[tauri::command]
+fn sync_status(state: State<'_, AppState>) -> SyncStatus {
+    state.status()
+}
+
+#[tauri::command]
+async fn flush_queue(app: AppHandle) -> Result<SyncStatus, ()> {
+    Ok(flush(&app).await)
+}
+
+#[tauri::command]
+fn desktop_settings(app: AppHandle, state: State<'_, AppState>) -> DesktopSettings {
+    DesktopSettings {
+        close_to_tray: state.settings.lock().unwrap().close_to_tray,
+        start_with_windows: app.autolaunch().is_enabled().unwrap_or(false),
+    }
+}
+
+#[tauri::command]
+fn set_desktop_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    close_to_tray: bool,
+    start_with_windows: bool,
+) -> Result<(), String> {
+    let settings = Settings { close_to_tray };
+    state.files.save_settings(&settings)?;
+    *state.settings.lock().unwrap() = settings;
+    let autolaunch = app.autolaunch();
+    let result = if start_with_windows {
+        autolaunch.enable()
+    } else {
+        autolaunch.disable()
+    };
+    result.map_err(|error| format!("Could not change start with Windows: {error}"))
+}
+
+#[tauri::command]
+fn set_tray_language(
+    labels: State<'_, TrayLabels>,
+    show: String,
+    quit: String,
+) -> Result<(), String> {
+    let clean = |text: String| text.chars().take(60).collect::<String>();
+    labels
+        .show
+        .set_text(clean(show))
+        .map_err(|error| error.to_string())?;
+    labels
+        .quit
+        .set_text(clean(quit))
+        .map_err(|error| error.to_string())
+}
+
+fn create_tray(app: &AppHandle) -> tauri::Result<TrayLabels> {
+    let show = MenuItem::with_id(app, "show", "Open Batchlogg Connect", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Batchlogg Connect", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("main")
+        .tooltip("Batchlogg Connect")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => show_main_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(TrayLabels { show, quit })
+}
+
+fn start_background_sync(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut skipped = 0;
+        loop {
+            tokio::time::sleep(SYNC_INTERVAL).await;
+            let state = app.state::<AppState>();
+            // Back off while Batchlogg is unreachable: wait one extra interval per failure, up to five minutes.
+            let failures = state
+                .failed_flushes
+                .load(Ordering::SeqCst)
+                .min(MAX_BACKOFF_TICKS);
+            if skipped < failures {
+                skipped += 1;
+                continue;
+            }
+            skipped = 0;
+            let has_work = state.token().is_some() && !state.queue.lock().unwrap().is_empty();
+            if has_work {
+                flush(&app).await;
+            }
+        }
+    });
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app)
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![MINIMIZED_ARG]),
+        ))
+        .on_permission_request(|webview, permission| match permission {
+            PermissionKind::Camera if webview.label() == "main" => PermissionResponse::Allow,
+            PermissionKind::Camera | PermissionKind::Microphone => PermissionResponse::Deny,
+            _ => PermissionResponse::Default,
+        })
+        .setup(|app| {
+            let files = AppFiles {
+                dir: app.path().app_data_dir()?,
+            };
+            let queue = UploadQueue::load(files.queue_path()).map_err(std::io::Error::other)?;
+            let devices =
+                DeviceRegistry::load(files.devices_path()).map_err(std::io::Error::other)?;
+            let token = credentials::load_token().unwrap_or_else(|error| {
+                eprintln!("{error}");
+                None
+            });
+            let settings = files.load_settings();
+            app.manage(AppState {
+                api: ApiClient::new(),
+                files,
+                token: Mutex::new(token),
+                queue: Mutex::new(queue),
+                devices: Mutex::new(devices),
+                wifi: Mutex::new(WifiReceiverStatus::default()),
+                bluetooth: Mutex::new(bluetooth::ScannerStatus::default()),
+                scanner: Mutex::new(None),
+                settings: Mutex::new(settings),
+                sync: Mutex::new(SyncStatus {
+                    online: true,
+                    ..SyncStatus::default()
+                }),
+                flushing: AtomicBool::new(false),
+                failed_flushes: AtomicU32::new(0),
+            });
+            let labels = create_tray(app.handle())?;
+            app.manage(labels);
+            if std::env::args().any(|arg| arg == MINIMIZED_ARG) {
+                if let Some(window) = app.get_webview_window("main") {
+                    window.hide()?;
+                }
+            }
+            start_background_sync(app.handle().clone());
+            start_wifi_receiver(app.handle());
+            start_bluetooth_scanner(app.handle());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let close_to_tray = window
+                    .state::<AppState>()
+                    .settings
+                    .lock()
+                    .unwrap()
+                    .close_to_tray;
+                if close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            connect_session,
+            connect_login,
+            connect_logout,
+            connect_batches,
+            sync_status,
+            flush_queue,
+            desktop_settings,
+            set_desktop_settings,
+            set_tray_language,
+            connect_devices,
+            assign_device,
+            rename_device,
+            forget_device,
+            wifi_receiver,
+            bluetooth_scanner,
+            restart_bluetooth,
+            brewcam_start,
+            brewcam_offer,
+            brewcam_answer,
+            brewcam_heartbeat,
+            brewcam_stop,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Batchlogg Connect");
+}

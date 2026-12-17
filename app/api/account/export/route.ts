@@ -123,10 +123,29 @@ function getOwnedStoragePath(
   return path;
 }
 
+function getOwnedNoteImagePath(
+  row: JsonRecord,
+  userId: string,
+  noteIds: Set<string>
+) {
+  const noteId = typeof row.note_id === "string" ? row.note_id : "";
+  const path = typeof row.object_path === "string" ? row.object_path : "";
+  const parts = path.split("/");
+  if (
+    row.user_id !== userId ||
+    !noteIds.has(noteId) ||
+    !path.startsWith(`${userId}/${noteId}/`) ||
+    parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))
+  ) {
+    throw new Error("A personal note image has an unsafe or unowned storage path");
+  }
+  return path;
+}
+
 async function addStorageFile(
   serviceRole: SupabaseClient,
   zip: JSZip,
-  bucket: "avatars" | "batch-images",
+  bucket: "avatars" | "batch-images" | "user-note-images",
   path: string,
   archivePath: string
 ) {
@@ -169,6 +188,8 @@ export async function GET() {
       messages,
       bottleAging,
       bottleAgingTastings,
+      personalNotes,
+      personalNoteImages,
     ] = await Promise.all([
       getRowsByOwner(serviceRole, "batches", "user_id", user.id),
       getRowsByOwner(serviceRole, "kar", "user_id", user.id),
@@ -185,6 +206,8 @@ export async function GET() {
       getPrivateMessages(serviceRole, user.id),
       getRowsByOwner(serviceRole, "batch_aging", "user_id", user.id),
       getRowsByOwner(serviceRole, "batch_aging_tastings", "user_id", user.id),
+      getRowsByOwner(serviceRole, "user_notes", "user_id", user.id),
+      getRowsByOwner(serviceRole, "user_note_images", "user_id", user.id),
     ]);
     const batchIds = batches.flatMap((batch) =>
       typeof batch.id === "string" ? [batch.id] : []
@@ -203,6 +226,12 @@ export async function GET() {
         })
       ),
     ];
+    const personalNoteIds = new Set(
+      personalNotes.flatMap((note) => typeof note.id === "string" ? [note.id] : [])
+    );
+    const personalNoteImagePaths = personalNoteImages.map((image) =>
+      getOwnedNoteImagePath(image, user.id, personalNoteIds)
+    );
 
     const entries: [string, unknown][] = [
       ["profile.json", profile],
@@ -222,6 +251,8 @@ export async function GET() {
       ["feedback.json", feedback],
       ["batch_aging.json", bottleAging],
       ["batch_aging_tastings.json", bottleAgingTastings],
+      ["personal_notes.json", personalNotes],
+      ["personal_note_images.json", personalNoteImages],
     ];
     for (const [name, value] of entries) {
       zip.file(name, JSON.stringify(value, null, 2));
@@ -231,7 +262,7 @@ export async function GET() {
       JSON.stringify(
         {
           exported_at: new Date().toISOString(),
-          format_version: 5,
+          format_version: 6,
           username: profile.username ?? "unknown",
           user_id: user.id,
           email: user.email ?? null,
@@ -255,8 +286,11 @@ export async function GET() {
             "feedback",
             "batch_aging",
             "batch_aging_tastings",
+            "personal_notes",
+            "personal_note_images",
             "profile_avatar",
             "batch_note_images",
+            "personal_note_image_files",
           ],
           excluded: [
             "passwords",
@@ -284,6 +318,15 @@ export async function GET() {
         "batch-images",
         path,
         `files/batch-images/${path}`
+      );
+    }
+    for (const path of personalNoteImagePaths) {
+      await addStorageFile(
+        serviceRole,
+        zip,
+        "user-note-images",
+        path,
+        `files/note-images/${path}`
       );
     }
 

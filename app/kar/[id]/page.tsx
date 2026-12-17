@@ -8,8 +8,12 @@ import { createClient } from "@supabase/supabase-js";
 import dynamic from "next/dynamic";
 import * as Actions from "./actions";
 import { KarNotesClient } from "./KarNotesClient";
+import BatchActivity from "./BatchActivity";
+import BrewCamViewer from "./BrewCamViewer";
 import VesselContributors from "./VesselContributors";
 import MenuOverlay from "@/app/components/MenuOverlay";
+import BackButton from "@/app/components/BackButton";
+import BatchLabelDesign from "@/app/components/BatchLabelDesign";
 import VisibilitySwitch from "@/app/components/VisibilitySwitch";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import SGReadingsList from "@/app/components/SGReadingsList";
@@ -97,11 +101,15 @@ export default function KarPage({ params }: { params: { id: string } }) {
   const [openSG, setOpenSG] = useState(false);
   const [sgValue, setSgValue] = useState("");
   const [sgError, setSgError] = useState("");
+  const [sgStatus, setSgStatus] = useState("");
   const [savingSG, setSavingSG] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [qrPng, setQrPng] = useState<string | null>(null);
   const [karLoading, setKarLoading] = useState(true);
   const [lifecycleSchemaStatus, setLifecycleSchemaStatus] = useState<
+    "checking" | "ready" | "unavailable"
+  >("checking");
+  const [ratingsSchemaStatus, setRatingsSchemaStatus] = useState<
     "checking" | "ready" | "unavailable"
   >("checking");
   const [conditioningSchemaStatus, setConditioningSchemaStatus] = useState<
@@ -157,6 +165,34 @@ export default function KarPage({ params }: { params: { id: string } }) {
       active = false;
     };
   }, [activeBatch?.id, t]);
+
+  useEffect(() => {
+    if (!activeBatch?.id) return;
+    let active = true;
+    setRatingsSchemaStatus("checking");
+    void (async () => {
+      try {
+        const { error } = await supabase
+          .from("batches")
+          .select("rating")
+          .eq("id", activeBatch.id)
+          .maybeSingle();
+        if (!active) return;
+        if (error) {
+          console.error("Could not verify batch rating storage", error);
+          setRatingsSchemaStatus("unavailable");
+          return;
+        }
+        setRatingsSchemaStatus("ready");
+      } catch (error) {
+        console.error("Could not verify batch rating storage", error);
+        if (active) setRatingsSchemaStatus("unavailable");
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeBatch?.id]);
 
   useEffect(() => {
     if (!activeBatch?.id) return;
@@ -515,6 +551,7 @@ async function saveSG() {
 
   setSavingSG(true);
   setSgError("");
+  setSgStatus("");
   try {
     const response = await fetch("/api/sg", {
       method: "POST",
@@ -522,8 +559,13 @@ async function saveSG() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ batchId: activeBatch.id, sg: value }),
     });
-    const result: { error?: string } = await response.json();
+    const result: { error?: string; activityWarning?: boolean } = await response.json();
     if (!response.ok) throw new Error(result.error || t("Could not save SG reading"));
+    setSgStatus(
+      result.activityWarning
+        ? t("Gravity reading saved, but the activity timeline could not be updated.")
+        : t("Specific gravity reading saved.")
+    );
 
     const readingsResponse = await fetch(
       `/api/sg?batchId=${encodeURIComponent(activeBatch.id)}`,
@@ -614,25 +656,7 @@ const sharingSection = isOwner ? (
 
         {/* Top bar */}
         <div className="flex items-center justify-between mb-6">
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="px-3 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg flex items-center justify-center"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="white"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 19l-7-7 7-7" />
-              <path d="M19 12H5" />
-            </svg>
-          </button>
+          <BackButton href="/dashboard" />
 
           <MenuOverlay current="kar" />
         </div>
@@ -754,12 +778,23 @@ const sharingSection = isOwner ? (
   </p>
 )}
 
+{activeBatch && canContribute && (
+  <BatchLabelDesign batchId={String(activeBatch.id)} />
+)}
+
+{activeBatch && (
+  <BrewCamViewer batchId={String(activeBatch.id)} />
+)}
+
         {/* EMPTY VESSEL */}
         {!activeBatch && (
   <>
     <p className="text-center opacity-70 mb-6">
       {t("This vessel is currently empty.")}
     </p>
+    {historyBatch && canContribute && (
+      <BatchLabelDesign batchId={String(historyBatch.id)} />
+    )}
 
     {canContribute && (
       <div className="text-center mb-10">
@@ -1377,6 +1412,7 @@ const sharingSection = isOwner ? (
             onChange={(e) => {
               setSgValue(e.target.value);
               setSgError("");
+              setSgStatus("");
             }}
             placeholder={t("Enter SG")}
             className="p-3 rounded bg-black/40 border border-white/20"
@@ -1391,6 +1427,7 @@ const sharingSection = isOwner ? (
             {savingSG ? t("Saving…") : t("Save SG")}
           </button>
           {sgError && <p role="alert" className="text-sm text-red-300">{sgError}</p>}
+          {sgStatus && <p role="status" className="text-sm text-green-200">{sgStatus}</p>}
         </div>
 
         {sgReadings.length > 0 && (
@@ -1512,6 +1549,29 @@ const sharingSection = isOwner ? (
             className="p-3 rounded bg-black/40 border border-white/20"
             required
           />
+
+          {isOwner && ratingsSchemaStatus === "ready" ? (
+            <label className="flex flex-col gap-2 text-sm font-medium">
+              {t("Your batch rating")}
+              <select
+                name="rating"
+                defaultValue=""
+                className="rounded border border-white/20 bg-black/40 p-3"
+              >
+                <option value="">{t("Not rated")}</option>
+                {[1, 2, 3, 4, 5].map((rating) => (
+                  <option key={rating} value={rating}>{rating} / 5</option>
+                ))}
+              </select>
+              <span className="text-xs text-white/55">
+                {t("Rate this batch from 1 to 5 to include it in your personal insights.")}
+              </span>
+            </label>
+          ) : isOwner && ratingsSchemaStatus === "unavailable" ? (
+            <p className="text-sm text-amber-200">
+              {t("Batch ratings are unavailable until the rating database migration is applied.")}
+            </p>
+          ) : null}
 
           <label className="flex flex-col gap-2 text-sm font-medium">
             {t("Total finished volume")} (<UnitSymbol kind="volume" />)
@@ -1734,6 +1794,9 @@ const sharingSection = isOwner ? (
 
 {hasActive && (
   <>
+    {(isContributor || hasSharedContributors) && (
+      <BatchActivity key={`batch-activity-${activeBatch.id}`} batchId={activeBatch.id} />
+    )}
     {(isContributor || hasSharedContributors) && (
       <section className="mb-6 rounded-xl border border-white/10 bg-white/5 p-4">
         <div className="flex items-center justify-between gap-3">

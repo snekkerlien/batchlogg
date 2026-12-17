@@ -2,16 +2,16 @@ import type { User } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type MembershipRole = "member" | "moderator" | "admin" | "developer";
-export const PREMIUM_ROLE_STATUSES = [
+export const PRO_ROLE_STATUSES = [
   "admin",
   "moderator",
   "developer",
-  "owner",
   "owner",
   "sponsor",
   "partner",
   "founder",
 ] as const;
+export const PREMIUM_ROLE_STATUSES = PRO_ROLE_STATUSES;
 export type Permission =
   | "manage_users"
   | "manage_memberships"
@@ -22,6 +22,7 @@ export type Permission =
   | "lock_threads"
   | "feature_content"
   | "view_analytics"
+  | "view_roadmap"
   | "manage_changelog"
   | "broadcast_announcements"
   | "manage_maintenance";
@@ -36,6 +37,7 @@ const adminPermissions: ReadonlySet<Permission> = new Set([
   "lock_threads",
   "feature_content",
   "view_analytics",
+  "view_roadmap",
   "manage_changelog",
   "broadcast_announcements",
   "manage_maintenance",
@@ -49,6 +51,7 @@ const rolePermissions: Record<MembershipRole, ReadonlySet<Permission>> = {
     "delete_reported_content",
     "lock_threads",
     "feature_content",
+    "view_roadmap",
   ]),
   admin: adminPermissions,
   developer: adminPermissions,
@@ -63,7 +66,13 @@ export function normalizeMembershipRole(value: unknown): MembershipRole {
 
 export function hasPremiumEntitlement(accountTier: unknown, membershipStatus: unknown) {
   return accountTier === "premium" ||
+    accountTier === "pro" ||
     PREMIUM_ROLE_STATUSES.some((status) => status === membershipStatus);
+}
+
+export function hasProEntitlement(accountTier: unknown, membershipStatus: unknown) {
+  return accountTier === "pro" ||
+    PRO_ROLE_STATUSES.some((status) => status === membershipStatus);
 }
 
 export type PremiumAccessSource = "manual" | "subscription" | "role";
@@ -74,7 +83,7 @@ export function getPremiumAccessSources(profile: {
   membership_status: unknown;
 }): PremiumAccessSource[] {
   const sources: PremiumAccessSource[] = [];
-  if (profile.account_tier === "premium") {
+  if (profile.account_tier === "premium" || profile.account_tier === "pro") {
     sources.push(profile.premium_grant_source === "stripe" ? "subscription" : "manual");
   }
   if (PREMIUM_ROLE_STATUSES.some((status) => status === profile.membership_status)) {

@@ -11,14 +11,16 @@ export async function GET() {
   try {
     const { data: { user } } = await supabase.auth.getUser();
     const role = await getMembershipRole(supabase, user);
-    const [businessEnabled, breweryReviewsEnabled] = await Promise.all([
+    const [businessEnabled, breweryReviewsEnabled, academyEnabled] = await Promise.all([
       isFeatureEnabled(supabase, "business-accounts"),
       isFeatureEnabled(supabase, "brewery-reviews"),
+      isFeatureEnabled(supabase, "brewing-academy"),
     ]);
 
     return NextResponse.json({
       "business-accounts": businessEnabled || role === "developer",
       "brewery-reviews": breweryReviewsEnabled || role === "developer",
+      "brewing-academy": academyEnabled || role === "developer",
     });
   } catch (error) {
     console.error("Error fetching feature toggles:", error);
@@ -27,6 +29,7 @@ export async function GET() {
         error: "Failed to fetch feature toggles",
         "business-accounts": false,
         "brewery-reviews": false,
+        "brewing-academy": false,
       },
       { status: 500 }
     );

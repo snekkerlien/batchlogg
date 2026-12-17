@@ -5,6 +5,7 @@ import Link from "next/link";
 import BackButton from "../batch-history/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import AdminNotificationBadge from "./AdminNotificationBadge";
+import AdminMilestones from "./AdminMilestones";
 
 type CountQuery = PromiseLike<{
   count: number | null;
@@ -174,6 +175,8 @@ export default async function AdminPage() {
             Some notification counts could not be loaded: {[...new Set(notificationErrors)].join(", ")}.
           </p>
         )}
+
+        {hasPermission(role, "manage_users") && <AdminMilestones />}
 
         {/* ⭐ Updated grid — no centering hacks */}
         <section

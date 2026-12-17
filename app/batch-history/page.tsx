@@ -13,6 +13,7 @@ import PageHeading from "../components/PageHeading";
 import PageGuide from "@/app/components/PageGuide";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
 import BatchOutcomeSharing from "@/app/components/BatchOutcomeSharing";
+import NoteBacklinks from "@/app/components/NoteBacklinks";
 import SGReadingsList from "@/app/components/SGReadingsList";
 import { Qty, UnitAwareText } from "@/app/components/Units";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
@@ -117,6 +118,7 @@ function BatchHistoryContent() {
   const [recipeLookupError, setRecipeLookupError] = useState(false);
   const [savingRecipeId, setSavingRecipeId] = useState<string | null>(null);
   const [recipeErrors, setRecipeErrors] = useState<Record<string, string>>({});
+  const [recipeWarnings, setRecipeWarnings] = useState<Record<string, string>>({});
 
   // ⭐ NEW: delete confirmation modal state
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -340,12 +342,23 @@ function BatchHistoryContent() {
   async function saveBatchAsRecipe(id: string) {
     setSavingRecipeId(id);
     setRecipeErrors((current) => ({ ...current, [id]: "" }));
+    setRecipeWarnings((current) => ({ ...current, [id]: "" }));
     try {
       const response = await fetch(`/api/batches/${encodeURIComponent(id)}/save-recipe`, {
         method: "POST",
       });
-      const result: { recipeId?: string; linked?: boolean; error?: string; recipeLimit?: number } =
+      const result: {
+        recipeId?: string;
+        linked?: boolean;
+        error?: string;
+        warning?: string;
+        recipeLimit?: number;
+      } =
         await response.json();
+      const transferWarning = result.warning;
+      if (transferWarning) {
+        setRecipeWarnings((current) => ({ ...current, [id]: t(transferWarning) }));
+      }
       if (result.recipeId) {
         const recipeId = result.recipeId;
         setSavedRecipes((current) => ({ ...current, [id]: recipeId }));
@@ -801,6 +814,9 @@ function BatchHistoryContent() {
                   }`}
                 >
                 <div className="space-y-4 opacity-90">
+                    {expanded === batch.id && (
+                      <NoteBacklinks type="batch" itemId={batch.id} />
+                    )}
                     {batch.recipe_id && (
                       <div className="flex flex-wrap gap-x-4 gap-y-2">
                         <Link
@@ -853,6 +869,9 @@ function BatchHistoryContent() {
                           )}
                           {recipeErrors[batch.id] && (
                             <p role="alert" className="mt-2 text-sm text-red-300">{recipeErrors[batch.id]}</p>
+                          )}
+                          {recipeWarnings[batch.id] && (
+                            <p role="status" className="mt-2 text-sm text-amber-200">{recipeWarnings[batch.id]}</p>
                           )}
                         </div>
                       </div>

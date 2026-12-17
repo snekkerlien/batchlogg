@@ -1,0 +1,443 @@
+export const MAX_CAMERAS = 4;
+const OFFER_POLL_MS = 1_500;
+const RTC_CONFIGURATION = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+const CAMERA_ERRORS = {
+  NotAllowedError: "brewcamPermissionDenied",
+  NotFoundError: "brewcamNoCamera",
+  NotReadableError: "brewcamCameraBusy",
+  OverconstrainedError: "brewcamCameraUnavailable",
+};
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// Without trickle ICE the description is sent once, so send it as soon as a public (STUN) address
+// is known rather than waiting for every network adapter to finish; slow adapters can take seconds.
+function waitForIceGathering(peer, maxWaitMs = 2_000) {
+  if (peer.iceGatheringState === "complete") return Promise.resolve();
+  return new Promise((resolve) => {
+    let settleTimer = null;
+    const finish = () => {
+      clearTimeout(maxTimer);
+      clearTimeout(settleTimer);
+      peer.removeEventListener("icegatheringstatechange", onState);
+      peer.removeEventListener("icecandidate", onCandidate);
+      resolve();
+    };
+    const maxTimer = setTimeout(finish, maxWaitMs);
+    function onState() {
+      if (peer.iceGatheringState === "complete") finish();
+    }
+    function onCandidate(event) {
+      // A short pause lets the IPv4 and IPv6 public addresses arrive together.
+      if (event.candidate?.type === "srflx" && !settleTimer) settleTimer = setTimeout(finish, 150);
+    }
+    peer.addEventListener("icegatheringstatechange", onState);
+    peer.addEventListener("icecandidate", onCandidate);
+  });
+}
+
+/** Each camera slot owns one local preview and at most one direct-only share session. */
+export function createBrewCam({ root, t, invoke, getBatches }) {
+  const list = root.querySelector("#brewcam-slots");
+  const addButton = root.querySelector("#brewcam-add");
+  const limitHint = root.querySelector("#brewcam-limit");
+  const badge = root.querySelector("#brewcam-status");
+  const slots = [];
+  let cameras = [];
+
+  function cameraInUse(deviceId, except) {
+    return Boolean(deviceId) && slots.some((slot) => slot !== except && slot.stream && slot.deviceId === deviceId);
+  }
+
+  function fillCameraSelect(slot) {
+    const select = slot.refs.camera;
+    const value = slot.stream ? slot.deviceId : select.value;
+    select.replaceChildren(new Option(t("brewcamDefaultCamera"), ""));
+    for (const [index, camera] of cameras.entries()) {
+      select.add(new Option(camera.label || t("brewcamCameraNumber", { number: index + 1 }), camera.deviceId));
+    }
+    select.value = cameras.some((camera) => camera.deviceId === value) ? value : "";
+  }
+
+  function fillBatchSelect(slot) {
+    const select = slot.refs.batch;
+    const batches = getBatches();
+    select.replaceChildren(new Option(t("brewcamChooseBatch"), ""));
+    for (const batch of batches) select.add(new Option(batch.name, batch.id));
+    if (!slot.sessionId && !batches.some((batch) => batch.id === slot.batchId)) slot.batchId = "";
+    select.value = slot.batchId;
+  }
+
+  async function refreshCameras() {
+    try {
+      cameras = (await navigator.mediaDevices.enumerateDevices()).filter((device) => device.kind === "videoinput");
+    } catch {
+      cameras = [];
+    }
+    for (const slot of slots) fillCameraSelect(slot);
+  }
+
+  function renderBadge() {
+    const active = slots.filter((slot) => slot.stream).length;
+    badge.textContent = active ? t("brewcamActiveCount", { count: active }) : t("brewcamStopped");
+    badge.classList.toggle("badge-idle", !active);
+    badge.classList.toggle("badge-wifi", Boolean(active));
+  }
+
+  function renderSlot(slot) {
+    const { refs } = slot;
+    const number = slots.indexOf(slot) + 1;
+    const live = Boolean(slot.stream);
+    const busy = Boolean(slot.sessionId) || slot.starting;
+    refs.title.textContent = t("brewcamCameraNumber", { number });
+    refs.status.textContent = t(live ? "brewcamLive" : "brewcamStopped");
+    refs.status.classList.toggle("badge-idle", !live);
+    refs.status.classList.toggle("badge-wifi", live);
+    refs.remove.textContent = t("brewcamRemoveCamera");
+    refs.remove.setAttribute("aria-label", t("brewcamRemoveCameraLabel", { number }));
+    refs.remove.hidden = slots.length < 2;
+    refs.cameraLabel.textContent = t("brewcamCameraLabel");
+    refs.batchLabel.textContent = t("brewcamBatchLabel");
+    refs.video.hidden = !live;
+    refs.video.setAttribute("aria-label", t("brewcamVideoLabelNumber", { number }));
+    refs.start.textContent = t("brewcamStart");
+    refs.stop.textContent = t("brewcamStop");
+    refs.start.hidden = live;
+    refs.stop.hidden = !live;
+    refs.stop.disabled = slot.starting;
+    refs.message.textContent = slot.errorKey ? t(slot.errorKey) : "";
+    refs.share.textContent = t("brewcamShare");
+    refs.stopShare.textContent = t("brewcamStopShare");
+    refs.share.disabled = !live || !slot.batchId || busy;
+    refs.stopShare.hidden = !slot.sessionId;
+    refs.camera.disabled = busy;
+    refs.batch.disabled = busy;
+    refs.shareStatus.textContent = t(slot.shareKey);
+  }
+
+  function render() {
+    for (const slot of slots) {
+      fillCameraSelect(slot);
+      fillBatchSelect(slot);
+      renderSlot(slot);
+    }
+    addButton.textContent = t("brewcamAddCamera");
+    addButton.disabled = slots.length >= MAX_CAMERAS;
+    limitHint.textContent = t("brewcamCameraLimit", { count: MAX_CAMERAS });
+    renderBadge();
+  }
+
+  function setShareStatus(slot, key) {
+    slot.shareKey = key;
+    renderSlot(slot);
+  }
+
+  function stopStream(slot, clearError = true) {
+    if (slot.stream) {
+      for (const track of slot.stream.getTracks()) track.stop();
+    }
+    slot.stream = null;
+    slot.refs.video.srcObject = null;
+    if (clearError) slot.errorKey = "";
+    renderSlot(slot);
+    renderBadge();
+  }
+
+  function closePeer(slot) {
+    if (!slot.peer) return;
+    slot.peer.onconnectionstatechange = null;
+    slot.peer.close();
+    slot.peer = null;
+    slot.viewerId = null;
+  }
+
+  function clearTimers(slot) {
+    if (slot.pollTimer) clearInterval(slot.pollTimer);
+    if (slot.heartbeatTimer) clearInterval(slot.heartbeatTimer);
+    slot.pollTimer = null;
+    slot.heartbeatTimer = null;
+  }
+
+  async function stopShare(slot, statusKey = "brewcamNotSharing") {
+    slot.generation += 1;
+    slot.starting = false;
+    const sessionId = slot.sessionId;
+    clearTimers(slot);
+    slot.sessionId = null;
+    slot.polling = false;
+    closePeer(slot);
+    setShareStatus(slot, statusKey);
+    if (!sessionId) return;
+    try {
+      await invoke("brewcam_stop", { sessionId });
+    } catch (error) {
+      console.error("Could not stop BrewCam session:", error);
+      setShareStatus(slot, "brewcamShareStopFailed");
+    }
+  }
+
+  async function startPreview(slot) {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      slot.errorKey = "brewcamUnavailable";
+      renderSlot(slot);
+      return;
+    }
+    let selectedId = slot.refs.camera.value;
+    if (cameraInUse(selectedId, slot)) {
+      slot.errorKey = "brewcamCameraInUse";
+      renderSlot(slot);
+      return;
+    }
+    // "Default camera" picks one that no other slot is showing, once cameras are known.
+    if (!selectedId) selectedId = cameras.find((camera) => camera.deviceId && !cameraInUse(camera.deviceId, slot))?.deviceId ?? "";
+    if (slot.sessionId) void stopShare(slot);
+    stopStream(slot, false);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: selectedId ? { deviceId: { exact: selectedId } } : true,
+      });
+      const deviceId = stream.getVideoTracks()[0]?.getSettings().deviceId ?? "";
+      if (!slots.includes(slot) || cameraInUse(deviceId, slot)) {
+        for (const track of stream.getTracks()) track.stop();
+        if (slots.includes(slot)) {
+          slot.errorKey = "brewcamCameraInUse";
+          renderSlot(slot);
+        }
+        return;
+      }
+      slot.stream = stream;
+      slot.deviceId = deviceId;
+      slot.errorKey = "";
+      slot.refs.video.srcObject = stream;
+      await slot.refs.video.play().catch(() => {});
+      await refreshCameras();
+    } catch (error) {
+      stopStream(slot, false);
+      slot.errorKey = CAMERA_ERRORS[error?.name] ?? "brewcamStartFailed";
+      if (!CAMERA_ERRORS[error?.name]) console.error("BrewCam camera preview failed:", error);
+    }
+    renderSlot(slot);
+    renderBadge();
+  }
+
+  async function connectViewer(slot, offer, sessionId, viewerId) {
+    const peer = new RTCPeerConnection(RTC_CONFIGURATION);
+    slot.peer = peer;
+    slot.viewerId = viewerId;
+    for (const track of slot.stream.getVideoTracks()) peer.addTrack(track, slot.stream);
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "connected") setShareStatus(slot, "brewcamConnected");
+      else if (peer.connectionState === "failed") void stopShare(slot, "brewcamDirectFailed");
+    };
+    await peer.setRemoteDescription(offer);
+    await peer.setLocalDescription(await peer.createAnswer());
+    await waitForIceGathering(peer);
+    await invoke("brewcam_answer", { sessionId, answer: peer.localDescription.toJSON() });
+    if (slot.peer === peer && peer.connectionState !== "connected") setShareStatus(slot, "brewcamConnecting");
+  }
+
+  async function pollOffer(slot) {
+    const sessionId = slot.sessionId;
+    if (!sessionId || slot.polling) return;
+    slot.polling = true;
+    try {
+      const result = await invoke("brewcam_offer", { sessionId });
+      if (slot.sessionId !== sessionId) return;
+      if (slot.peer && result.viewerId === slot.viewerId) return;
+      if (slot.peer) {
+        // The viewer left or was replaced, for example by reloading the batch page.
+        closePeer(slot);
+        setShareStatus(slot, "brewcamWaitingViewer");
+      }
+      if (!result.offer || !result.viewerId) return;
+      setShareStatus(slot, "brewcamConnecting");
+      await connectViewer(slot, result.offer, sessionId, result.viewerId);
+    } catch (error) {
+      console.error("Could not negotiate BrewCam connection:", error);
+      await stopShare(slot, "brewcamShareFailed");
+    } finally {
+      slot.polling = false;
+    }
+  }
+
+  async function startShare(slot) {
+    if (slot.starting || slot.sessionId) return;
+    if (!slot.stream) return setShareStatus(slot, "brewcamCameraRequired");
+    if (!slot.batchId) return setShareStatus(slot, "brewcamBatchRequired");
+    const generation = ++slot.generation;
+    slot.starting = true;
+    renderSlot(slot);
+    try {
+      const cameraName = (slot.refs.camera.selectedOptions[0]?.textContent || t("brewcamDefaultCamera"))
+        .trim().replace(/\s+/g, " ").slice(0, 80);
+      const sessionId = await invoke("brewcam_start", {
+        batchId: slot.batchId,
+        cameraName,
+        cameraKey: slot.id,
+      });
+      if (generation !== slot.generation || !slots.includes(slot)) {
+        await invoke("brewcam_stop", { sessionId }).catch((error) => {
+          console.error("Could not stop an abandoned BrewCam session:", error);
+        });
+        return;
+      }
+      slot.sessionId = sessionId;
+      slot.starting = false;
+      setShareStatus(slot, "brewcamWaitingViewer");
+      slot.pollTimer = setInterval(() => pollOffer(slot), OFFER_POLL_MS);
+      slot.heartbeatTimer = setInterval(async () => {
+        const current = slot.sessionId;
+        if (!current) return;
+        try {
+          await invoke("brewcam_heartbeat", { sessionId: current });
+        } catch (error) {
+          console.error("Could not keep BrewCam session active:", error);
+          await stopShare(slot, "brewcamShareFailed");
+        }
+      }, 20_000);
+      void pollOffer(slot);
+    } catch (error) {
+      console.error("Could not start BrewCam sharing:", error);
+      if (generation === slot.generation) setShareStatus(slot, "brewcamShareFailed");
+    } finally {
+      if (generation === slot.generation) {
+        slot.starting = false;
+        renderSlot(slot);
+      }
+    }
+  }
+
+  function addSlot() {
+    if (slots.length >= MAX_CAMERAS) return null;
+    const slot = {
+      id: crypto.randomUUID(),
+      stream: null,
+      deviceId: "",
+      batchId: "",
+      sessionId: null,
+      starting: false,
+      generation: 0,
+      peer: null,
+      polling: false,
+      viewerId: null,
+      pollTimer: null,
+      heartbeatTimer: null,
+      errorKey: "",
+      shareKey: "brewcamNotSharing",
+    };
+    const item = element("li", "brewcam-slot");
+    const head = element("div", "card-head");
+    const title = element("h4");
+    const headActions = element("div", "device-badges");
+    const status = element("span", "badge badge-idle");
+    const remove = element("button", "text-button");
+    remove.type = "button";
+    headActions.append(status, remove);
+    head.append(title, headActions);
+
+    const cameraLabel = element("label", "address-label");
+    const camera = element("select");
+    camera.id = `brewcam-camera-${slot.id}`;
+    cameraLabel.htmlFor = camera.id;
+    const batchLabel = element("label", "address-label");
+    const batch = element("select");
+    batch.id = `brewcam-batch-${slot.id}`;
+    batchLabel.htmlFor = batch.id;
+
+    const video = element("video", "brewcam-video");
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.hidden = true;
+
+    const previewActions = element("div", "brewcam-actions");
+    const start = element("button", "button-secondary");
+    const stop = element("button", "button-secondary");
+    start.type = stop.type = "button";
+    previewActions.append(start, stop);
+    const message = element("p", "hint");
+    message.setAttribute("role", "status");
+    message.setAttribute("aria-live", "polite");
+
+    const shareActions = element("div", "brewcam-actions");
+    const share = element("button", "button-secondary");
+    const stopShareButton = element("button", "button-secondary");
+    share.type = stopShareButton.type = "button";
+    shareActions.append(share, stopShareButton);
+    const shareStatus = element("p", "hint");
+    shareStatus.setAttribute("role", "status");
+    shareStatus.setAttribute("aria-live", "polite");
+
+    item.append(head, cameraLabel, camera, batchLabel, batch, video, previewActions, message, shareActions, shareStatus);
+    slot.refs = {
+      item, title, status, remove, cameraLabel, camera, batchLabel, batch, video,
+      start, stop, message, share, stopShare: stopShareButton, shareStatus,
+    };
+
+    start.addEventListener("click", () => startPreview(slot));
+    stop.addEventListener("click", () => {
+      void stopShare(slot);
+      stopStream(slot);
+    });
+    camera.addEventListener("change", () => {
+      if (slot.stream) startPreview(slot);
+    });
+    batch.addEventListener("change", () => {
+      slot.batchId = batch.value;
+      renderSlot(slot);
+    });
+    share.addEventListener("click", () => startShare(slot));
+    stopShareButton.addEventListener("click", () => void stopShare(slot));
+    remove.addEventListener("click", () => removeSlot(slot));
+
+    slots.push(slot);
+    list.append(item);
+    render();
+    return slot;
+  }
+
+  function removeSlot(slot) {
+    if (slots.length < 2) return;
+    void stopShare(slot);
+    stopStream(slot);
+    slots.splice(slots.indexOf(slot), 1);
+    slot.refs.item.remove();
+    render();
+    addButton.focus();
+  }
+
+  async function stopAll() {
+    await Promise.all(slots.map((slot) => stopShare(slot)));
+    for (const slot of slots) stopStream(slot);
+  }
+
+  /** Preview-only cameras stop when the window is hidden; shared cameras keep streaming. */
+  function stopPreviewsOnly() {
+    for (const slot of slots) {
+      if (slot.stream && !slot.sessionId && !slot.starting) stopStream(slot);
+    }
+  }
+
+  function releaseAll() {
+    for (const slot of slots) {
+      if (slot.stream) for (const track of slot.stream.getTracks()) track.stop();
+      closePeer(slot);
+    }
+  }
+
+  addButton.addEventListener("click", () => {
+    const slot = addSlot();
+    slot?.refs.camera.focus();
+  });
+  addSlot();
+  void refreshCameras();
+  navigator.mediaDevices?.addEventListener?.("devicechange", () => void refreshCameras());
+
+  return { render, renderBatches: render, stopAll, stopPreviewsOnly, releaseAll };
+}

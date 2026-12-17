@@ -87,7 +87,7 @@ export async function PATCH(
       username,
       membership_status: body.membershipStatus,
       account_tier: body.accountTier,
-      premium_grant_source: body.accountTier === "premium" ? "manual" : null,
+      premium_grant_source: body.accountTier === "free" ? null : "manual",
       can_manage_kegs: body.canManageKegs,
       snus_is_true: body.snusIsTrue,
     })

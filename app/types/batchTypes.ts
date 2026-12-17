@@ -61,6 +61,7 @@ export interface Batch {
   og: number;
   fg?: number | null;
   abv?: number | null;
+  rating?: number | null;
 
   // Volume
   volume_l: number;

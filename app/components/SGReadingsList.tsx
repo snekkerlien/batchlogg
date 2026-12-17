@@ -1,7 +1,9 @@
 "use client";
 
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { useUnits } from "@/app/components/Units";
 import {
+  readingTemperature,
   type SGReading,
   useSGReadingDeletion,
 } from "@/app/components/useSGReadingDeletion";
@@ -16,6 +18,8 @@ export default function SGReadingsList({
   onDeleted: (readingId: string) => void;
 }) {
   const { t, language } = useTranslation();
+  const { system } = useUnits();
+  const imperial = system === "imperial";
   const { requestDeletion, deleteError, dialog } =
     useSGReadingDeletion(batchId, onDeleted);
 
@@ -27,7 +31,9 @@ export default function SGReadingsList({
         </p>
       )}
       <ul className="space-y-2 text-sm text-white/75">
-        {readings.map((reading) => (
+        {readings.map((reading) => {
+          const temperature = readingTemperature(reading, imperial);
+          return (
           <li
             key={reading.id}
             className="group flex flex-wrap items-center justify-between gap-3"
@@ -37,7 +43,19 @@ export default function SGReadingsList({
                 language === "nb" ? "nb-NO" : "en-GB"
               )}
             </time>
-            <span className="font-mono">{Number(reading.sg).toFixed(3)}</span>
+            <span className="font-mono">
+              {Number(reading.sg).toFixed(3)}
+              {temperature !== null && (
+                <span className="ml-2 text-white/55">
+                  {temperature.toFixed(1)} {imperial ? "°F" : "°C"}
+                </span>
+              )}
+              {reading.source === "connect" && (
+                <span className="ml-2 rounded-full border border-green-300/30 px-2 py-0.5 font-sans text-xs text-green-200">
+                  Connect
+                </span>
+              )}
+            </span>
             <button
               type="button"
               onClick={() => requestDeletion(reading)}
@@ -46,7 +64,8 @@ export default function SGReadingsList({
               {t("Delete")}
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       {dialog}
     </>

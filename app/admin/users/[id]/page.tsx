@@ -325,7 +325,7 @@ export default async function UserAdminPage({
         snus_is_true: snusIsTrue,
         membership_status: membershipStatus,
         account_tier: accountTier,
-        premium_grant_source: accountTier === "premium" ? "manual" : null,
+        premium_grant_source: accountTier === "free" ? null : "manual",
       })
       .eq("id", userId);
 
@@ -389,6 +389,7 @@ export default async function UserAdminPage({
               >
                 <option value="free">Free</option>
                 <option value="premium">Premium (manual grant)</option>
+                <option value="pro">Pro (manual grant, includes Premium)</option>
               </select>
             </label>
 
@@ -406,7 +407,8 @@ export default async function UserAdminPage({
             <label className="block">
               <span className="text-sm font-medium text-white/80">Membership role</span>
               <span className="mt-1 block text-xs text-white/55">
-                Developers receive submission email notifications and automatic Premium access.
+                Developers receive submission email notifications. Admin, Developer, Moderator,
+                Partner, Sponsor, and Founder roles automatically get Pro, which includes Premium.
               </span>
               <select
                 name="membership_status"

@@ -14,10 +14,13 @@ export default function MembershipStatus({
   hasPremiumAccess,
 }: MembershipStatusProps) {
   const label = membershipLabel(status);
+  const planTier = normalizePlanTier(tier);
   const planLabel =
-    hasPremiumAccess ?? normalizePlanTier(tier) === "premium"
-      ? "Premium"
-      : "Free";
+    planTier === "pro"
+      ? "Pro"
+      : hasPremiumAccess ?? planTier === "premium"
+        ? "Premium"
+        : "Free";
 
   return (
     <div className="mb-8 text-center">

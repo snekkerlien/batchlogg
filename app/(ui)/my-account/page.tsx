@@ -15,7 +15,9 @@ import PageHeading from "../../components/PageHeading";
 import MembershipStatus from "@/app/components/MembershipStatus";
 import ProfileOverview, { ProfileAchievements } from "@/app/components/ProfileOverview";
 import BrewMixChart from "@/app/components/BrewMixChart";
+import BrewingInsights from "@/app/components/BrewingInsights";
 import type { BrewMixEntry } from "@/lib/brewing/brewMix";
+import type { BrewingInsights as BrewingInsightsData } from "@/lib/brewing/brewingInsights";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
 import { saveBrewingPreferences } from "@/app/actions/userPreferences";
 import { translateCommunityError } from "@/lib/i18n/apiErrors";
@@ -47,6 +49,10 @@ export default function AccountPage() {
   const [profileStats, setProfileStats] = useState<any>(null);
   const [brewMix, setBrewMix] = useState<BrewMixEntry[]>([]);
   const [recipeMix, setRecipeMix] = useState<BrewMixEntry[]>([]);
+  const [brewingInsights, setBrewingInsights] = useState<BrewingInsightsData | null>(null);
+  const [brewingInsightsLoading, setBrewingInsightsLoading] = useState(true);
+  const [brewingInsightsError, setBrewingInsightsError] = useState("");
+  const [ratingsAvailable, setRatingsAvailable] = useState(false);
   const [categoryPercentiles, setCategoryPercentiles] = useState<Record<
     string,
     number | null
@@ -91,6 +97,8 @@ export default function AccountPage() {
 
   const load = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
+    setBrewingInsightsLoading(true);
+    setBrewingInsightsError("");
     setLoadError("");
     try {
     const {
@@ -138,6 +146,14 @@ export default function AccountPage() {
       setShowcaseRecipes(publicRecipes ?? []);
     }
 
+    const insightsRequest = fetch("/api/account/brewing-insights", {
+      cache: "no-store",
+      credentials: "include",
+    }).catch((requestError) => {
+      console.error("Could not request account brewing insights", requestError);
+      return null;
+    });
+
     if (data.username) {
       const [statsRes, rankingsRes] = await Promise.all([
         fetch(`/api/community/profile?username=${encodeURIComponent(data.username)}`, {
@@ -164,9 +180,25 @@ export default function AccountPage() {
       }
     }
 
+    void insightsRequest
+      .then(async (insightsRes) => {
+        if (!insightsRes || !insightsRes.ok) {
+          throw new Error(`Request failed (${insightsRes?.status ?? "network error"})`);
+        }
+        const insightsBody = await insightsRes.json();
+        setBrewingInsights(insightsBody.insights ?? null);
+        setRatingsAvailable(insightsBody.ratingsAvailable === true);
+      })
+      .catch((insightsError) => {
+        console.error("Could not load account brewing insights", insightsError);
+        setBrewingInsightsError(t("Brewing insights could not be loaded."));
+      })
+      .finally(() => setBrewingInsightsLoading(false));
+
     } catch (error) {
       console.error("Could not load account", error);
       setLoadError(t("Your account could not be loaded. Please try again."));
+      setBrewingInsightsLoading(false);
     } finally {
       setLoading(false);
     }
@@ -347,6 +379,13 @@ export default function AccountPage() {
 
         {profileStats && <ProfileOverview stats={profileStats} />}
         <BrewMixChart mix={brewMix} recipeMix={recipeMix} />
+        <BrewingInsights
+          insights={brewingInsights}
+          ratingsAvailable={ratingsAvailable}
+          loading={brewingInsightsLoading}
+          error={brewingInsightsError}
+          onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+        />
 
         <form onSubmit={saveShowcase} className="mb-10 rounded-xl border border-white/10 bg-white/5 p-4">
           <div className="flex w-full items-center justify-between gap-3 text-left">

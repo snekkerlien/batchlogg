@@ -13,13 +13,14 @@ import UserRestrictionControls, {
   type UserRestriction,
 } from "@/app/components/UserRestrictionControls";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
+import { normalizePlanTier, type PlanTier } from "@/lib/auth/plan";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 export interface MemberAdminDetails {
   email: string;
   can_manage_kegs: boolean;
   snus_is_true: boolean;
-  account_tier: "free" | "premium";
+  account_tier: PlanTier;
   restrictions: UserRestriction[];
 }
 
@@ -44,7 +45,7 @@ export default function MemberAdminActions({
   );
   const [canManageKegs, setCanManageKegs] = useState(details.can_manage_kegs);
   const [snusIsTrue, setSnusIsTrue] = useState(details.snus_is_true);
-  const [accountTier, setAccountTier] = useState<"free" | "premium">(details.account_tier);
+  const [accountTier, setAccountTier] = useState<PlanTier>(normalizePlanTier(details.account_tier));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -150,11 +151,12 @@ export default function MemberAdminActions({
           {t("Plan tier")}
           <select
             value={accountTier}
-            onChange={(event) => setAccountTier(event.target.value === "premium" ? "premium" : "free")}
+            onChange={(event) => setAccountTier(normalizePlanTier(event.target.value))}
             className="mt-2 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
           >
             <option value="free">{t("Free")}</option>
             <option value="premium">{t("Premium (manual grant)")}</option>
+            <option value="pro">{t("Pro (manual grant, includes Premium)")}</option>
           </select>
         </label>
         <label className="flex items-center gap-3 rounded-lg border border-white/10 bg-black/20 p-4 text-sm text-white/80">

@@ -24,7 +24,7 @@ export default function NewBeerPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams?: { recipe?: string };
+  searchParams?: { recipe?: string; brew_day?: string };
 }) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -188,6 +188,9 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
           >
           {/* Hidden fields */}
           <input type="hidden" name="kar" value={params.id} />
+          {searchParams?.brew_day && (
+            <input type="hidden" name="brew_day_id" value={searchParams.brew_day} />
+          )}
           <input type="hidden" name="type" value="Beer" />
 
           <div>

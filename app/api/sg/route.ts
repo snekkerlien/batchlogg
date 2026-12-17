@@ -1,93 +1,14 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
 import { hasPremiumAccess } from "@/lib/auth/plan";
-import { canAccessBatch } from "@/lib/brewing/batchAccess";
+import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
+import { recordBatchActivity } from "@/lib/brewing/batchActivity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-async function getAccessibleBatches(
-  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
-  userId: string,
-  requestedIds: string[]
-) {
-  if (requestedIds.length > 500) {
-    return { error: "Too many batches requested", status: 400 as const };
-  }
-
-  const { data: batches, error } = await serviceRole
-    .from("batches")
-    .select("id, user_id, aktivt_kar")
-    .in("id", requestedIds);
-  if (error) {
-    console.error("Could not load batches for SG access", error);
-    return { error: "Could not load batches", status: 500 as const };
-  }
-  if ((batches ?? []).length !== requestedIds.length) {
-    return { error: "One or more batches were not found", status: 404 as const };
-  }
-
-  const sharedVesselIds = [
-    ...new Set(
-      (batches ?? [])
-        .filter((batch) => batch.user_id !== userId)
-        .map((batch) => batch.aktivt_kar)
-        .filter((id): id is string => typeof id === "string")
-    ),
-  ];
-  const [vesselsResult, sharesResult] = await Promise.all([
-    sharedVesselIds.length
-      ? serviceRole
-          .from("kar")
-          .select("id, user_id")
-          .in("id", sharedVesselIds)
-      : Promise.resolve({ data: [], error: null }),
-    sharedVesselIds.length
-      ? serviceRole
-          .from("kar_contributors")
-          .select("kar_id")
-          .eq("user_id", userId)
-          .in("kar_id", sharedVesselIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  if (vesselsResult.error) {
-    console.error("Could not verify vessel ownership for SG access", vesselsResult.error);
-    return { error: "Could not verify batch access", status: 500 as const };
-  }
-  const vesselOwners = new Map(
-    (vesselsResult.data ?? []).map((vessel) => [vessel.id, vessel.user_id])
-  );
-  const shares = sharesResult.data;
-  const sharesError = sharesResult.error;
-  if (sharesError) {
-    console.error("Could not verify shared-vessel SG access", sharesError);
-    return { error: "Could not verify batch access", status: 500 as const };
-  }
-
-  const sharedSet = new Set((shares ?? []).map((share) => share.kar_id));
-  if (
-    (batches ?? []).some(
-      (batch) =>
-        !canAccessBatch({
-          batchOwnerId: batch.user_id,
-          vesselOwnerId: batch.aktivt_kar
-            ? vesselOwners.get(batch.aktivt_kar) ?? null
-            : null,
-          viewerId: userId,
-          isVesselContributor: batch.aktivt_kar
-            ? sharedSet.has(batch.aktivt_kar)
-            : false,
-        })
-    )
-  ) {
-    return { error: "One or more batches were not found", status: 404 as const };
-  }
-
-  return { batches: batches ?? [] };
-}
 
 export async function GET(request: Request) {
   const { supabase, serviceRole } = supabaseServer();
@@ -125,7 +46,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await serviceRole
     .from("sg_readings")
-    .select("id, batch_id, sg, created_at")
+    .select("id, batch_id, sg, temperature_c, source, created_at")
     .in("batch_id", batchIds)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
@@ -197,7 +118,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, data });
+  const activityRecorded = await recordBatchActivity(
+    serviceRole,
+    batch.id,
+    user.id,
+    "gravity_reading",
+    Number(body.sg).toFixed(3)
+  );
+  return NextResponse.json({
+    success: true,
+    data,
+    activityWarning: !activityRecorded,
+  });
 }
 
 export async function DELETE(req: Request) {

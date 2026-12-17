@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { isFinishedBatch, recipeFromBatch } from "@/lib/recipes/fromBatch";
 import { FREE_RECIPE_LIMIT, getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
+import { copyBatchLabelDesignToRecipe } from "@/lib/labels/labelDesigns";
 
 export const runtime = "nodejs";
 
@@ -49,7 +50,14 @@ export async function POST(
     return NextResponse.json({ error: "Could not check for a saved recipe." }, { status: 500 });
   }
   if (existing) {
-    return NextResponse.json({ recipeId: existing.id, alreadySaved: true });
+    let warning: string | undefined;
+    try {
+      await copyBatchLabelDesignToRecipe(serviceRole, batch.id, existing.id, user.id);
+    } catch (error) {
+      console.error("Recipe exists but its batch label design could not be transferred", error);
+      warning = "Recipe saved, but its label design could not be transferred. You can upload it from the recipe page.";
+    }
+    return NextResponse.json({ recipeId: existing.id, alreadySaved: true, warning });
   }
 
   let limitStatus: Awaited<ReturnType<typeof getRecipeLimitStatus>>;
@@ -90,6 +98,14 @@ export async function POST(
     return NextResponse.json({ error: "Could not save this batch as a recipe." }, { status: 500 });
   }
 
+  let warning: string | undefined;
+  try {
+    await copyBatchLabelDesignToRecipe(serviceRole, batch.id, recipe.id, user.id);
+  } catch (error) {
+    console.error("Recipe was saved but its batch label design could not be transferred", error);
+    warning = "Recipe saved, but its label design could not be transferred. You can upload it from the recipe page.";
+  }
+
   let linked = false;
   if (!batch.recipe_id && !batch.recipe_snapshot) {
     const { data: linkedBatch, error: linkError } = await supabase
@@ -104,11 +120,12 @@ export async function POST(
       console.error("Recipe was saved but could not be linked to batch", linkError);
       return NextResponse.json({
         recipeId: recipe.id,
+        warning,
         error: "Recipe saved, but it could not be linked to the batch.",
       }, { status: 500 });
     }
     linked = Boolean(linkedBatch);
   }
 
-  return NextResponse.json({ recipeId: recipe.id, linked }, { status: 201 });
+  return NextResponse.json({ recipeId: recipe.id, linked, warning }, { status: 201 });
 }

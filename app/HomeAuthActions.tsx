@@ -8,7 +8,11 @@ import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { isDesktopApp } from "@/lib/desktopApp";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
-export default function HomeAuthActions() {
+export default function HomeAuthActions({
+  signupSource,
+}: {
+  signupSource?: "visit_card";
+}) {
   const router = useRouter();
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
@@ -16,6 +20,9 @@ export default function HomeAuthActions() {
   const [username, setUsername] = useState("");
   const [loadError, setLoadError] = useState("");
   const [logoutError, setLogoutError] = useState("");
+  const signupHref = signupSource
+    ? `/auth/signup?utm_source=${signupSource}`
+    : "/auth/signup";
 
   useEffect(() => {
     let active = true;
@@ -112,7 +119,7 @@ export default function HomeAuthActions() {
     return (
       <div className="mt-6 flex flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Link href="/auth/signup" className="block rounded-lg bg-green-600 p-3 font-semibold text-white transition hover:bg-green-500">
+          <Link href={signupHref} className="block rounded-lg bg-green-600 p-3 font-semibold text-white transition hover:bg-green-500">
             {t("Sign up")}
           </Link>
           <Link href="/auth/login" className="block rounded-lg border border-white/25 bg-white/5 p-3 font-semibold text-white transition hover:bg-white/10">

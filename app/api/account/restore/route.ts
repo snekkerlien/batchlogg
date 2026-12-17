@@ -4,6 +4,13 @@ import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { isAccentColor } from "@/lib/theme/accentColor";
 import { isSiteLanguage } from "@/lib/i18n/language";
 import { parseMenuPreferences } from "@/lib/navigation/menuLayout";
+import {
+  ensurePrivateNoteImageBucket,
+  isValidNoteImageSignature,
+  MAX_NOTE_IMAGE_SIZE,
+  NOTE_IMAGE_BUCKET,
+  noteImageExtension,
+} from "@/lib/notes/noteImages";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +36,6 @@ const PROFILE_FIELDS = [
   "guides_enabled",
   "menu_preferences",
   "snus_is_true",
-  "max_vessels",
 ] as const;
 
 type JsonRecord = Record<string, unknown>;
@@ -90,7 +96,7 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
     throw new Error("Backup metadata and profile must be JSON objects");
   }
   const version = metadataValue.format_version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) {
     throw new Error("Unsupported backup format. Please upload a Batchlog backup.");
   }
 
@@ -113,7 +119,7 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
       feedback: "feedback.json",
     });
   }
-  if (version === 3 || version === 4 || version === 5) {
+  if (version === 3 || version === 4 || version === 5 || version === 6) {
     Object.assign(files, {
       batch_notes: "batch_notes.json",
       sg_readings: "sg_readings.json",
@@ -127,12 +133,16 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
       equipment_profiles: "equipment_profiles.json",
     });
   }
-  if (version === 4 || version === 5) {
+  if (version === 4 || version === 5 || version === 6) {
     files.water_chemistry_profiles = "water_chemistry_profiles.json";
   }
-  if (version === 5) {
+  if (version === 5 || version === 6) {
     files.batch_aging = "batch_aging.json";
     files.batch_aging_tastings = "batch_aging_tastings.json";
+  }
+  if (version === 6) {
+    files.user_notes = "personal_notes.json";
+    files.user_note_images = "personal_note_images.json";
   }
 
   const rows: Record<string, JsonRecord[]> = {};
@@ -231,6 +241,52 @@ function safeStoragePath(value: unknown, bucket: "avatars" | "batch-images") {
   return path;
 }
 
+function safeNoteImageStoragePath(
+  value: unknown,
+  sourceUserId: string,
+  noteId: string
+) {
+  if (typeof value !== "string" || !value) {
+    throw new Error("Backup contains an invalid personal note image path");
+  }
+  const parts = value.split("/");
+  if (
+    !value.startsWith(`${sourceUserId}/${noteId}/`) ||
+    parts.some((part) => !part || part === "." || part === ".." || part.includes("\\"))
+  ) {
+    throw new Error("Backup contains an unsafe personal note image path");
+  }
+  return value;
+}
+
+async function restoreNoteImage(
+  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
+  zip: JSZip,
+  archiveName: string,
+  storagePath: string,
+  contentType: string,
+  expectedSize: number
+) {
+  const file = zip.file(archiveName);
+  if (!file) throw new Error(`Backup is missing ${archiveName}`);
+  const bytes = await file.async("uint8array");
+  const extension = noteImageExtension(contentType);
+  if (
+    !extension ||
+    !storagePath.toLowerCase().endsWith(`.${extension}`) ||
+    bytes.length === 0 ||
+    bytes.length > MAX_NOTE_IMAGE_SIZE ||
+    bytes.length !== expectedSize ||
+    !isValidNoteImageSignature(contentType, bytes.subarray(0, 12))
+  ) {
+    throw new Error("Backup contains an invalid personal note image");
+  }
+  const { error } = await serviceRole.storage
+    .from(NOTE_IMAGE_BUCKET)
+    .upload(storagePath, bytes, { contentType, upsert: false });
+  if (error) throw new Error(`Could not restore personal note image: ${error.message}`);
+}
+
 function imageContentType(path: string) {
   const extension = path.split(".").pop()?.toLowerCase();
   if (extension === "png") return "image/png";
@@ -283,10 +339,6 @@ function safeProfileValues(profile: JsonRecord): JsonRecord {
       if (isSiteLanguage(value)) values[field] = value;
     } else if (field === "menu_preferences") {
       values[field] = value === null ? null : parseMenuPreferences(value);
-    } else if (field === "max_vessels") {
-      if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 100) {
-        values[field] = value;
-      }
     } else if (typeof value === "boolean") {
       values[field] = value;
     }
@@ -340,6 +392,7 @@ export async function POST(request: Request) {
     const sourceUserId = metadata.user_id as string;
     const processed = { count: 0 };
     const warnings: string[] = [];
+    const restoredNoteImagePaths: string[] = [];
 
     const batchIds = new Set(
       rows.batches.flatMap((batch) => typeof batch.id === "string" ? [batch.id] : [])
@@ -392,6 +445,64 @@ export async function POST(request: Request) {
       restoredBatchImageUrls.set(path, publicUrl);
     }
 
+    const sourceNoteIds = new Set(
+      (rows.user_notes ?? []).flatMap((note) =>
+        typeof note.id === "string" ? [note.id] : []
+      )
+    );
+    const restoredPersonalNoteImages: JsonRecord[] = [];
+    if ((rows.user_note_images ?? []).length) {
+      await ensurePrivateNoteImageBucket(serviceRole);
+      try {
+        for (const image of rows.user_note_images) {
+          if (
+            typeof image.id !== "string" ||
+            !UUID_PATTERN.test(image.id) ||
+            typeof image.note_id !== "string" ||
+            !UUID_PATTERN.test(image.note_id) ||
+            !sourceNoteIds.has(image.note_id) ||
+            image.user_id !== sourceUserId ||
+            typeof image.content_type !== "string"
+          ) {
+            throw new Error("Backup contains invalid personal note image metadata");
+          }
+          const sourcePath = safeNoteImageStoragePath(
+            image.object_path,
+            sourceUserId,
+            image.note_id
+          );
+          const extension = noteImageExtension(image.content_type);
+          if (!extension) throw new Error("Backup contains an unsupported personal note image type");
+          const targetPath =
+            `${user.id}/${image.note_id}/${crypto.randomUUID()}.${extension}`;
+          await restoreNoteImage(
+            serviceRole,
+            zip,
+            `files/note-images/${sourcePath}`,
+            targetPath,
+            image.content_type,
+            Number(image.size_bytes)
+          );
+          restoredNoteImagePaths.push(targetPath);
+          restoredPersonalNoteImages.push({
+            ...image,
+            user_id: user.id,
+            object_path: targetPath,
+          });
+        }
+      } catch (imageRestoreError) {
+        if (restoredNoteImagePaths.length) {
+          const { error: cleanupError } = await serviceRole.storage
+            .from(NOTE_IMAGE_BUCKET)
+            .remove(restoredNoteImagePaths);
+          if (cleanupError) {
+            console.error("Could not clean up note images after an incomplete restore", cleanupError);
+          }
+        }
+        throw imageRestoreError;
+      }
+    }
+
     let restoredAvatarUrl: string | null = null;
     const avatarPath = safeStoragePath(metadata.avatar_storage_path, "avatars");
     if (avatarPath) {
@@ -414,6 +525,14 @@ export async function POST(request: Request) {
     await insertRows(serviceRole, "kar", rows.kar, user.id, processed);
     await insertRows(serviceRole, "batches", rows.batches, user.id, processed);
     await insertRows(serviceRole, "recipes", rows.recipes, user.id, processed);
+    await insertRows(serviceRole, "user_notes", rows.user_notes ?? [], user.id, processed);
+    await insertRows(
+      serviceRole,
+      "user_note_images",
+      restoredPersonalNoteImages,
+      user.id,
+      processed
+    );
     await insertRows(
       serviceRole,
       "equipment_profiles",

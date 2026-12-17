@@ -40,7 +40,7 @@ Recipient addresses come from the email addresses of current Developer
 accounts, so no fixed recipient address is required. Multiple accounts can
 have the Developer role. Assign Developer in the admin user editor; existing
 admins are not promoted automatically. Developers have the same administrative
-permissions as admins and automatically receive Premium access.
+permissions as admins and automatically receive Pro access, which includes Premium.
 
 If email delivery is not configured or fails, the submission remains saved,
 the failure is logged on the server, and the submitter is told that the email

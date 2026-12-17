@@ -12,6 +12,7 @@ import PageHeading from "../../components/PageHeading";
 import { UnitToggle } from "../../components/Units";
 import LanguagePreferenceSelect from "../../components/LanguagePreferenceSelect";
 import FeedbackForm from "./FeedbackForm";
+import ConnectSettings from "./ConnectSettings";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import {
   deleteAccount,
@@ -87,8 +88,9 @@ export default function SettingsPage() {
   const preferencesSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingPreferencesSavesRef = useRef(0);
   const [user, setUser] = useState<any>(null);
-  const [accountTier, setAccountTier] = useState<"free" | "premium">("free");
+  const [accountTier, setAccountTier] = useState<"free" | "premium" | "pro">("free");
   const [hasPremiumAccess, setHasPremiumAccess] = useState(false);
+  const [hasProAccess, setHasProAccess] = useState(false);
   const [username, setUsername] = useState("account");
   const [savedUsername, setSavedUsername] = useState("account");
   const [savingUsername, setSavingUsername] = useState(false);
@@ -164,8 +166,13 @@ export default function SettingsPage() {
       if (!active) return;
       setUsername(profile.username || "account");
       setSavedUsername(profile.username || "account");
-      setAccountTier(profile.account_tier === "premium" ? "premium" : "free");
+      setAccountTier(
+        profile.account_tier === "premium" || profile.account_tier === "pro"
+          ? profile.account_tier
+          : "free"
+      );
       setHasPremiumAccess(profile.has_premium_access === true);
+      setHasProAccess(profile.has_pro_access === true);
       setThemeAccentColor(
         isAccentColor(profile.theme_accent_color)
           ? profile.theme_accent_color
@@ -505,7 +512,7 @@ export default function SettingsPage() {
         typeof version !== "number" ||
         !Number.isInteger(version) ||
         version < 1 ||
-        version > 5
+        version > 6
       ) {
         throw new Error(t("This backup format is not supported. Choose a Batchlogg ZIP backup."));
       }
@@ -935,9 +942,11 @@ export default function SettingsPage() {
             {t("Billing")}
           </h2>
           <p className="mb-4 text-center text-sm text-white/60">
-            {accountTier === "premium"
-              ? t("Manage your Premium plan and subscription.")
-              : t("Compare plans and manage your Batchlogg subscription.")}
+            {hasProAccess
+              ? t("You have Pro, which includes everything in Premium and Batchlogg Connect.")
+              : accountTier === "premium"
+                ? t("Manage your Premium plan and subscription.")
+                : t("Compare plans and manage your Batchlogg subscription.")}
           </p>
           <div className="text-center">
             <Link
@@ -948,6 +957,8 @@ export default function SettingsPage() {
             </Link>
           </div>
         </section>
+
+        <ConnectSettings />
 
         <section id="account-recovery" className="mb-8 scroll-mt-6 border-b border-white/10 pb-10">
           <h2 className="text-lg font-semibold text-center mb-4 text-green-300">
@@ -1100,7 +1111,7 @@ export default function SettingsPage() {
           <div className="flex flex-col items-center gap-4">
             <div className="max-w-xl space-y-3 text-sm text-zinc-300">
               <p>
-                {t("Export creates a ZIP archive containing JSON data files and any personal profile or batch-note images. New exports use Batchlogg backup format version 5; restore accepts versions 1–5. ZIP files must be 50 MB or smaller.")}
+                {t("Export creates a ZIP archive containing JSON data files and any personal profile, batch-note, or personal-note images. New exports use Batchlogg backup format version 6; restore accepts versions 1–6. ZIP files must be 50 MB or smaller.")}
               </p>
               <p>
                 {t("Included: profile preferences, vessels and batches, recipes, inventory, equipment and water profiles, notes, readings, reminders, shopping lists, saved discussions, private messages, feedback, bottle-aging data, and personal images.")}

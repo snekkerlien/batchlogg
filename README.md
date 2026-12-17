@@ -49,6 +49,14 @@ updating it may require updating `STRIPE_WEBHOOK_SECRET`. Avoid enabling
 duplicate webhook deliveries. Verify sign-in, password reset, invitations,
 checkout, and the billing portal after deploying.
 
+Premium and Pro are monthly Stripe subscriptions. Set `STRIPE_PREMIUM_PRICE_ID`
+and `STRIPE_PRO_PRICE_ID` to their recurring Stripe Price IDs. The webhook
+grants Pro when a subscription uses the Pro price and Premium otherwise, so
+plan changes made in Stripe stay in sync. Premium subscribers who upgrade are
+moved to the Pro price immediately and invoiced for the prorated difference;
+the price only changes after that payment succeeds. Manually granted Premium
+accounts cannot buy Pro themselves.
+
 Premium refund requests let members select a paid subscription payment. Staff
 review and approve or deny requests in Admin → Feedback, then issue refunds
 manually in Stripe. The tracker synchronizes processing, partial, successful,

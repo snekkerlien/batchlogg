@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasPremiumEntitlement } from "@/lib/auth/plan";
 
-export const FREE_MAX_VESSELS = 6;
+export const FREE_MAX_VESSELS = 2;
 export const PREMIUM_MAX_VESSELS = 20;
 
 export function getMaxVessels(

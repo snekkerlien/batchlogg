@@ -406,7 +406,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                 <section aria-labelledby="acquisition-heading" className="rounded-xl border border-white/15 bg-black/60 p-4">
                   <h3 id="acquisition-heading" className="mb-1 font-semibold">Signup source quality</h3>
                   <p className="mb-3 text-xs text-white/65">
-                    Broad source categories only; older accounts without attribution are shown as unattributed.
+                    Broad source categories only. Tag printed visit-card links with utm_source=visit_card. Older accounts without attribution are shown as unattributed.
                   </p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -421,7 +421,9 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                       <tbody>
                         {lifecycle.acquisitionSources.map((source) => (
                           <tr key={source.source} className="border-t border-white/10">
-                            <th scope="row" className="py-1.5 text-left font-medium capitalize">{source.source}</th>
+                            <th scope="row" className="py-1.5 text-left font-medium capitalize">
+                              {source.source === "visit_card" ? "Visit card" : source.source.replaceAll("_", " ")}
+                            </th>
                             <td className="py-1.5 text-right tabular-nums">{source.signups}</td>
                             <td className="py-1.5 text-right tabular-nums">
                               {source.firstBatchUsers} ({source.firstBatchRatePercent}%)

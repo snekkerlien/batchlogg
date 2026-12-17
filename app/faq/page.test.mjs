@@ -41,7 +41,7 @@ const expectedLinks = {
   "How do I use the shopping list?": ["/shopping-list", "/premium"],
   "What are brewing insights?": ["/brew-insights", "/premium"],
   "How do I change measurement units?": ["/settings#appearance-units"],
-  "How can I customize the navigation menu?": ["/menu-customization"],
+  "How can I customize the navigation menu?": ["/menu-customization", "/premium"],
   "How do I manage friend requests and messages?": ["/community/friends", "/community/messages"],
   "Can I export my account data?": ["/settings#data"],
 };

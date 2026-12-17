@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
+import { normalizePlanTier } from "@/lib/auth/plan";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
@@ -67,7 +68,7 @@ export default async function UsersPage() {
       avatar_url: profile?.avatar_url ?? null,
       is_public: profile?.is_public ?? false,
       membership_status: profile?.membership_status ?? "member",
-      account_tier: profile?.account_tier === "premium" ? "premium" as const : "free" as const,
+      account_tier: normalizePlanTier(profile?.account_tier),
     };
   });
 

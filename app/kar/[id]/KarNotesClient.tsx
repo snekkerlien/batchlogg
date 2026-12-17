@@ -79,11 +79,15 @@ export function KarNotesClient({
   setSavingNote(true);
   setNoteStatus("");
   try {
-    await addNote(formData);
+    const result = await addNote(formData);
     setNoteText("");
     setImageFile(null);
     setImagePreview(null);
-    setNoteStatus(t("Note saved."));
+    setNoteStatus(
+      result.activityWarning
+        ? t("Note saved, but the activity timeline could not be updated.")
+        : t("Note saved.")
+    );
     try {
       await onNoteAdded();
     } catch (refreshError) {
