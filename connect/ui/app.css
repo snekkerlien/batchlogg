@@ -866,3 +866,22 @@ h3 {
     grid-template-columns: 1fr;
   }
 }
+
+.scale-name {
+  width: 100%;
+  margin: 0 0 0 -6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.scale-name:hover,
+.scale-name:focus {
+  border-color: var(--border);
+  outline: none;
+}

@@ -10,6 +10,7 @@ export function useFeatureVisibility(): FeatureVisibility {
     "business-accounts": false,
     "brewery-reviews": false,
     "brewing-academy": false,
+    taproom: false,
   });
 
   useEffect(() => {
@@ -24,6 +25,7 @@ export function useFeatureVisibility(): FeatureVisibility {
             "business-accounts": result["business-accounts"] === true,
             "brewery-reviews": result["brewery-reviews"] === true,
             "brewing-academy": result["brewing-academy"] === true,
+            taproom: result.taproom === true,
           });
         }
       } catch (error) {
@@ -32,6 +34,7 @@ export function useFeatureVisibility(): FeatureVisibility {
           "business-accounts": false,
           "brewery-reviews": false,
           "brewing-academy": false,
+          taproom: false,
         });
       }
     }

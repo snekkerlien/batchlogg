@@ -17,7 +17,8 @@ async function authorize() {
 function isFeatureToggleKey(key: unknown): key is FeatureToggleKey {
   return key === "business-accounts" ||
     key === "brewery-reviews" ||
-    key === "brewing-academy";
+    key === "brewing-academy" ||
+    key === "taproom";
 }
 
 export async function GET() {

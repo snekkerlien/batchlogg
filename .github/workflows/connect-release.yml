@@ -82,6 +82,7 @@ jobs:
             Batchlogg Connect links brewing equipment to your batches. Requires Batchlogg Pro.
 
             - Receive readings from Tilt over Bluetooth and from iSpindel or GravityMon over Wi-Fi. Connect also accepts Brewfather Custom Stream readings.
+            - Read KegMaster KegScale KS-1 weights over Bluetooth and link scales to Taproom kegs or gas cylinders when Taproom is available to your account.
             - Assign each device to a batch to log readings automatically. Connect queues readings while offline and uploads them when it reconnects.
             - Watch up to four USB cameras with BrewCam. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections; it is never stored or recorded.
             - Connect checks for updates and offers to install them from the dashboard.

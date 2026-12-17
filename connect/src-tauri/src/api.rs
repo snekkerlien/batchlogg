@@ -1,4 +1,5 @@
 use crate::queue::QueuedReading;
+use crate::scales::ScaleUpload;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -51,6 +52,29 @@ pub struct RejectedReading {
 pub struct UploadResult {
     pub accepted: Vec<String>,
     pub rejected: Vec<RejectedReading>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaproomContainer {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub status: String,
+    pub has_tare: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RejectedScale {
+    pub container_id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ScaleUploadResult {
+    pub accepted: Vec<String>,
+    pub rejected: Vec<RejectedScale>,
 }
 
 pub struct SignIn {
@@ -247,6 +271,34 @@ impl ApiClient {
             .await?;
         serde_json::from_value(body.get("batches").cloned().unwrap_or(Value::Null))
             .map_err(|_| ApiError::Server)
+    }
+
+    pub async fn taproom(&self, token: &str) -> Result<Vec<TaproomContainer>, ApiError> {
+        let body = self
+            .send(
+                self.http
+                    .get(self.url("/api/connect/taproom"))
+                    .bearer_auth(token),
+            )
+            .await?;
+        serde_json::from_value(body.get("containers").cloned().unwrap_or(Value::Null))
+            .map_err(|_| ApiError::Server)
+    }
+
+    pub async fn upload_scales(
+        &self,
+        token: &str,
+        uploads: &[ScaleUpload],
+    ) -> Result<ScaleUploadResult, ApiError> {
+        let body = self
+            .send(
+                self.http
+                    .post(self.url("/api/connect/taproom/scales"))
+                    .bearer_auth(token)
+                    .json(&json!({ "readings": uploads })),
+            )
+            .await?;
+        serde_json::from_value(body).map_err(|_| ApiError::Server)
     }
 
     pub async fn start_brewcam(

@@ -75,6 +75,7 @@ const backupContentLabels: Record<string, string> = {
   feedback: "Feedback",
   batch_aging: "Bottle-aging records",
   batch_aging_tastings: "Bottle-aging tastings",
+  taproom_containers: "Taproom kegs and gas cylinders",
   profile_avatar: "Profile picture",
   batch_note_images: "Batch note images",
 };
@@ -512,7 +513,7 @@ export default function SettingsPage() {
         typeof version !== "number" ||
         !Number.isInteger(version) ||
         version < 1 ||
-        version > 6
+        version > 7
       ) {
         throw new Error(t("This backup format is not supported. Choose a Batchlogg ZIP backup."));
       }
@@ -1111,7 +1112,7 @@ export default function SettingsPage() {
           <div className="flex flex-col items-center gap-4">
             <div className="max-w-xl space-y-3 text-sm text-zinc-300">
               <p>
-                {t("Export creates a ZIP archive containing JSON data files and any personal profile, batch-note, or personal-note images. New exports use Batchlogg backup format version 6; restore accepts versions 1–6. ZIP files must be 50 MB or smaller.")}
+                {t("Export creates a ZIP archive containing JSON data files and any personal profile, batch-note, or personal-note images. New exports use Batchlogg backup format version 7; restore accepts versions 1–7. ZIP files must be 50 MB or smaller.")}
               </p>
               <p>
                 {t("Included: profile preferences, vessels and batches, recipes, inventory, equipment and water profiles, notes, readings, reminders, shopping lists, saved discussions, private messages, feedback, bottle-aging data, and personal images.")}

@@ -1,0 +1,28 @@
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { requireVisibleFeature } from "@/lib/features/server";
+import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import TaproomClient from "./TaproomClient";
+
+export const metadata: Metadata = {
+  title: "Taproom",
+  robots: { index: false, follow: false },
+};
+
+export default async function TaproomPage() {
+  const { supabase } = supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/auth/login?redirect=%2Ftaproom");
+  await requireVisibleFeature("taproom");
+
+  return (
+    <main className="min-h-screen px-6 py-12 text-white">
+      <TaproomClient />
+    </main>
+  );
+}

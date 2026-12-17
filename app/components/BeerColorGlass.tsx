@@ -15,7 +15,7 @@ type CarbonationBubble = {
   delay: number;
 };
 
-function ebcToHex(ebc: number): string {
+export function ebcToHex(ebc: number): string {
   if (!Number.isFinite(ebc) || ebc <= 0) return "#F3F3F3";
   const srm = ebc / 1.97;
   const channels = [

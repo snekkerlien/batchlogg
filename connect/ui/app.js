@@ -20,6 +20,7 @@ import {
 } from "./model.js";
 import { STRINGS } from "./strings.js";
 import { createBrewCam } from "./brewcam.js";
+import { createKegScales } from "./kegscales.js";
 
 const TICK_SECONDS = 5;
 const LANGUAGE_KEY = "batchlogg-connect-language";
@@ -121,6 +122,16 @@ const brewcam = createBrewCam({
   invoke,
   getBatches: () => state.batches,
 });
+const kegScales = createKegScales({
+  root: document.getElementById("keg-scales-section"),
+  t,
+  invoke,
+  desktop: Boolean(desktop),
+  locale,
+  formatTemperature: (celsius) => formatTemperatureUnit(celsius, locale(), state.settings.temperatureUnit),
+  formatVoltage: (volts) => formatVoltage(volts, locale()),
+  formatAge: (seconds) => formatAge(seconds, STRINGS[activeLanguage()]),
+});
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -172,6 +183,7 @@ async function loadBatches() {
   // Assignments are cleared when an account signs out, so refresh them for this account.
   await loadDevices();
   if (state.session) renderDevices();
+  await kegScales.load();
 }
 
 async function loadDevices() {
@@ -455,6 +467,7 @@ function renderDashboard() {
   signedInAs.textContent = t("signedInAs", { email: state.session.email });
   renderFilters();
   renderDevices();
+  kegScales.render();
   renderSync();
 }
 
@@ -761,6 +774,7 @@ setInterval(() => {
     if (state.devices.length) sampleDevices = state.devices;
   }
   for (const device of state.devices) updateDevice(device);
+  if (state.session) kegScales.update();
   if (!desktop) {
     if (state.syncOnline) state.previewLastUploadAt = Date.now();
     else state.queuedReadings += state.devices.filter((device) => device.batchId).length;
@@ -783,6 +797,7 @@ if (desktop) {
     renderSync();
   });
   events.listen("connect://devices", (event) => showDeviceRecords(event.payload));
+  events.listen("connect://scales", (event) => kegScales.show(event.payload));
   events.listen("connect://signed-out", () => signOutView("errorSignedOut"));
   const showUpdate = (update) => {
     if (!update?.version || state.update?.installing) return;

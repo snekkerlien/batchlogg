@@ -1,4 +1,5 @@
 use crate::devices::DeviceReport;
+use crate::kegscale::ScaleReport;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -15,7 +16,23 @@ pub struct ScannerStatus {
     pub error: Option<String>,
 }
 
-pub type ReportHandler = Arc<dyn Fn(DeviceReport) + Send + Sync>;
+/// A decoded advertisement from a hydrometer or a keg scale.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Broadcast {
+    Hydrometer(DeviceReport),
+    Scale(ScaleReport),
+}
+
+impl Broadcast {
+    pub fn external_id(&self) -> &str {
+        match self {
+            Broadcast::Hydrometer(report) => &report.external_id,
+            Broadcast::Scale(report) => &report.external_id,
+        }
+    }
+}
+
+pub type ReportHandler = Arc<dyn Fn(Broadcast) + Send + Sync>;
 pub type StatusHandler = Arc<dyn Fn(ScannerStatus) + Send + Sync>;
 
 /// Passes on at most one report per device every `REPORT_INTERVAL`.
@@ -71,17 +88,40 @@ mod platform {
         .to_string()
     }
 
+    /// Advertisement data type for service data with a 16-bit UUID.
+    const SERVICE_DATA_16: u8 = 0x16;
+
+    fn read_buffer(buffer: &windows::Storage::Streams::IBuffer) -> windows::core::Result<Vec<u8>> {
+        let mut bytes = vec![0u8; buffer.Length()? as usize];
+        DataReader::FromBuffer(buffer)?.ReadBytes(&mut bytes)?;
+        Ok(bytes)
+    }
+
     fn reports(
         args: &BluetoothLEAdvertisementReceivedEventArgs,
-    ) -> windows::core::Result<Vec<DeviceReport>> {
+    ) -> windows::core::Result<Vec<Broadcast>> {
         let rssi = args.RawSignalStrengthInDBm().ok().map(i32::from);
+        let advertisement = args.Advertisement()?;
         let mut found = Vec::new();
-        for section in args.Advertisement()?.ManufacturerData()? {
-            let buffer = section.Data()?;
-            let mut bytes = vec![0u8; buffer.Length()? as usize];
-            DataReader::FromBuffer(&buffer)?.ReadBytes(&mut bytes)?;
+        for section in advertisement.ManufacturerData()? {
+            let bytes = read_buffer(&section.Data()?)?;
             if let Some(report) = crate::tilt::decode(section.CompanyId()?, &bytes, rssi) {
-                found.push(report);
+                found.push(Broadcast::Hydrometer(report));
+            }
+        }
+        for section in advertisement.DataSections()? {
+            if section.DataType()? != SERVICE_DATA_16 {
+                continue;
+            }
+            let bytes = read_buffer(&section.Data()?)?;
+            if bytes.len() < 2 {
+                continue;
+            }
+            let uuid = u16::from_le_bytes([bytes[0], bytes[1]]);
+            if let Some(report) =
+                crate::kegscale::decode(uuid, &bytes[2..], args.BluetoothAddress()?, rssi)
+            {
+                found.push(Broadcast::Scale(report));
             }
         }
         Ok(found)
@@ -90,7 +130,8 @@ mod platform {
     pub fn start(on_report: ReportHandler, on_status: StatusHandler) -> Result<Scanner, String> {
         let unavailable = |_| "unavailable".to_string();
         let watcher = BluetoothLEAdvertisementWatcher::new().map_err(unavailable)?;
-        // iBeacon data is in the advertisement itself, so there is no need to ask devices for more.
+        // Tilt iBeacons and keg scale service data are in the advertisement itself, so there is no
+        // need to ask devices for more.
         watcher
             .SetScanningMode(BluetoothLEScanningMode::Passive)
             .map_err(unavailable)?;
@@ -104,7 +145,7 @@ mod platform {
                         if throttle
                             .lock()
                             .unwrap()
-                            .allow(&report.external_id, Instant::now())
+                            .allow(report.external_id(), Instant::now())
                         {
                             on_report(report);
                         }

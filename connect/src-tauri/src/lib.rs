@@ -2,15 +2,18 @@ pub mod api;
 pub mod bluetooth;
 pub mod credentials;
 pub mod devices;
+pub mod kegscale;
 pub mod queue;
+pub mod scales;
 pub mod settings;
 pub mod tilt;
 pub mod update;
 pub mod wifi;
 
-use api::{Account, ApiClient, ApiError, Batch};
+use api::{Account, ApiClient, ApiError, Batch, TaproomContainer};
 use devices::{DeviceRecord, DeviceRegistry, DeviceReport};
 use queue::{QueuedReading, UploadQueue};
+use scales::{ScaleRecord, ScaleRegistry};
 use serde::Serialize;
 use settings::{AppFiles, Settings};
 use std::collections::HashSet;
@@ -70,6 +73,7 @@ struct AppState {
     token: Mutex<Option<String>>,
     queue: Mutex<UploadQueue>,
     devices: Mutex<DeviceRegistry>,
+    scales: Mutex<ScaleRegistry>,
     wifi: Mutex<WifiReceiverStatus>,
     bluetooth: Mutex<bluetooth::ScannerStatus>,
     scanner: Mutex<Option<bluetooth::Scanner>>,
@@ -98,6 +102,7 @@ impl AppState {
         self.files.clear_account();
         let _ = self.queue.lock().unwrap().clear();
         let _ = self.devices.lock().unwrap().clear_assignments();
+        let _ = self.scales.lock().unwrap().clear_assignments();
         *self.sync.lock().unwrap() = SyncStatus {
             online: true,
             ..SyncStatus::default()
@@ -132,6 +137,7 @@ async fn flush(app: &AppHandle) -> SyncStatus {
         return state.status();
     }
 
+    let mut failed = false;
     loop {
         let Some(token) = state.token() else { break };
         let batch = state.queue.lock().unwrap().next_batch(UPLOAD_BATCH_SIZE);
@@ -170,6 +176,7 @@ async fn flush(app: &AppHandle) -> SyncStatus {
                 break;
             }
             Err(error) => {
+                failed = true;
                 state.failed_flushes.fetch_add(1, Ordering::SeqCst);
                 let mut sync = state.sync.lock().unwrap();
                 sync.online = false;
@@ -179,21 +186,94 @@ async fn flush(app: &AppHandle) -> SyncStatus {
         }
     }
 
+    if !failed {
+        if let Some(token) = state.token() {
+            upload_scales(app, &state, &token).await;
+        }
+    }
+
     state.flushing.store(false, Ordering::SeqCst);
     let status = state.status();
     let _ = app.emit("connect://sync", status.clone());
     status
 }
 
-/// Adds a hydrometer reading to the offline queue and starts an upload.
-pub fn enqueue_reading(app: &AppHandle, reading: QueuedReading) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    state.queue.lock().unwrap().push(reading)?;
+/// Sends the latest weight of every keg scale that is due. Weights are not queued: only the newest
+/// one matters, so a failed upload is simply retried with whatever the scale reports next.
+async fn upload_scales(app: &AppHandle, state: &AppState, token: &str) {
+    let due = state.scales.lock().unwrap().due();
+    if due.is_empty() {
+        return;
+    }
+    match state.api.upload_scales(token, &due).await {
+        Ok(result) => {
+            let mut scales = state.scales.lock().unwrap();
+            for upload in &due {
+                let rejection = result
+                    .rejected
+                    .iter()
+                    .find(|rejected| rejected.container_id.eq_ignore_ascii_case(&upload.container_id))
+                    .map(|rejected| rejected.reason.as_str());
+                let accepted = result
+                    .accepted
+                    .iter()
+                    .any(|id| id.eq_ignore_ascii_case(&upload.container_id));
+                if accepted || rejection.is_some() {
+                    if let Err(error) = scales.finish(upload, rejection) {
+                        eprintln!("{error}");
+                    }
+                }
+            }
+            let list = scales.list();
+            drop(scales);
+            state.failed_flushes.store(0, Ordering::SeqCst);
+            let mut sync = state.sync.lock().unwrap();
+            sync.online = true;
+            sync.last_error = None;
+            sync.last_upload_at = Some(now_millis());
+            drop(sync);
+            let _ = app.emit("connect://scales", list);
+        }
+        Err(ApiError::SignedOut) => handle_signed_out(app, state),
+        Err(error) => {
+            state.failed_flushes.fetch_add(1, Ordering::SeqCst);
+            let mut sync = state.sync.lock().unwrap();
+            sync.online = false;
+            sync.last_error = Some(error);
+        }
+    }
+}
+
+fn spawn_flush(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         flush(&app).await;
     });
+}
+
+/// Adds a hydrometer reading to the offline queue and starts an upload.
+pub fn enqueue_reading(app: &AppHandle, reading: QueuedReading) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    state.queue.lock().unwrap().push(reading)?;
+    spawn_flush(app);
     Ok(())
+}
+
+/// Keeps a keg scale's latest weight and sends it when it is due.
+fn handle_scale(app: &AppHandle, report: kegscale::ScaleReport) {
+    let state = app.state::<AppState>();
+    let mut scales = state.scales.lock().unwrap();
+    if let Err(error) = scales.record(report, now_millis()) {
+        eprintln!("{error}");
+        return;
+    }
+    let due = !scales.due().is_empty();
+    let list = scales.list();
+    drop(scales);
+    let _ = app.emit("connect://scales", list);
+    if due && state.token().is_some() {
+        spawn_flush(app);
+    }
 }
 
 /// Stores a report from a Wi-Fi or Bluetooth hydrometer and queues it for upload when the device
@@ -252,8 +332,11 @@ fn start_bluetooth_scanner(app: &AppHandle) {
     let report_app = app.clone();
     let status_app = app.clone();
     let result = bluetooth::start(
-        Arc::new(move |report| {
-            let _ = handle_report(&report_app, report);
+        Arc::new(move |broadcast| match broadcast {
+            bluetooth::Broadcast::Hydrometer(report) => {
+                let _ = handle_report(&report_app, report);
+            }
+            bluetooth::Broadcast::Scale(report) => handle_scale(&report_app, report),
         }),
         Arc::new(move |status| set_bluetooth_status(&status_app, status)),
     );
@@ -317,6 +400,56 @@ fn rename_device(
 #[tauri::command]
 fn forget_device(state: State<'_, AppState>, external_id: String) -> Result<(), String> {
     state.devices.lock().unwrap().forget(&external_id)
+}
+
+#[tauri::command]
+fn connect_scales(state: State<'_, AppState>) -> Vec<ScaleRecord> {
+    state.scales.lock().unwrap().list()
+}
+
+#[tauri::command]
+fn assign_scale(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    external_id: String,
+    container_id: Option<String>,
+) -> Result<(), String> {
+    state
+        .scales
+        .lock()
+        .unwrap()
+        .assign(&external_id, container_id)?;
+    if state.token().is_some() {
+        spawn_flush(&app);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn rename_scale(
+    state: State<'_, AppState>,
+    external_id: String,
+    name: String,
+) -> Result<(), String> {
+    state.scales.lock().unwrap().rename(&external_id, &name)
+}
+
+#[tauri::command]
+fn forget_scale(state: State<'_, AppState>, external_id: String) -> Result<(), String> {
+    state.scales.lock().unwrap().forget(&external_id)
+}
+
+#[tauri::command]
+async fn connect_taproom(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<TaproomContainer>, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    let result = state.api.taproom(&token).await;
+    if result.as_ref().err() == Some(&ApiError::SignedOut) {
+        handle_signed_out(&app, &state);
+    }
+    result
 }
 
 #[tauri::command]
@@ -563,7 +696,9 @@ fn start_background_sync(app: AppHandle) {
                 continue;
             }
             skipped = 0;
-            let has_work = state.token().is_some() && !state.queue.lock().unwrap().is_empty();
+            let has_work = state.token().is_some()
+                && (!state.queue.lock().unwrap().is_empty()
+                    || !state.scales.lock().unwrap().due().is_empty());
             if has_work {
                 flush(&app).await;
             }
@@ -595,6 +730,8 @@ pub fn run() {
             let queue = UploadQueue::load(files.queue_path()).map_err(std::io::Error::other)?;
             let devices =
                 DeviceRegistry::load(files.devices_path()).map_err(std::io::Error::other)?;
+            let scales =
+                ScaleRegistry::load(files.scales_path()).map_err(std::io::Error::other)?;
             let token = credentials::load_token().unwrap_or_else(|error| {
                 eprintln!("{error}");
                 None
@@ -606,6 +743,7 @@ pub fn run() {
                 token: Mutex::new(token),
                 queue: Mutex::new(queue),
                 devices: Mutex::new(devices),
+                scales: Mutex::new(scales),
                 wifi: Mutex::new(WifiReceiverStatus::default()),
                 bluetooth: Mutex::new(bluetooth::ScannerStatus::default()),
                 scanner: Mutex::new(None),
@@ -659,6 +797,11 @@ pub fn run() {
             assign_device,
             rename_device,
             forget_device,
+            connect_scales,
+            assign_scale,
+            rename_scale,
+            forget_scale,
+            connect_taproom,
             wifi_receiver,
             bluetooth_scanner,
             restart_bluetooth,

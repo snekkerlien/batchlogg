@@ -190,6 +190,7 @@ export async function GET() {
       bottleAgingTastings,
       personalNotes,
       personalNoteImages,
+      taproomContainers,
     ] = await Promise.all([
       getRowsByOwner(serviceRole, "batches", "user_id", user.id),
       getRowsByOwner(serviceRole, "kar", "user_id", user.id),
@@ -208,6 +209,7 @@ export async function GET() {
       getRowsByOwner(serviceRole, "batch_aging_tastings", "user_id", user.id),
       getRowsByOwner(serviceRole, "user_notes", "user_id", user.id),
       getRowsByOwner(serviceRole, "user_note_images", "user_id", user.id),
+      getRowsByOwner(serviceRole, "taproom_containers", "user_id", user.id),
     ]);
     const batchIds = batches.flatMap((batch) =>
       typeof batch.id === "string" ? [batch.id] : []
@@ -253,6 +255,7 @@ export async function GET() {
       ["batch_aging_tastings.json", bottleAgingTastings],
       ["personal_notes.json", personalNotes],
       ["personal_note_images.json", personalNoteImages],
+      ["taproom_containers.json", taproomContainers],
     ];
     for (const [name, value] of entries) {
       zip.file(name, JSON.stringify(value, null, 2));
@@ -262,7 +265,7 @@ export async function GET() {
       JSON.stringify(
         {
           exported_at: new Date().toISOString(),
-          format_version: 6,
+          format_version: 7,
           username: profile.username ?? "unknown",
           user_id: user.id,
           email: user.email ?? null,
@@ -288,6 +291,7 @@ export async function GET() {
             "batch_aging_tastings",
             "personal_notes",
             "personal_note_images",
+            "taproom_containers",
             "profile_avatar",
             "batch_note_images",
             "personal_note_image_files",

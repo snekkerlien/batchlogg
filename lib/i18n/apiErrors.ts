@@ -84,6 +84,30 @@ export const SHOPPING_LIST_ERROR_KEYS: Record<string, string> = Object.fromEntri
   "Could not remove shopping-list item",
 ].map((key) => [key, key]));
 
+export const TAPROOM_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Authentication required",
+  "Not found",
+  "Invalid request",
+  "Could not load the taproom",
+  "Could not save the taproom",
+  "Could not delete the keg or cylinder",
+  "Keg or cylinder not found",
+  "Choose a keg or a gas cylinder",
+  "Your taproom can hold up to 40 kegs and gas cylinders",
+  "Choose a valid batch",
+  "Enter a name up to 60 characters",
+  "Choose a valid status",
+  "Keg size must be between 0.01 and 100 L",
+  "Cylinder size must be between 0.01 and 100 kg",
+  "The amount left must be between zero and the full size",
+  "Empty weight must be between 0 and 100 kg",
+  "Enter valid dates",
+  "Choose a valid gas",
+  "Beer names must be 120 characters or fewer",
+  "ABV must be a number between 0 and 100",
+  "Tap numbers must be whole numbers from 1 to 99",
+].map((key) => [key, key]));
+
 export function translateApiError(
   message: string,
   t: (key: string) => string,

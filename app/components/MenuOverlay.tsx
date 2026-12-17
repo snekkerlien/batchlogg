@@ -50,6 +50,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
   const [isDeveloper, setIsDeveloper] = useState(false);
   const [breweryReviewsEnabled, setBreweryReviewsEnabled] = useState(false);
   const [businessAccountsEnabled, setBusinessAccountsEnabled] = useState(false);
+  const [taproomEnabled, setTaproomEnabled] = useState(false);
   const [hasPremiumAccess, setHasPremiumAccess] = useState<boolean | null>(null);
   const [premiumAccessError, setPremiumAccessError] = useState(false);
   const [preferences, setPreferences] = useState<MenuPreferences | null>(null);
@@ -214,6 +215,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
             setIsDeveloper(false);
             setBreweryReviewsEnabled(false);
             setBusinessAccountsEnabled(false);
+            setTaproomEnabled(false);
             setHasPremiumAccess(false);
             premiumAccessResolved = true;
           }
@@ -263,6 +265,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
         if (active) {
           setBreweryReviewsEnabled(features["brewery-reviews"] === true);
           setBusinessAccountsEnabled(features["business-accounts"] === true);
+          setTaproomEnabled(features.taproom === true);
           setGamesEnabled(
             profile.games_enabled === true &&
             features["brewing-academy"] === true
@@ -386,6 +389,9 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
 
   const primaryItems: { href: string; label: string; key: string }[] = [
     { href: "/dashboard", label: "Dashboard", key: "dashboard" },
+    ...(taproomEnabled || isDeveloper
+      ? [{ href: "/taproom", label: "Taproom", key: "taproom" }]
+      : []),
     { href: "/batch-history", label: "Batch history", key: "batchhistorikk" },
     { href: "/my-recipes", label: "My recipes", key: "recipes" },
     { href: "/inventory", label: "Inventory", key: "inventory" },

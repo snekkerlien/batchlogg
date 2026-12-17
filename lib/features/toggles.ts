@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export type FeatureToggleKey =
   | "business-accounts"
   | "brewery-reviews"
-  | "brewing-academy";
+  | "brewing-academy"
+  | "taproom";
 
 export interface FeatureToggle {
   id: string;

@@ -96,7 +96,7 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
     throw new Error("Backup metadata and profile must be JSON objects");
   }
   const version = metadataValue.format_version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) {
     throw new Error("Unsupported backup format. Please upload a Batchlog backup.");
   }
 
@@ -119,7 +119,7 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
       feedback: "feedback.json",
     });
   }
-  if (version === 3 || version === 4 || version === 5 || version === 6) {
+  if (version >= 3) {
     Object.assign(files, {
       batch_notes: "batch_notes.json",
       sg_readings: "sg_readings.json",
@@ -133,16 +133,19 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
       equipment_profiles: "equipment_profiles.json",
     });
   }
-  if (version === 4 || version === 5 || version === 6) {
+  if (version >= 4) {
     files.water_chemistry_profiles = "water_chemistry_profiles.json";
   }
-  if (version === 5 || version === 6) {
+  if (version >= 5) {
     files.batch_aging = "batch_aging.json";
     files.batch_aging_tastings = "batch_aging_tastings.json";
   }
-  if (version === 6) {
+  if (version >= 6) {
     files.user_notes = "personal_notes.json";
     files.user_note_images = "personal_note_images.json";
+  }
+  if (version >= 7) {
+    files.taproom_containers = "taproom_containers.json";
   }
 
   const rows: Record<string, JsonRecord[]> = {};
@@ -574,6 +577,19 @@ export async function POST(request: Request) {
     await insertRows(serviceRole, "batch_aging_tastings", rows.batch_aging_tastings ?? [], user.id, processed);
     await insertRows(serviceRole, "kegs", rows.kegs ?? [], user.id, processed);
     await insertRows(serviceRole, "shopping_list_items", rows.shopping_list_items ?? [], user.id, processed);
+    await insertRows(
+      serviceRole,
+      "taproom_containers",
+      (rows.taproom_containers ?? []).map((container) => ({
+        ...container,
+        batch_id:
+          typeof container.batch_id === "string" && batchIds.has(container.batch_id)
+            ? container.batch_id
+            : null,
+      })),
+      user.id,
+      processed
+    );
 
     const bookmarkRows = rows.forum_bookmarks ?? [];
     const topicIds = [...new Set(bookmarkRows.flatMap((row) =>
