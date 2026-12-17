@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import MenuOverlay from "@/app/components/MenuOverlay";
 import NotesClient from "./NotesClient";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
@@ -24,9 +23,6 @@ export default async function NotesPage({
   return (
     <main className="min-h-screen px-4 py-10 text-white sm:px-6">
       <div className="mx-auto max-w-6xl">
-        <div className="mb-5 flex justify-end">
-          <MenuOverlay current="notes" />
-        </div>
         <NotesClient initialNoteId={searchParams?.id ?? null} />
       </div>
     </main>

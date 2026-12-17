@@ -62,10 +62,18 @@ export default function ConnectPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className={cardClassName}>
               <h3 className="text-lg font-semibold text-green-200">
-                <TranslatedText text="Hydrometers, available now" />
+                <TranslatedText text="Supported devices" />
               </h3>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-white/85">
+                <li><TranslatedText text="Tilt and Tilt Pro (Bluetooth)" /></li>
+                <li><TranslatedText text="iSpindel and GravityMon (Wi-Fi)" /></li>
+                <li><TranslatedText text="Up to four USB cameras (BrewCam)" /></li>
+              </ul>
               <p className="mt-2 text-sm leading-6 text-white/70">
-                <TranslatedText text="Receive readings from Tilt over Bluetooth, iSpindel and GravityMon over Wi-Fi, or a Brewfather Custom Stream. Connect queues readings while offline and uploads them when it reconnects." />
+                <TranslatedText text="Connect also accepts gravity readings from devices that send Brewfather Custom Stream data over Wi-Fi." />
+              </p>
+              <p className="mt-2 text-sm leading-6 text-white/70">
+                <TranslatedText text="Connect queues readings while offline and uploads them when it reconnects." />
               </p>
             </div>
             <div className={cardClassName}>

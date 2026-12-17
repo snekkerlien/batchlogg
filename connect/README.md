@@ -2,8 +2,9 @@
 
 A separate Windows app that collects hydrometer readings and uploads them to Batchlogg. It is not part of the Batchlogg web or desktop app.
 
-- **Bluetooth:** listens for devices such as Tilt that broadcast readings near the PC.
-- **Wi‑Fi:** runs a receiver on the local network that devices such as iSpindel and GravityMon send readings to.
+- **Bluetooth:** Tilt and Tilt Pro can broadcast readings near the PC.
+- **Wi‑Fi:** iSpindel and GravityMon can send readings to the local receiver. It also accepts gravity readings in Brewfather Custom Stream format.
+- **BrewCam:** up to four USB cameras connected to the PC.
 - **Account:** users log in with their Batchlogg account on launch, then land on the Connect dashboard. Like Batchlogg, the login screen is always English; the saved language applies after login.
 
 ## Status

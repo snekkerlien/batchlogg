@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import BackButton from "@/app/components/BackButton";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import MenuOverlay from "@/app/components/MenuOverlay";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -49,6 +51,8 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
   const { t, language } = useTranslation();
   const [notes, setNotes] = useState<Note[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // undefined allows automatic selection; null keeps an explicit new draft open.
+  const selection = useRef<string | null | undefined>(undefined);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [search, setSearch] = useState("");
@@ -64,44 +68,51 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
     [notes, selectedId]
   );
 
-  const loadNotes = useCallback(async (query: string, preferredId = selectedId) => {
+  const showNote = useCallback((note: Note | null | undefined) => {
+    selection.current = note === null ? null : note?.id;
+    setSelectedId(note?.id ?? null);
+    setTitle(note?.title ?? "");
+    setContent(note?.content ?? "");
+  }, []);
+
+  const loadNotes = useCallback(async (query: string, signal?: AbortSignal) => {
     try {
       const params = new URLSearchParams();
       if (query.trim()) params.set("q", query.trim());
       const response = await fetch(`/api/notes?${params}`, {
         cache: "no-store",
         credentials: "include",
+        signal,
       });
       const result = await readResult(response);
+      if (signal?.aborted) return;
       if (!response.ok) throw new Error(result.error || t("Could not load notes."));
       const loadedNotes = result.notes ?? [];
       setNotes(loadedNotes);
-      const next = loadedNotes.find((note) => note.id === preferredId)
-        ?? loadedNotes.find((note) => note.id === initialNoteId)
-        ?? loadedNotes[0]
-        ?? null;
-      setSelectedId(next?.id ?? null);
-      if (next) {
-        setTitle(next.title);
-        setContent(next.content);
-      } else {
-        setTitle("");
-        setContent("");
+      const currentId = selection.current;
+      if (currentId !== null && !loadedNotes.some((note) => note.id === currentId)) {
+        const next = loadedNotes.find((note) => note.id === initialNoteId) ?? loadedNotes[0];
+        if (next?.id !== currentId) showNote(next);
       }
       setError("");
     } catch (loadError) {
+      if (signal?.aborted) return;
       console.error("Could not load personal notes", loadError);
       setError(loadError instanceof Error ? loadError.message : t("Could not load notes."));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [initialNoteId, selectedId, t]);
+  }, [initialNoteId, showNote, t]);
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void loadNotes(search);
+      void loadNotes(search, controller.signal);
     }, search ? 180 : 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [loadNotes, search]);
 
   useEffect(() => {
@@ -129,18 +140,14 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
   }, [selectedId, t]);
 
   function startNewNote() {
-    setSelectedId(null);
-    setTitle("");
-    setContent("");
+    showNote(null);
     setImages([]);
     setError("");
     setNotice("");
   }
 
   function selectNote(note: Note) {
-    setSelectedId(note.id);
-    setTitle(note.title);
-    setContent(note.content);
+    showNote(note);
     setError("");
     setNotice("");
   }
@@ -164,11 +171,9 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
       if (!response.ok || !result.note) {
         throw new Error(result.error || t("Could not save note."));
       }
-      setSelectedId(result.note.id);
-      setTitle(result.note.title);
-      setContent(result.note.content);
+      showNote(result.note);
       setNotice(t("Note saved."));
-      await loadNotes(search, result.note.id);
+      await loadNotes(search);
     } catch (saveError) {
       console.error("Could not save personal note", saveError);
       setError(saveError instanceof Error ? saveError.message : t("Could not save note."));
@@ -192,7 +197,7 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
       });
       const result = await readResult(response);
       if (!response.ok || !result.note) throw new Error(result.error || t("Could not update note."));
-      await loadNotes(search, result.note.id);
+      await loadNotes(search);
     } catch (flagError) {
       console.error("Could not update note flags", flagError);
       setError(flagError instanceof Error ? flagError.message : t("Could not update note."));
@@ -213,9 +218,9 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
       const result = await readResult(response);
       if (!response.ok) throw new Error(result.error || t("Could not delete note."));
       setNotice(result.warning || t("Note deleted."));
-      setSelectedId(null);
+      showNote(undefined);
       setImages([]);
-      await loadNotes(search, null);
+      await loadNotes(search);
       return true;
     } catch (deleteError) {
       console.error("Could not delete personal note", deleteError);
@@ -278,22 +283,28 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
   });
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-white/10 bg-black/55 shadow-2xl backdrop-blur-md">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 p-5 sm:p-6">
-        <div>
+    <section className="rounded-2xl border border-white/10 bg-black/55 shadow-2xl backdrop-blur-md">
+      <header className="space-y-4 border-b border-white/10 p-5 sm:p-6">
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2">
+          <BackButton />
+          <MenuOverlay current="notes" />
+        </div>
+        <div className="text-center">
           <h1 className="text-3xl font-bold text-green-200">{t("Personal notes")}</h1>
           <p className="mt-1 text-sm text-white/60">
             {t("A private place for brewing notes, ideas, lists, and reminders.")}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={startNewNote}
-          disabled={busy}
-          className="rounded-lg border border-green-300/30 bg-green-500/15 px-4 py-2 font-semibold text-green-100 hover:bg-green-500/25"
-        >
-          {t("New note")}
-        </button>
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={startNewNote}
+            disabled={busy}
+            className="rounded-lg border border-green-300/30 bg-green-500/15 px-4 py-2 font-semibold text-green-100 hover:bg-green-500/25"
+          >
+            {t("New note")}
+          </button>
+        </div>
       </header>
 
       {error && <p role="alert" className="mx-5 mt-4 rounded-lg bg-red-950/60 p-3 text-sm text-red-100 sm:mx-6">{error}</p>}
