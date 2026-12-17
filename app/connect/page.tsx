@@ -12,6 +12,8 @@ export const metadata: Metadata = {
 
 const cardClassName =
   "rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-left sm:p-6";
+const installerUrl =
+  "https://github.com/snekkerlien/batchlogg/releases/download/connect-v0.1.0/Batchlogg-Connect-Windows-x64.exe";
 
 export default function ConnectPage() {
   return (
@@ -63,15 +65,15 @@ export default function ConnectPage() {
                 <TranslatedText text="Hydrometers, available now" />
               </h3>
               <p className="mt-2 text-sm leading-6 text-white/70">
-                <TranslatedText text="Receive readings from iSpindel and GravityMon over your local Wi-Fi network. Connect keeps readings queued while offline and uploads them when Batchlogg is available." />
+                <TranslatedText text="Receive readings from Tilt over Bluetooth, iSpindel and GravityMon over Wi-Fi, or a Brewfather Custom Stream. Connect queues readings while offline and uploads them when it reconnects." />
               </p>
             </div>
             <div className={cardClassName}>
               <h3 className="text-lg font-semibold text-green-200">
-                <TranslatedText text="Bluetooth hydrometers, in development" />
+                <TranslatedText text="Live BrewCam video" />
               </h3>
               <p className="mt-2 text-sm leading-6 text-white/70">
-                <TranslatedText text="Support for Tilt is being built. Bluetooth scanning is not available in the current release." />
+                <TranslatedText text="Share live video from up to four USB cameras across your batches. Video goes directly to your browser without being uploaded or recorded. Some networks can block the connection." />
               </p>
             </div>
             <div className={cardClassName}>
@@ -133,15 +135,21 @@ export default function ConnectPage() {
             id="connect-release-heading"
             className="text-xl font-semibold text-amber-100"
           >
-            <TranslatedText text="The public download is not available yet" />
+            <TranslatedText text="Download Batchlogg Connect" />
           </h2>
           <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-white/70">
-            <TranslatedText text="We are preparing the first public release of Batchlogg Connect. The Windows installer download will be available here when it is published." />
+            <TranslatedText text="The installer is unsigned, so Windows may show a SmartScreen warning." />
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <a
+              href={installerUrl}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-green-200/30 bg-green-500 px-5 py-2.5 font-semibold text-zinc-950 transition hover:bg-green-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-200"
+            >
+              <TranslatedText text="Download for Windows (64-bit)" />
+            </a>
             <Link
               href="/premium"
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-green-200/30 bg-green-500 px-5 py-2.5 font-semibold text-zinc-950 transition hover:bg-green-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-200"
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] px-5 py-2.5 font-semibold text-white transition hover:bg-white/[0.12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-200"
             >
               <TranslatedText text="Explore Pro access" />
             </Link>
