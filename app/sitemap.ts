@@ -1,18 +1,25 @@
 import type { MetadataRoute } from "next";
+import { createClient } from "@supabase/supabase-js";
+import {
+  getPublicRecipeSitemapEntries,
+  PUBLIC_SITE_URL,
+  staticSitemapEntries,
+} from "../lib/seo/publicRecipeSitemap";
 
-const siteUrl = "https://batchlogg.com";
+export const runtime = "nodejs";
+export const revalidate = 3600;
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  return [
-    { url: siteUrl, changeFrequency: "monthly", priority: 1 },
-    { url: `${siteUrl}/about`, changeFrequency: "yearly", priority: 0.5 },
-    { url: `${siteUrl}/faq`, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${siteUrl}/contact`, changeFrequency: "yearly", priority: 0.5 },
-    { url: `${siteUrl}/recipes`, changeFrequency: "weekly", priority: 0.8 },
-    { url: `${siteUrl}/community/forum`, changeFrequency: "daily", priority: 0.7 },
-    { url: `${siteUrl}/abv-tools`, changeFrequency: "monthly", priority: 0.8 },
-    { url: `${siteUrl}/download-app`, changeFrequency: "monthly", priority: 0.7 },
-    { url: `${siteUrl}/privacy`, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${siteUrl}/terms`, changeFrequency: "yearly", priority: 0.3 },
-  ];
+export { staticSitemapEntries };
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Supabase service configuration is required to generate the sitemap.");
+  }
+  const serviceRole = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const publicRecipes = await getPublicRecipeSitemapEntries(serviceRole, PUBLIC_SITE_URL);
+  return [...staticSitemapEntries(), ...publicRecipes];
 }

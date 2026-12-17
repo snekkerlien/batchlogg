@@ -116,6 +116,22 @@
               <p id="bluetooth-error" class="hint sync-error" role="status" aria-live="polite"></p>
               <button id="restart-bluetooth" class="button-secondary" type="button" hidden data-i18n="bluetoothRetry"></button>
             </article>
+            <article id="rapt-card" class="card" hidden>
+              <div class="card-head">
+                <h3 data-i18n="raptTitle"></h3>
+                <span id="rapt-status" class="badge badge-idle"></span>
+              </div>
+              <p class="muted" data-i18n="raptDescription"></p>
+              <p class="hint" data-i18n="raptFreshnessNote"></p>
+              <p id="rapt-error" class="hint sync-error" role="status" aria-live="polite" hidden></p>
+              <p id="rapt-sync-error" class="hint sync-error" role="status" aria-live="polite" hidden></p>
+              <ul id="rapt-controllers" class="devices"></ul>
+              <div class="modal-actions">
+                <button id="rapt-open-settings" class="button-secondary" type="button" data-i18n="raptManage"></button>
+                <button id="rapt-refresh" class="button-secondary" type="button" data-i18n="raptRefresh" hidden></button>
+                <button id="rapt-disconnect" class="text-button" type="button" data-i18n="raptDisconnect" hidden></button>
+              </div>
+            </article>
             <article id="brewcam-card" class="card">
               <div class="card-head">
                 <h3 data-i18n="brewcamTitle"></h3>
@@ -126,6 +142,12 @@
               <ul id="brewcam-slots" class="brewcam-slots"></ul>
               <button id="brewcam-add" class="button-secondary" type="button" aria-describedby="brewcam-limit"></button>
               <p id="brewcam-limit" class="hint"></p>
+              <div data-desktop-only hidden>
+                <p class="hint" data-i18n="onvifDiscoveryNotice"></p>
+                <button id="onvif-discover" class="button-secondary" type="button" data-i18n="onvifDiscover"></button>
+                <p id="onvif-status" class="hint" role="status" aria-live="polite"></p>
+                <ul id="onvif-devices" class="hint"></ul>
+              </div>
             </article>
             <article class="card">
               <div class="card-head">
@@ -261,6 +283,20 @@
         </label>
         <label class="setting-toggle"><input id="start-with-windows" type="checkbox" /><span data-i18n="startWithWindows"></span></label>
         <label class="setting-toggle"><input id="minimize-to-tray" type="checkbox" /><span data-i18n="minimizeToTray"></span></label>
+        <div class="rapt-settings" data-desktop-only hidden>
+          <h3 data-i18n="raptAccountTitle"></h3>
+          <p class="hint" data-i18n="raptCredentialPrivacy"></p>
+          <label class="assign">
+            <span data-i18n="raptUsername"></span>
+            <input id="rapt-username" type="text" autocomplete="username" maxlength="160" />
+          </label>
+          <label class="assign">
+            <span data-i18n="raptApiSecret"></span>
+            <input id="rapt-api-secret" type="password" autocomplete="new-password" maxlength="500" />
+          </label>
+          <p id="rapt-settings-error" class="auth-error" role="alert" hidden></p>
+          <button id="rapt-connect" class="button-secondary" type="button" data-i18n="raptConnect"></button>
+        </div>
         <p class="hint" data-preview-only data-i18n="settingsPreviewNote"></p>
         <p id="settings-error" class="auth-error" role="alert" hidden></p>
         <div class="modal-actions">

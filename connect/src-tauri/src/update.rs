@@ -5,8 +5,9 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
-const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const FIRST_CHECK_DELAY: Duration = Duration::from_secs(5);
+const CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
+const RETRY_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct UpdateState {
@@ -32,17 +33,19 @@ async fn check(app: &AppHandle) -> Result<(), tauri_plugin_updater::Error> {
     Ok(())
 }
 
-/// Checks the signed Connect update feed shortly after start and then every six hours.
+/// Checks shortly after startup, with shorter retries when the feed is unreachable.
 pub fn start_update_checks(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
         loop {
+            let mut delay = CHECK_INTERVAL;
             if !app.state::<UpdateState>().installing.load(Ordering::SeqCst)
                 && let Err(error) = check(&app).await
             {
                 eprintln!("Could not check for a Batchlogg Connect update: {error}");
+                delay = RETRY_INTERVAL;
             }
-            tokio::time::sleep(CHECK_INTERVAL).await;
+            tokio::time::sleep(delay).await;
         }
     });
 }

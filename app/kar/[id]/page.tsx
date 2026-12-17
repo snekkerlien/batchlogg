@@ -22,6 +22,7 @@ import DatePickerInput from "@/app/components/DatePickerInput";
 import BatchReminders from "./BatchReminders";
 import BatchRecipeCard from "./BatchRecipeCard";
 import ActiveBatchOverview from "./ActiveBatchOverview";
+import RaptTemperaturePanel from "./RaptTemperaturePanel";
 import BrewDayChecklist from "./BrewDayChecklist";
 import QRCode from "qrcode";
 
@@ -957,6 +958,7 @@ const sharingSection = isOwner ? (
       
 
       <ActiveBatchOverview batch={activeBatch} />
+      <RaptTemperaturePanel batchId={String(activeBatch.id)} />
       <div id="batch-recipe" className="scroll-mt-6">
         <BatchRecipeCard batch={activeBatch} />
       </div>

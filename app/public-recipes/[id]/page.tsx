@@ -6,9 +6,14 @@ import PublicPageNavigation from "@/app/components/PublicPageNavigation";
 import TranslatedText from "@/app/components/TranslatedText";
 import { PUBLIC_RECIPE_DETAILS } from "@/lib/recipes/publicRecipes";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { getPublicRecipeMetadata } from "@/lib/seo/publicRecipeMetadata";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: { id: string } }) {
+  return getPublicRecipeMetadata(params.id);
+}
 
 export default async function PublicMentionedRecipePage({
   params,

@@ -216,6 +216,26 @@ export default function TaproomClient() {
   }, [load]);
 
   useEffect(() => {
+    if (editor || saving) return;
+    let refreshing = false;
+    async function refresh() {
+      if (document.visibilityState !== "visible" || refreshing) return;
+      refreshing = true;
+      try {
+        await load();
+      } finally {
+        refreshing = false;
+      }
+    }
+    const interval = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [editor, saving, load]);
+
+  useEffect(() => {
     if (!editor || confirmDelete) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && !saving) setEditor(null);

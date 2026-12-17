@@ -49,6 +49,13 @@ updating it may require updating `STRIPE_WEBHOOK_SECRET`. Avoid enabling
 duplicate webhook deliveries. Verify sign-in, password reset, invitations,
 checkout, and the billing portal after deploying.
 
+For Google Search Console's HTML-tag verification, set the `GOOGLE_SITE_VERIFICATION`
+environment variable in Vercel to the verification code Google provides, then
+deploy and complete verification for `https://batchlogg.com`. Submit
+`https://batchlogg.com/sitemap.xml` in Search Console. The sitemap includes
+public recipe pages; indexing and ranking are controlled by Google and are not
+instant or guaranteed.
+
 Premium and Pro are monthly Stripe subscriptions. Set `STRIPE_PREMIUM_PRICE_ID`
 and `STRIPE_PRO_PRICE_ID` to their recurring Stripe Price IDs. The webhook
 grants Pro when a subscription uses the Pro price and Premium otherwise, so

@@ -77,6 +77,15 @@ const state = {
   wifi: null,
   wifiAddress: WIFI_ADDRESS,
   loginErrorKey: "",
+  rapt: {
+    connected: false,
+    controllers: [],
+    assignments: [],
+    assignmentsReady: false,
+    errorKey: "",
+    syncErrorKey: "",
+    refreshing: false,
+  },
   settings: loadSettings(),
   syncOnline: true,
   previewLastUploadAt: Date.now(),
@@ -122,6 +131,27 @@ const brewcam = createBrewCam({
   invoke,
   getBatches: () => state.batches,
 });
+const onvifDiscover = document.getElementById("onvif-discover");
+onvifDiscover.addEventListener("click", async () => {
+  const session = state.session;
+  if (!session) return;
+  const status = document.getElementById("onvif-status");
+  const list = document.getElementById("onvif-devices");
+  onvifDiscover.disabled = true;
+  status.textContent = t("onvifSearching");
+  list.replaceChildren();
+  try {
+    const addresses = await invoke("discover_onvif_cameras");
+    if (state.session !== session) return;
+    status.textContent = t(addresses.length ? "onvifFound" : "onvifNone");
+    for (const address of addresses) list.append(element("li", "", address));
+  } catch (error) {
+    if (state.session !== session) return;
+    status.textContent = t(error === "signedOut" ? "errorSignedOut" : "onvifFailed");
+  } finally {
+    onvifDiscover.disabled = false;
+  }
+});
 const kegScales = createKegScales({
   root: document.getElementById("keg-scales-section"),
   t,
@@ -129,7 +159,6 @@ const kegScales = createKegScales({
   desktop: Boolean(desktop),
   locale,
   formatTemperature: (celsius) => formatTemperatureUnit(celsius, locale(), state.settings.temperatureUnit),
-  formatVoltage: (volts) => formatVoltage(volts, locale()),
   formatAge: (seconds) => formatAge(seconds, STRINGS[activeLanguage()]),
 });
 
@@ -167,6 +196,17 @@ function signOutView(errorKey = "") {
   localStorage.removeItem(SESSION_KEY);
   state.session = null;
   state.loginErrorKey = errorKey;
+  document.getElementById("onvif-status").textContent = "";
+  document.getElementById("onvif-devices").replaceChildren();
+  state.rapt = {
+    connected: false,
+    controllers: [],
+    assignments: [],
+    assignmentsReady: false,
+    errorKey: "",
+    syncErrorKey: "",
+    refreshing: false,
+  };
   state.batches = desktop ? [] : SAMPLE_BATCHES;
   render();
 }
@@ -184,6 +224,7 @@ async function loadBatches() {
   await loadDevices();
   if (state.session) renderDevices();
   await kegScales.load();
+  await loadRapt();
 }
 
 async function loadDevices() {
@@ -210,6 +251,202 @@ function showDeviceRecords(records) {
   }
   renderFilters();
   renderDevices();
+}
+
+const RAPT_ERRORS = [
+  "invalidCredentials",
+  "offline",
+  "server",
+  "notConnected",
+  "credentialStore",
+  "controllerNotFound",
+  "controllerAssigned",
+  "batchInactive",
+  "rateLimited",
+];
+
+function raptErrorKey(error) {
+  const code = typeof error === "string" ? error : error?.message;
+  if (code === "signedOut") return "errorSignedOut";
+  const name = RAPT_ERRORS.includes(code) ? code : "server";
+  return `errorRapt${name[0].toUpperCase()}${name.slice(1)}`;
+}
+
+function formatRaptTemperature(value, unit) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return t("valueMissing");
+  const normalized = String(unit ?? "").trim().toLowerCase();
+  const suffix = ["c", "celsius"].includes(normalized)
+    ? "°C"
+    : ["f", "fahrenheit"].includes(normalized)
+      ? "°F"
+      : normalized ? ` ${unit}` : "";
+  const number = new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+  return `${number}${suffix ? ` ${suffix.trim()}` : ""}`;
+}
+
+function renderRapt() {
+  const card = document.getElementById("rapt-card");
+  if (!desktop) return;
+  card.hidden = false;
+  const status = document.getElementById("rapt-status");
+  const error = document.getElementById("rapt-error");
+  const syncError = document.getElementById("rapt-sync-error");
+  const list = document.getElementById("rapt-controllers");
+  const refresh = document.getElementById("rapt-refresh");
+  const disconnect = document.getElementById("rapt-disconnect");
+  status.textContent = t(state.rapt.connected ? "raptConnected" : "raptNotConnected");
+  status.className = `badge ${state.rapt.connected ? "badge-bluetooth" : "badge-idle"}`;
+  error.hidden = !state.rapt.errorKey;
+  error.textContent = state.rapt.errorKey ? t(state.rapt.errorKey) : "";
+  syncError.hidden = !state.rapt.syncErrorKey;
+  syncError.textContent = state.rapt.syncErrorKey ? t(state.rapt.syncErrorKey) : "";
+  list.replaceChildren();
+  refresh.hidden = !state.rapt.connected;
+  refresh.disabled = state.rapt.refreshing;
+  disconnect.hidden = !state.rapt.connected;
+  if (!state.rapt.connected) return;
+
+  if (!state.rapt.controllers.length && !state.rapt.errorKey && !state.rapt.refreshing) {
+    list.append(element("li", "card empty-state", t("raptNoControllers")));
+    return;
+  }
+
+  for (const controller of state.rapt.controllers) {
+    const item = element("li", "card device");
+    const head = element("div", "card-head");
+    const title = element("div");
+    title.append(
+      element("h4", "", controller.name),
+      element("p", "muted device-model", controller.serialNumber || t("raptDeviceLabel")),
+    );
+    const connection = String(controller.connectionState ?? "").trim();
+    const normalized = connection.toLowerCase();
+    const stateKey = ["connected", "online"].includes(normalized)
+      ? "raptOnline"
+      : ["offline", "disconnected"].includes(normalized)
+        ? "raptOffline"
+        : "";
+    head.append(title, element("span", `badge ${stateKey === "raptOnline" ? "badge-bluetooth" : "badge-idle"}`, stateKey ? t(stateKey) : connection || t("raptStatusUnknown")));
+    const stats = element("dl", "stats");
+    const addStat = (labelKey, value) => {
+      const wrapper = element("div", "stat");
+      wrapper.append(element("dt", "", t(labelKey)), element("dd", "", value));
+      stats.append(wrapper);
+    };
+    addStat("raptTemperature", formatRaptTemperature(controller.temperature, controller.tempUnit));
+    addStat("raptTarget", formatRaptTemperature(controller.targetTemperature, controller.tempUnit));
+    const activityMs = controller.lastActivityTime ? Date.parse(controller.lastActivityTime) : NaN;
+    addStat(
+      "raptLastUpdate",
+      Number.isFinite(activityMs) ? formatAge(Math.max(0, (Date.now() - activityMs) / 1000), STRINGS[activeLanguage()]) : t("valueMissing"),
+    );
+    const assigned = state.rapt.assignments.find(
+      (assignment) => assignment.controllerId.toLowerCase() === controller.id.toLowerCase(),
+    );
+    const controls = element("div", "rapt-assignment");
+    const assignedBatch = assigned && state.batches.find((batch) => batch.id === assigned.batchId);
+    const assignedLabel = assignedBatch
+      ? t("raptAssignedTo", { batch: assignedBatch.name })
+      : assigned
+        ? t("raptAssignedBatchUnavailable")
+        : t("raptNotAssigned");
+    controls.append(element("p", "muted", assignedLabel));
+    const batchSelect = element("select", "assign");
+    batchSelect.setAttribute("aria-label", t("raptAssignToBatch"));
+    batchSelect.add(new Option(t("raptChooseBatch"), ""));
+    for (const batch of state.batches) {
+      batchSelect.add(new Option(batch.name, batch.id));
+    }
+    batchSelect.disabled = !state.rapt.assignmentsReady || !state.batches.length;
+    batchSelect.addEventListener("change", async () => {
+      if (!batchSelect.value) return;
+      batchSelect.disabled = true;
+      try {
+        await invoke("assign_rapt_controller", { controller, batchId: batchSelect.value });
+        const existingIndex = state.rapt.assignments.findIndex(
+          (assignment) => assignment.controllerId.toLowerCase() === controller.id.toLowerCase(),
+        );
+        const nextAssignment = {
+          controllerId: controller.id,
+          batchId: batchSelect.value,
+          controllerName: controller.name,
+          serialNumber: controller.serialNumber,
+        };
+        if (existingIndex < 0) state.rapt.assignments.push(nextAssignment);
+        else state.rapt.assignments[existingIndex] = nextAssignment;
+        state.rapt.syncErrorKey = "";
+      } catch (assignmentError) {
+        state.rapt.syncErrorKey = raptErrorKey(assignmentError);
+      }
+      renderRapt();
+    });
+    controls.append(batchSelect);
+    if (assigned) {
+      const unassign = element("button", "text-button", t("raptUnassign"));
+      unassign.type = "button";
+      unassign.disabled = !state.rapt.assignmentsReady;
+      unassign.addEventListener("click", async () => {
+        unassign.disabled = true;
+        try {
+          await invoke("assign_rapt_controller", { controller, batchId: null });
+          state.rapt.assignments = state.rapt.assignments.filter(
+            (assignment) => assignment.controllerId.toLowerCase() !== controller.id.toLowerCase(),
+          );
+          state.rapt.syncErrorKey = "";
+        } catch (assignmentError) {
+          state.rapt.syncErrorKey = raptErrorKey(assignmentError);
+        }
+        renderRapt();
+      });
+      controls.append(unassign);
+    }
+    item.append(head, stats, controls);
+    list.append(item);
+  }
+}
+
+function applyRaptDashboard(dashboard) {
+  state.rapt.controllers = dashboard.controllers;
+  if (Array.isArray(dashboard.assignments)) {
+    state.rapt.assignments = dashboard.assignments;
+    state.rapt.assignmentsReady = true;
+  }
+  state.rapt.syncErrorKey = dashboard.syncError ? "raptSyncFailed" : "";
+}
+
+async function refreshRaptControllers() {
+  if (state.rapt.refreshing) return;
+  state.rapt.refreshing = true;
+  renderRapt();
+  try {
+    applyRaptDashboard(await invoke("connect_rapt_controllers"));
+    state.rapt.errorKey = "";
+  } catch (error) {
+    state.rapt.errorKey = raptErrorKey(error);
+  } finally {
+    state.rapt.refreshing = false;
+  }
+  renderRapt();
+}
+
+async function loadRapt() {
+  if (!desktop) return;
+  try {
+    state.rapt.connected = await invoke("rapt_connection_status");
+  } catch (error) {
+    state.rapt.errorKey = raptErrorKey(error);
+    renderRapt();
+    return;
+  }
+  state.rapt.errorKey = "";
+  if (!state.rapt.connected) {
+    state.rapt.controllers = [];
+    state.rapt.assignments = [];
+    state.rapt.assignmentsReady = false;
+    renderRapt();
+    return;
+  }
+  await refreshRaptControllers();
 }
 
 async function loadWifiReceiver() {
@@ -462,6 +699,7 @@ function renderDashboard() {
   renderUpdate();
   renderSimulationStatus();
   renderConnections();
+  renderRapt();
   brewcam.render();
   languageSelect.value = state.language;
   signedInAs.textContent = t("signedInAs", { email: state.session.email });
@@ -526,6 +764,7 @@ function openDeviceDetails(deviceId) {
 
 async function openSettings() {
   document.getElementById("settings-error").hidden = true;
+  document.getElementById("rapt-settings-error").hidden = true;
   if (desktop) {
     try {
       const desktopSettings = await invoke("desktop_settings");
@@ -625,6 +864,62 @@ languageSelect.addEventListener("change", () => {
 document.getElementById("open-settings").addEventListener("click", openSettings);
 document.getElementById("close-settings-dialog").addEventListener("click", () => settingsDialog.close());
 document.getElementById("cancel-settings").addEventListener("click", () => settingsDialog.close());
+settingsDialog.addEventListener("close", () => {
+  document.getElementById("rapt-api-secret").value = "";
+});
+document.getElementById("rapt-open-settings").addEventListener("click", async () => {
+  await openSettings();
+  document.getElementById("rapt-username").focus();
+});
+document.getElementById("rapt-refresh").addEventListener("click", refreshRaptControllers);
+document.getElementById("rapt-connect").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const username = document.getElementById("rapt-username").value.trim();
+  const apiSecret = document.getElementById("rapt-api-secret").value;
+  const error = document.getElementById("rapt-settings-error");
+  error.hidden = true;
+  button.disabled = true;
+  try {
+    const request = invoke("connect_rapt", { username, apiSecret });
+    document.getElementById("rapt-api-secret").value = "";
+      applyRaptDashboard(await request);
+    state.rapt.connected = true;
+    state.rapt.errorKey = "";
+    settingsDialog.close();
+    renderRapt();
+  } catch (requestError) {
+    document.getElementById("rapt-api-secret").value = "";
+    error.textContent = t(raptErrorKey(requestError));
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+for (const input of ["rapt-username", "rapt-api-secret"]) {
+  document.getElementById(input).addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      document.getElementById("rapt-connect").click();
+    }
+  });
+}
+document.getElementById("rapt-disconnect").addEventListener("click", async () => {
+  try {
+    await invoke("disconnect_rapt");
+    state.rapt = {
+      connected: false,
+      controllers: [],
+      assignments: [],
+      assignmentsReady: false,
+      errorKey: "",
+      syncErrorKey: "",
+      refreshing: false,
+    };
+  } catch (error) {
+    state.rapt.errorKey = raptErrorKey(error);
+  }
+  renderRapt();
+});
 document.getElementById("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const settingsError = document.getElementById("settings-error");
@@ -791,6 +1086,7 @@ if (desktop) {
   document.getElementById("dashboard-notice").dataset.i18n = "desktopNotice";
   document.getElementById("sync-note").dataset.i18n = "syncDesktopNote";
   document.getElementById("wifi-guide-note").dataset.i18n = "wifiGuideDesktopNote";
+  for (const node of document.querySelectorAll("[data-desktop-only]")) node.hidden = false;
   const events = window.__TAURI__.event;
   events.listen("connect://sync", (event) => {
     state.sync = event.payload;
@@ -798,6 +1094,16 @@ if (desktop) {
   });
   events.listen("connect://devices", (event) => showDeviceRecords(event.payload));
   events.listen("connect://scales", (event) => kegScales.show(event.payload));
+  events.listen("connect://rapt-refresh", (event) => {
+    if (!state.session || !state.rapt.connected) return;
+    if (event.payload.dashboard) {
+      applyRaptDashboard(event.payload.dashboard);
+      state.rapt.errorKey = "";
+    } else if (event.payload.error) {
+      state.rapt.errorKey = raptErrorKey(event.payload.error);
+    }
+    renderRapt();
+  });
   events.listen("connect://signed-out", () => signOutView("errorSignedOut"));
   const showUpdate = (update) => {
     if (!update?.version || state.update?.installing) return;

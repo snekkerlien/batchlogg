@@ -3,7 +3,9 @@ pub mod bluetooth;
 pub mod credentials;
 pub mod devices;
 pub mod kegscale;
+pub mod onvif;
 pub mod queue;
+pub mod rapt;
 pub mod scales;
 pub mod settings;
 pub mod tilt;
@@ -28,6 +30,7 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 const UPLOAD_BATCH_SIZE: usize = 100;
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
+const RAPT_POLL_INTERVAL: Duration = Duration::from_secs(60);
 const MAX_BACKOFF_TICKS: u32 = 10;
 const MINIMIZED_ARG: &str = "--minimized";
 
@@ -45,6 +48,21 @@ struct SyncStatus {
 struct SessionInfo {
     account: Account,
     offline: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RaptDashboard {
+    controllers: Vec<rapt::TemperatureController>,
+    assignments: Option<Vec<rapt::RaptAssignment>>,
+    sync_error: Option<ApiError>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RaptRefreshEvent {
+    dashboard: Option<RaptDashboard>,
+    error: Option<rapt::RaptError>,
 }
 
 #[derive(Serialize)]
@@ -69,6 +87,8 @@ struct TrayLabels {
 
 struct AppState {
     api: ApiClient,
+    rapt: rapt::RaptApiClient,
+    rapt_refresh: tokio::sync::Mutex<()>,
     files: AppFiles,
     token: Mutex<Option<String>>,
     queue: Mutex<UploadQueue>,
@@ -99,6 +119,10 @@ impl AppState {
     fn sign_out_locally(&self) {
         *self.token.lock().unwrap() = None;
         let _ = credentials::clear_token();
+        self.rapt.clear_token();
+        if let Err(error) = credentials::clear_rapt_credentials() {
+            eprintln!("{error}");
+        }
         self.files.clear_account();
         let _ = self.queue.lock().unwrap().clear();
         let _ = self.devices.lock().unwrap().clear_assignments();
@@ -129,6 +153,89 @@ fn show_main_window(app: &AppHandle) {
 fn handle_signed_out(app: &AppHandle, state: &AppState) {
     state.sign_out_locally();
     let _ = app.emit("connect://signed-out", ());
+}
+
+fn map_rapt_api_error(app: &AppHandle, state: &AppState, error: &ApiError) -> rapt::RaptError {
+    match error {
+        ApiError::SignedOut | ApiError::RequiresPro | ApiError::Restricted => {
+            handle_signed_out(app, state);
+            rapt::RaptError::SignedOut
+        }
+        ApiError::Offline => rapt::RaptError::Offline,
+        ApiError::CredentialStore => rapt::RaptError::CredentialStore,
+        ApiError::RaptControllerAssigned => rapt::RaptError::ControllerAssigned,
+        ApiError::RaptBatchInactive => rapt::RaptError::BatchInactive,
+        _ => rapt::RaptError::Server,
+    }
+}
+
+async fn rapt_dashboard(
+    app: &AppHandle,
+    state: &AppState,
+    token: &str,
+    controllers: Vec<rapt::TemperatureController>,
+) -> Result<RaptDashboard, rapt::RaptError> {
+    if state.token().as_deref() != Some(token) {
+        return Err(rapt::RaptError::SignedOut);
+    }
+    let result = state.api.rapt_assignments(token).await;
+    if state.token().as_deref() != Some(token) {
+        return Err(rapt::RaptError::SignedOut);
+    }
+    let assignments = match result {
+        Ok(assignments) => assignments,
+        Err(error) => {
+            let rapt_error = map_rapt_api_error(app, state, &error);
+            if rapt_error == rapt::RaptError::SignedOut {
+                return Err(rapt_error);
+            }
+            return Ok(RaptDashboard {
+                controllers,
+                assignments: None,
+                sync_error: Some(error),
+            });
+        }
+    };
+
+    let assigned_ids: HashSet<String> = assignments
+        .iter()
+        .map(|assignment| assignment.controller_id.to_lowercase())
+        .collect();
+    let assigned_controllers: Vec<rapt::TemperatureController> = controllers
+        .iter()
+        .filter(|controller| assigned_ids.contains(&controller.id.to_lowercase()))
+        .cloned()
+        .collect();
+    let sync_error = if assigned_controllers.is_empty() {
+        None
+    } else {
+        let result = state
+            .api
+            .upload_rapt_telemetry(token, &assigned_controllers)
+            .await;
+        if state.token().as_deref() != Some(token) {
+            return Err(rapt::RaptError::SignedOut);
+        }
+        match result {
+            Ok(_) => None,
+            Err(error) => {
+                let rapt_error = map_rapt_api_error(app, state, &error);
+                if rapt_error == rapt::RaptError::SignedOut {
+                    return Err(rapt_error);
+                }
+                Some(error)
+            }
+        }
+    };
+
+    if state.token().as_deref() != Some(token) {
+        return Err(rapt::RaptError::SignedOut);
+    }
+    Ok(RaptDashboard {
+        controllers,
+        assignments: Some(assignments),
+        sync_error,
+    })
 }
 
 async fn flush(app: &AppHandle) -> SyncStatus {
@@ -212,7 +319,11 @@ async fn upload_scales(app: &AppHandle, state: &AppState, token: &str) {
                 let rejection = result
                     .rejected
                     .iter()
-                    .find(|rejected| rejected.container_id.eq_ignore_ascii_case(&upload.container_id))
+                    .find(|rejected| {
+                        rejected
+                            .container_id
+                            .eq_ignore_ascii_case(&upload.container_id)
+                    })
                     .map(|rejected| rejected.reason.as_str());
                 let accepted = result
                     .accepted
@@ -450,6 +561,108 @@ async fn connect_taproom(
         handle_signed_out(&app, &state);
     }
     result
+}
+
+#[tauri::command]
+async fn discover_onvif_cameras(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    if state.token().is_none() {
+        return Err("signedOut".into());
+    }
+    tauri::async_runtime::spawn_blocking(onvif::discover)
+        .await
+        .map_err(|_| "discoveryFailed".to_string())?
+        .map_err(|_| "discoveryFailed".to_string())
+}
+
+#[tauri::command]
+async fn connect_rapt(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    username: String,
+    api_secret: String,
+) -> Result<RaptDashboard, rapt::RaptError> {
+    let _guard = state.rapt_refresh.lock().await;
+    let token = state.token().ok_or(rapt::RaptError::SignedOut)?;
+    let credentials = credentials::RaptCredentials {
+        username: username.trim().to_string(),
+        api_secret: api_secret.trim().to_string(),
+    };
+    if credentials.username.is_empty() || credentials.api_secret.is_empty() {
+        return Err(rapt::RaptError::InvalidCredentials);
+    }
+
+    state.rapt.clear_token();
+    let controllers = state.rapt.temperature_controllers(&credentials).await?;
+    if state.token().as_deref() != Some(token.as_str()) {
+        state.rapt.clear_token();
+        return Err(rapt::RaptError::SignedOut);
+    }
+    if credentials::save_rapt_credentials(&credentials.username, &credentials.api_secret).is_err() {
+        state.rapt.clear_token();
+        return Err(rapt::RaptError::CredentialStore);
+    }
+    rapt_dashboard(&app, &state, &token, controllers).await
+}
+
+#[tauri::command]
+async fn connect_rapt_controllers(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RaptDashboard, rapt::RaptError> {
+    let _guard = state.rapt_refresh.lock().await;
+    refresh_rapt(&app, &state).await
+}
+
+async fn refresh_rapt(app: &AppHandle, state: &AppState) -> Result<RaptDashboard, rapt::RaptError> {
+    let token = state.token().ok_or(rapt::RaptError::SignedOut)?;
+    let credentials = credentials::load_rapt_credentials()
+        .map_err(|_| rapt::RaptError::CredentialStore)?
+        .ok_or(rapt::RaptError::NotConnected)?;
+    let controllers = state.rapt.temperature_controllers(&credentials).await?;
+    rapt_dashboard(app, state, &token, controllers).await
+}
+
+#[tauri::command]
+async fn assign_rapt_controller(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    controller: rapt::TemperatureController,
+    batch_id: Option<String>,
+) -> Result<(), rapt::RaptError> {
+    let _guard = state.rapt_refresh.lock().await;
+    if uuid::Uuid::parse_str(&controller.id).is_err() {
+        return Err(rapt::RaptError::ControllerNotFound);
+    }
+    let token = state.token().ok_or(rapt::RaptError::SignedOut)?;
+    if let Err(error) = state
+        .api
+        .assign_rapt_controller(&token, &controller, batch_id.as_deref())
+        .await
+    {
+        return Err(map_rapt_api_error(&app, &state, &error));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn rapt_connection_status(state: State<'_, AppState>) -> Result<bool, rapt::RaptError> {
+    if state.token().is_none() {
+        return Err(rapt::RaptError::SignedOut);
+    }
+    credentials::load_rapt_credentials()
+        .map(|credentials| credentials.is_some())
+        .map_err(|_| rapt::RaptError::CredentialStore)
+}
+
+#[tauri::command]
+async fn disconnect_rapt(state: State<'_, AppState>) -> Result<(), rapt::RaptError> {
+    let _guard = state.rapt_refresh.lock().await;
+    if state.token().is_none() {
+        return Err(rapt::RaptError::SignedOut);
+    }
+    credentials::clear_rapt_credentials().map_err(|_| rapt::RaptError::CredentialStore)?;
+    state.rapt.clear_token();
+    Ok(())
 }
 
 #[tauri::command]
@@ -695,12 +908,76 @@ fn start_background_sync(app: AppHandle) {
                 skipped += 1;
                 continue;
             }
+
             skipped = 0;
             let has_work = state.token().is_some()
                 && (!state.queue.lock().unwrap().is_empty()
                     || !state.scales.lock().unwrap().due().is_empty());
             if has_work {
                 flush(&app).await;
+            }
+        }
+    });
+}
+
+fn rapt_poll_delay(failures: u32) -> Duration {
+    RAPT_POLL_INTERVAL * (1 << failures.min(4))
+}
+
+#[cfg(test)]
+mod rapt_poll_tests {
+    use super::*;
+
+    #[test]
+    fn polling_is_once_per_minute_and_backs_off_after_failures() {
+        assert_eq!(rapt_poll_delay(0), Duration::from_secs(60));
+        assert_eq!(rapt_poll_delay(1), Duration::from_secs(120));
+        assert_eq!(rapt_poll_delay(10), Duration::from_secs(960));
+    }
+}
+
+fn start_rapt_polling(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut failures = 0;
+        loop {
+            tokio::time::sleep(rapt_poll_delay(failures)).await;
+            let state = app.state::<AppState>();
+            if state.token().is_none() {
+                failures = 0;
+                continue;
+            }
+            let Ok(_guard) = state.rapt_refresh.try_lock() else {
+                continue;
+            };
+            let result = refresh_rapt(&app, &state).await;
+            match result {
+                Ok(dashboard) => {
+                    failures = if dashboard.sync_error.is_some() {
+                        failures.saturating_add(1)
+                    } else {
+                        0
+                    };
+                    let _ = app.emit(
+                        "connect://rapt-refresh",
+                        RaptRefreshEvent {
+                            dashboard: Some(dashboard),
+                            error: None,
+                        },
+                    );
+                }
+                Err(rapt::RaptError::NotConnected | rapt::RaptError::SignedOut) => {
+                    failures = 0;
+                }
+                Err(error) => {
+                    failures = failures.saturating_add(1);
+                    let _ = app.emit(
+                        "connect://rapt-refresh",
+                        RaptRefreshEvent {
+                            dashboard: None,
+                            error: Some(error),
+                        },
+                    );
+                }
             }
         }
     });
@@ -730,8 +1007,7 @@ pub fn run() {
             let queue = UploadQueue::load(files.queue_path()).map_err(std::io::Error::other)?;
             let devices =
                 DeviceRegistry::load(files.devices_path()).map_err(std::io::Error::other)?;
-            let scales =
-                ScaleRegistry::load(files.scales_path()).map_err(std::io::Error::other)?;
+            let scales = ScaleRegistry::load(files.scales_path()).map_err(std::io::Error::other)?;
             let token = credentials::load_token().unwrap_or_else(|error| {
                 eprintln!("{error}");
                 None
@@ -739,6 +1015,8 @@ pub fn run() {
             let settings = files.load_settings();
             app.manage(AppState {
                 api: ApiClient::new(),
+                rapt: rapt::RaptApiClient::default(),
+                rapt_refresh: tokio::sync::Mutex::new(()),
                 files,
                 token: Mutex::new(token),
                 queue: Mutex::new(queue),
@@ -764,6 +1042,7 @@ pub fn run() {
                 }
             }
             start_background_sync(app.handle().clone());
+            start_rapt_polling(app.handle().clone());
             start_wifi_receiver(app.handle());
             start_bluetooth_scanner(app.handle());
             update::start_update_checks(app.handle().clone());
@@ -802,6 +1081,12 @@ pub fn run() {
             rename_scale,
             forget_scale,
             connect_taproom,
+            discover_onvif_cameras,
+            connect_rapt,
+            connect_rapt_controllers,
+            assign_rapt_controller,
+            rapt_connection_status,
+            disconnect_rapt,
             wifi_receiver,
             bluetooth_scanner,
             restart_bluetooth,

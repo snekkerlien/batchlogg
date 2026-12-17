@@ -1,3 +1,5 @@
+import { kegScaleBatteryPercent } from "./model.js";
+
 // Keg scales sit under a taproom keg or gas cylinder. Connect sends their weight to Batchlogg,
 // which works out how much is left from the container's empty weight.
 const PREVIEW_CONTAINERS = [
@@ -21,7 +23,7 @@ function element(tag, className, text) {
   return node;
 }
 
-export function createKegScales({ root, t, invoke, desktop, locale, formatTemperature, formatVoltage, formatAge }) {
+export function createKegScales({ root, t, invoke, desktop, locale, formatTemperature, formatAge }) {
   const list = root.querySelector("#keg-scales");
   const count = root.querySelector("#keg-scales-count");
   const empty = root.querySelector("#keg-scales-empty");
@@ -73,7 +75,10 @@ export function createKegScales({ root, t, invoke, desktop, locale, formatTemper
       const { latest } = scale;
       ref.weight.textContent = formatWeight(latest.weightKg);
       ref.temperature.textContent = typeof latest.temperatureC === "number" ? formatTemperature(latest.temperatureC) : missing;
-      ref.battery.textContent = typeof latest.batteryV === "number" ? formatVoltage(latest.batteryV) : missing;
+      const batteryPercent = kegScaleBatteryPercent(latest.batteryV);
+      ref.battery.textContent = batteryPercent === null
+        ? missing
+        : new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 0 }).format(batteryPercent / 100);
       ref.lastSeen.textContent = formatAge(Math.max(0, (now - latest.atMs) / 1000));
     }
   }
@@ -172,7 +177,7 @@ export function createKegScales({ root, t, invoke, desktop, locale, formatTemper
 
       const weight = stat("kegScaleWeight");
       const temperature = stat("temperature");
-      const battery = stat("battery");
+      const battery = stat("kegScaleBatteryEstimate");
       const lastSeen = stat("lastSeen");
       const stats = element("dl", "stats");
       stats.append(weight.wrapper, temperature.wrapper, battery.wrapper, lastSeen.wrapper);

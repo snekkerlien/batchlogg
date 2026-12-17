@@ -1,9 +1,13 @@
 use crate::queue::QueuedReading;
+use crate::rapt::{RaptAssignment, TelemetryUploadResult, TemperatureController};
 use crate::scales::ScaleUpload;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::time::Duration;
 
+#[cfg(debug_assertions)]
+const DEFAULT_API_URL: &str = "http://localhost:3000";
+#[cfg(not(debug_assertions))]
 const DEFAULT_API_URL: &str = "https://batchlogg.com";
 const API_VERSION: u64 = 1;
 
@@ -22,6 +26,8 @@ pub enum ApiError {
     UnsupportedVersion,
     CredentialStore,
     BrewcamUnavailable,
+    RaptControllerAssigned,
+    RaptBatchInactive,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,6 +125,8 @@ pub fn classify_status(status: u16, message: &str) -> ApiError {
         401 => ApiError::SignedOut,
         403 if message.contains("Pro") => ApiError::RequiresPro,
         403 => ApiError::Restricted,
+        400 if message == "Choose an active batch." => ApiError::RaptBatchInactive,
+        409 if message.contains("RAPT controller is assigned") => ApiError::RaptControllerAssigned,
         409 => ApiError::TooManyComputers,
         _ => ApiError::Server,
     }
@@ -301,6 +309,50 @@ impl ApiClient {
         serde_json::from_value(body).map_err(|_| ApiError::Server)
     }
 
+    pub async fn rapt_assignments(&self, token: &str) -> Result<Vec<RaptAssignment>, ApiError> {
+        let body = self
+            .send(
+                self.http
+                    .get(self.url("/api/connect/rapt/assignments"))
+                    .bearer_auth(token),
+            )
+            .await?;
+        let assignments = body.get("assignments").cloned().ok_or(ApiError::Server)?;
+        serde_json::from_value(assignments).map_err(|_| ApiError::Server)
+    }
+
+    pub async fn assign_rapt_controller(
+        &self,
+        token: &str,
+        controller: &TemperatureController,
+        batch_id: Option<&str>,
+    ) -> Result<(), ApiError> {
+        self.send(
+            self.http
+                .post(self.url("/api/connect/rapt/assignments"))
+                .bearer_auth(token)
+                .json(&json!({ "controller": controller, "batchId": batch_id })),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    pub async fn upload_rapt_telemetry(
+        &self,
+        token: &str,
+        controllers: &[TemperatureController],
+    ) -> Result<TelemetryUploadResult, ApiError> {
+        let body = self
+            .send(
+                self.http
+                    .post(self.url("/api/connect/rapt/telemetry"))
+                    .bearer_auth(token)
+                    .json(&json!({ "controllers": controllers })),
+            )
+            .await?;
+        serde_json::from_value(body).map_err(|_| ApiError::Server)
+    }
+
     pub async fn start_brewcam(
         &self,
         token: &str,
@@ -451,6 +503,17 @@ mod tests {
         assert_eq!(
             classify_status(403, "Account restricted"),
             ApiError::Restricted
+        );
+        assert_eq!(
+            classify_status(400, "Choose an active batch."),
+            ApiError::RaptBatchInactive
+        );
+        assert_eq!(
+            classify_status(
+                409,
+                "This RAPT controller is assigned to another Batchlogg account."
+            ),
+            ApiError::RaptControllerAssigned
         );
         assert_eq!(classify_status(409, ""), ApiError::TooManyComputers);
         assert_eq!(classify_status(503, ""), ApiError::Server);

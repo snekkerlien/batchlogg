@@ -141,6 +141,12 @@ export function formatVoltage(volts, locale) {
   return `${value} V`;
 }
 
+// KS-1 reports Li-ion cell voltage, not a measured state of charge.
+export function kegScaleBatteryPercent(volts) {
+  if (typeof volts !== "number" || !Number.isFinite(volts)) return null;
+  return Math.round(Math.max(0, Math.min(1, (volts - 3.0) / 1.2)) * 100);
+}
+
 export function formatAge(seconds, strings) {
   if (seconds < 60) return translate(strings, "secondsAgo", { n: Math.max(0, Math.round(seconds)) });
   return translate(strings, "minutesAgo", { n: Math.floor(seconds / 60) });

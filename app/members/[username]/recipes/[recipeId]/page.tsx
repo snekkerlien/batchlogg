@@ -12,6 +12,15 @@ import RecipePresentation from "@/app/components/RecipePresentation";
 import StartPublicRecipeButton from "@/app/components/StartPublicRecipeButton";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import TranslatedText from "@/app/components/TranslatedText";
+import { getPublicRecipeMetadata } from "@/lib/seo/publicRecipeMetadata";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: { username: string; recipeId: string };
+}) {
+  return getPublicRecipeMetadata(params.recipeId, params.username);
+}
 
 export default async function RecipeNotesPage({
   params,

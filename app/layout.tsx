@@ -6,6 +6,9 @@ import Background from "./Background";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://batchlogg.com"),
+  verification: process.env.GOOGLE_SITE_VERIFICATION?.trim()
+    ? { google: process.env.GOOGLE_SITE_VERIFICATION.trim() }
+    : undefined,
   applicationName: "Batchlogg",
   title: {
     default: "Batchlogg",

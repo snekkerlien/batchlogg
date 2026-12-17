@@ -552,6 +552,29 @@ h3 {
   gap: 1rem;
 }
 
+#rapt-card {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#rapt-card .devices {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#rapt-card .card-head {
+  flex-wrap: wrap;
+}
+
+#rapt-card .device {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+#rapt-card select {
+  max-width: 100%;
+}
+
 .brewcam-slots {
   display: grid;
   gap: 1rem;

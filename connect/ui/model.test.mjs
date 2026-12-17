@@ -16,6 +16,7 @@ import {
   formatGravityUnit,
   formatSyncAge,
   formatTemperatureUnit,
+  kegScaleBatteryPercent,
   parseSession,
   serializeSession,
   validateLogin,
@@ -78,6 +79,18 @@ test("API error codes map to translated messages", () => {
 test("formatAge switches from seconds to minutes", () => {
   assert.equal(formatAge(42, STRINGS.en), "42 s ago");
   assert.equal(formatAge(610, STRINGS.nb), "for 10 min siden");
+});
+
+test("KegScale battery estimates are bounded and missing readings stay missing", () => {
+  assert.equal(kegScaleBatteryPercent(3.0), 0);
+  assert.equal(kegScaleBatteryPercent(3.6), 50);
+  assert.equal(kegScaleBatteryPercent(3.972), 81);
+  assert.equal(kegScaleBatteryPercent(4.2), 100);
+  assert.equal(kegScaleBatteryPercent(2.8), 0);
+  assert.equal(kegScaleBatteryPercent(4.3), 100);
+  for (const value of [null, undefined, NaN, Infinity, "3.6"]) {
+    assert.equal(kegScaleBatteryPercent(value), null);
+  }
 });
 
 test("the last upload timer shows whole hours, minutes, and seconds in both languages", () => {
