@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const cardClassName =
   "rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-left sm:p-6";
 const installerUrl =
-  "https://github.com/snekkerlien/batchlogg/releases/download/connect-v0.1.0/Batchlogg-Connect-Windows-x64.exe";
+  "https://github.com/snekkerlien/batchlogg/releases/download/connect-updates/Batchlogg-Connect-Windows-x64.exe";
 
 export default function ConnectPage() {
   return (
