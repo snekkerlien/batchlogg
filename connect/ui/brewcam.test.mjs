@@ -81,7 +81,7 @@ async function setup(t, respond) {
       return respond(command);
     },
   });
-  const [, , , , batch, , previewActions, , shareActions, status] =
+  const [, , , , , batch, , previewActions, , shareActions, status] =
     elements.get("#brewcam-slots").children[0].children;
   await previewActions.children[0].events.click();
   batch.value = "batch";
@@ -91,6 +91,103 @@ async function setup(t, respond) {
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function setupNetwork(t, startBridge) {
+  const elements = new Map(
+    ["#brewcam-slots", "#brewcam-add", "#brewcam-limit", "#brewcam-status"]
+      .map((selector) => [selector, new Element()])
+  );
+  const track = new Element();
+  track.kind = "video";
+  track.stop = t.mock.fn();
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+  const peers = [];
+  for (const [key, value] of Object.entries({
+    document: { createElement: () => new Element() },
+    Option: class {},
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    RTCPeerConnection: class {
+      iceGatheringState = "complete";
+      localDescription = { sdp: "test-offer" };
+      constructor() { peers.push(this); }
+      addTransceiver() {}
+      async createOffer() { return {}; }
+      async setLocalDescription() {}
+      async setRemoteDescription() { this.ontrack({ track, streams: [stream] }); }
+      close() { this.closed = true; }
+    },
+  })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  const calls = [];
+  createBrewCam({
+    root: { querySelector: (selector) => elements.get(selector) },
+    t: (key) => key,
+    getBatches: () => [{ id: "batch", name: "Batch" }],
+    networkCameras: true,
+    invoke: async (command, args) => {
+      calls.push({ command, args });
+      if (command === "start_camera_bridge") return startBridge();
+      if (command === "camera_bridge_offer") return "test-answer";
+      if (command === "brewcam_start") return "share";
+      if (command === "brewcam_offer") return {};
+    },
+  });
+  const [, , camera, fields, , batch, video, buttons, , shareButtons] =
+    elements.get("#brewcam-slots").children[0].children;
+  const [, , address, , username, , password] = fields.children;
+  camera.value = "__network_camera__";
+  camera.events.change();
+  address.value = "rtsp://192.168.1.5/live";
+  username.value = "camera-user";
+  password.value = "camera-password";
+  return { batch, buttons, calls, password, peers, shareButtons, track, video };
+}
+
+test("network camera preview negotiates locally and stops its bridge", async (t) => {
+  const { buttons, calls, password, peers, track, video } =
+    setupNetwork(t, async () => ({ id: "bridge" }));
+  await buttons.children[0].events.click();
+  assert.equal(password.value, "");
+  assert.equal(video.srcObject.getVideoTracks()[0], track);
+  assert.deepEqual(calls.map((call) => call.command), ["start_camera_bridge", "camera_bridge_offer"]);
+  assert.deepEqual(calls[1].args, { id: "bridge", offer: "test-offer" });
+  buttons.children[1].events.click();
+  await settle();
+  assert.equal(peers[0].closed, true);
+  assert.equal(track.stop.mock.callCount(), 1);
+  assert.equal(calls.at(-1).command, "stop_camera_bridge");
+});
+
+test("cancelling while a bridge starts stops the eventual bridge", async (t) => {
+  let resolveBridge;
+  const { buttons, calls, password } =
+    setupNetwork(t, () => new Promise((resolve) => { resolveBridge = resolve; }));
+  const starting = buttons.children[0].events.click();
+  assert.equal(password.value, "");
+  buttons.children[1].events.click();
+  resolveBridge({ id: "late-bridge" });
+  await starting;
+  assert.deepEqual(calls.map((call) => call.command), ["start_camera_bridge", "stop_camera_bridge"]);
+  assert.equal(calls[1].args.id, "late-bridge");
+});
+
+test("a network camera can be shared with a batch and stopped", async (t) => {
+  const { batch, buttons, calls, shareButtons } =
+    setupNetwork(t, async () => ({ id: "bridge" }));
+  await buttons.children[0].events.click();
+  batch.value = "batch";
+  batch.events.change();
+  await shareButtons.children[0].events.click();
+  assert.ok(calls.some((call) => call.command === "brewcam_start" && call.args.batchId === "batch"));
+  shareButtons.children[1].events.click();
+  buttons.children[1].events.click();
+  await settle();
+  assert.ok(calls.some((call) => call.command === "brewcam_stop"));
+  assert.ok(calls.some((call) => call.command === "stop_camera_bridge"));
+});
 
 test("a failed offer check and heartbeat preserve the share and the heartbeat retries", async (t) => {
   let offers = 0;

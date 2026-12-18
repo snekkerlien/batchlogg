@@ -67,7 +67,7 @@ export default function ConnectPage() {
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-white/85">
                 <li><TranslatedText text="Tilt and Tilt Pro (Bluetooth)" /></li>
                 <li><TranslatedText text="iSpindel and GravityMon (Wi-Fi)" /></li>
-                <li><TranslatedText text="Up to four USB cameras (BrewCam)" /></li>
+                <li><TranslatedText text="Up to four USB or compatible RTSP cameras (BrewCam; RTSP is experimental)" /></li>
               </ul>
               <p className="mt-2 text-sm leading-6 text-white/70">
                 <TranslatedText text="Connect also accepts gravity readings from devices that send Brewfather Custom Stream data over Wi-Fi." />
@@ -81,7 +81,7 @@ export default function ConnectPage() {
                 <TranslatedText text="Live BrewCam video" />
               </h3>
               <p className="mt-2 text-sm leading-6 text-white/70">
-                <TranslatedText text="Share live video from up to four USB cameras across your batches. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections. It is never stored or recorded." />
+                <TranslatedText text="Share live video from up to four USB or compatible RTSP cameras across your batches. RTSP support is experimental and requires manual setup. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections. It is never stored or recorded." />
               </p>
             </div>
             <div className={cardClassName}>

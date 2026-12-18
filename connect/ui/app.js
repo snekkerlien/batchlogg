@@ -130,6 +130,7 @@ const brewcam = createBrewCam({
   t,
   invoke,
   getBatches: () => state.batches,
+  networkCameras: Boolean(desktop),
 });
 const onvifDiscover = document.getElementById("onvif-discover");
 onvifDiscover.addEventListener("click", async () => {

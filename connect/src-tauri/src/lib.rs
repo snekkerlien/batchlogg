@@ -1,5 +1,6 @@
 pub mod api;
 pub mod bluetooth;
+pub mod camera_bridge;
 pub mod credentials;
 pub mod devices;
 pub mod kegscale;
@@ -97,6 +98,7 @@ struct AppState {
     wifi: Mutex<WifiReceiverStatus>,
     bluetooth: Mutex<bluetooth::ScannerStatus>,
     scanner: Mutex<Option<bluetooth::Scanner>>,
+    camera_bridges: camera_bridge::CameraBridges,
     settings: Mutex<Settings>,
     sync: Mutex<SyncStatus>,
     flushing: AtomicBool,
@@ -118,6 +120,9 @@ impl AppState {
     /// they are discarded rather than uploaded later under someone else's sign-in.
     fn sign_out_locally(&self) {
         *self.token.lock().unwrap() = None;
+        if self.camera_bridges.stop_all().is_err() {
+            eprintln!("Could not stop the camera bridge on sign-out.");
+        }
         let _ = credentials::clear_token();
         self.rapt.clear_token();
         if let Err(error) = credentials::clear_rapt_credentials() {
@@ -575,6 +580,55 @@ async fn discover_onvif_cameras(state: State<'_, AppState>) -> Result<Vec<String
 }
 
 #[tauri::command]
+async fn start_camera_bridge(
+    app: AppHandle,
+    address: String,
+    username: String,
+    password: String,
+) -> Result<camera_bridge::BridgeAccess, String> {
+    let binary = app
+        .path()
+        .resource_dir()
+        .map_err(|_| "cameraBridgeFailed")?
+        .join("binaries")
+        .join("mediamtx.exe");
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let token = state.token.lock().map_err(|_| "cameraBridgeFailed")?;
+        if token.is_none() {
+            return Err("signedOut");
+        }
+        state
+            .camera_bridges
+            .start(&binary, &address, &username, &password)
+    })
+    .await
+    .map_err(|_| "cameraBridgeFailed".to_string())?
+    .map_err(str::to_owned)
+}
+
+#[tauri::command]
+fn stop_camera_bridge(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.camera_bridges.stop(&id).map_err(str::to_owned)
+}
+
+#[tauri::command]
+async fn camera_bridge_offer(
+    state: State<'_, AppState>,
+    id: String,
+    offer: String,
+) -> Result<String, String> {
+    if state.token().is_none() {
+        return Err("signedOut".into());
+    }
+    state
+        .camera_bridges
+        .offer(&id, &offer)
+        .await
+        .map_err(str::to_owned)
+}
+
+#[tauri::command]
 async fn connect_rapt(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -1025,6 +1079,7 @@ pub fn run() {
                 wifi: Mutex::new(WifiReceiverStatus::default()),
                 bluetooth: Mutex::new(bluetooth::ScannerStatus::default()),
                 scanner: Mutex::new(None),
+                camera_bridges: camera_bridge::CameraBridges::default(),
                 settings: Mutex::new(settings),
                 sync: Mutex::new(SyncStatus {
                     online: true,
@@ -1082,6 +1137,9 @@ pub fn run() {
             forget_scale,
             connect_taproom,
             discover_onvif_cameras,
+            start_camera_bridge,
+            stop_camera_bridge,
+            camera_bridge_offer,
             connect_rapt,
             connect_rapt_controllers,
             assign_rapt_controller,
