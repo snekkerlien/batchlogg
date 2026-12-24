@@ -96,7 +96,7 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
     throw new Error("Backup metadata and profile must be JSON objects");
   }
   const version = metadataValue.format_version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) {
     throw new Error("Unsupported backup format. Please upload a Batchlog backup.");
   }
 
@@ -149,6 +149,9 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
   }
   if (version >= 8) {
     files.batch_temperatures = "batch_temperatures.json";
+  }
+  if (version >= 9) {
+    files.taproom_keg_history = "taproom_keg_history.json";
   }
 
   const rows: Record<string, JsonRecord[]> = {};
@@ -581,19 +584,18 @@ export async function POST(request: Request) {
     await insertRows(serviceRole, "batch_aging_tastings", rows.batch_aging_tastings ?? [], user.id, processed);
     await insertRows(serviceRole, "kegs", rows.kegs ?? [], user.id, processed);
     await insertRows(serviceRole, "shopping_list_items", rows.shopping_list_items ?? [], user.id, processed);
-    await insertRows(
-      serviceRole,
-      "taproom_containers",
-      (rows.taproom_containers ?? []).map((container) => ({
-        ...container,
-        batch_id:
-          typeof container.batch_id === "string" && batchIds.has(container.batch_id)
-            ? container.batch_id
-            : null,
-      })),
-      user.id,
-      processed
-    );
+    for (const table of ["taproom_containers", "taproom_keg_history"]) {
+      await insertRows(
+        serviceRole,
+        table,
+        (rows[table] ?? []).map((row) => ({
+          ...row,
+          batch_id: typeof row.batch_id === "string" && batchIds.has(row.batch_id) ? row.batch_id : null,
+        })),
+        user.id,
+        processed
+      );
+    }
 
     const bookmarkRows = rows.forum_bookmarks ?? [];
     const topicIds = [...new Set(bookmarkRows.flatMap((row) =>

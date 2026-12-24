@@ -13,6 +13,7 @@ import BatchRecipeCard, {
   type BatchRecipeDetails,
 } from "@/app/kar/[id]/BatchRecipeCard";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
+import { useFeatureVisibility } from "@/lib/features/useFeatureVisibility";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { translateBatchError } from "@/lib/i18n/apiErrors";
 import SGReadingsList from "@/app/components/SGReadingsList";
@@ -157,6 +158,7 @@ export default function BatchInsightsPage() {
   const [batchNotes, setBatchNotes] = useState<BatchNote[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { taproom: taproomVisible } = useFeatureVisibility();
 
   useEffect(() => {
     let active = true;
@@ -579,9 +581,19 @@ export default function BatchInsightsPage() {
             </section>
 
             <section className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
-              <h2 className="text-lg font-semibold text-green-200">
-                {t("Packaging")}
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold text-green-200">
+                  {t("Packaging")}
+                </h2>
+                {taproomVisible && (batch.packaging_method === "Keg" || (numberOrNull(batch.keg_volume_l) ?? 0) > 0) && (
+                  <Link
+                    href={`/taproom?batch=${encodeURIComponent(batchId)}`}
+                    className="rounded-lg border border-green-500/50 bg-green-800/60 px-4 py-2 text-sm font-semibold hover:bg-green-700"
+                  >
+                    {t("Open in the Taproom")}
+                  </Link>
+                )}
+              </div>
               <dl className="mt-4 grid gap-3 sm:grid-cols-2">
                 <Comparison
                   label="Method"

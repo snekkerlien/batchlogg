@@ -5,11 +5,33 @@ import { checkConnectAccess } from "@/lib/connect/auth";
 import { isUuid } from "@/lib/connect/readings";
 import { isFeatureEnabled } from "@/lib/features/toggles";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { DEFAULT_GLASS_SIZE_L } from "@/lib/taproom/pours";
 
 type ServiceRole = ReturnType<typeof supabaseServer>["serviceRole"];
 
 export const CONTAINER_COLUMNS =
   "id, kind, name, status, capacity, remaining, tare_weight_kg, gas_type, batch_id, beer_name, abv, tap_number, filled_at, tapped_at, level_source, level_updated_at, created_at, updated_at";
+
+export const SETTINGS_COLUMNS =
+  "glass_size_l, tap_list_name, tap_list_enabled, tap_list_token, guests_can_pour";
+
+export type TaproomSettings = {
+  glassSize: number;
+  tapListName: string;
+  tapListEnabled: boolean;
+  tapListToken: string | null;
+  guestsCanPour: boolean;
+};
+
+export function toTaproomSettings(row: Record<string, unknown> | null): TaproomSettings {
+  return {
+    glassSize: Number(row?.glass_size_l ?? DEFAULT_GLASS_SIZE_L),
+    tapListName: typeof row?.tap_list_name === "string" ? row.tap_list_name : "",
+    tapListEnabled: row?.tap_list_enabled === true,
+    tapListToken: typeof row?.tap_list_token === "string" ? row.tap_list_token : null,
+    guestsCanPour: row?.guests_can_pour === true,
+  };
+}
 
 /** Signs in the request and hides the Taproom API until the feature is rolled out. */
 export async function authorizeTaproomRequest() {

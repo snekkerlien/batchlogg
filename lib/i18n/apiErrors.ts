@@ -108,6 +108,16 @@ export const TAPROOM_ERROR_KEYS: Record<string, string> = Object.fromEntries([
   "Tap numbers must be whole numbers from 1 to 99",
   "Choose a valid scale",
   "The keg was saved, but the scale could not be changed",
+  "Choose a valid glass size",
+  "This keg is empty",
+  "This keg is no longer on tap",
+  "Could not save the pour",
+  "Could not undo the pour",
+  "This pour can no longer be undone",
+  "Could not load the keg history",
+  "Could not remove the keg from the history",
+  "Could not load the tap list",
+  "Too many glasses were logged. Please wait a few minutes.",
   "Batchlogg Connect requires Pro.",
 ].map((key) => [key, key]));
 

@@ -97,6 +97,8 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
   useSupabaseSessionSync();
   const pathname = usePathname();
   const isBannedPage = pathname === "/banned";
+  // The tap list is made for guests and tablets by the taps, so it has no site messages.
+  const isTapList = pathname.startsWith("/taplist/");
   const [desktopActionError, setDesktopActionError] = useState("");
   const [reducedMotion, setReducedMotion] = useState(true);
   const mainContentRef = useRef<HTMLDivElement>(null);
@@ -304,8 +306,8 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
           </Suspense>
         )}
         <div className="site-banners relative z-[80] mx-auto max-w-3xl space-y-2 px-3 pt-2 empty:hidden">
-          {!isBannedPage && <SiteAnnouncementBanner />}
-          {!isBannedPage && pathname !== "/" && pathname !== "/install" && <SiteStatusBanner />}
+          {!isBannedPage && !isTapList && <SiteAnnouncementBanner />}
+          {!isBannedPage && !isTapList && pathname !== "/" && pathname !== "/install" && <SiteStatusBanner />}
           {!isBannedPage && <MuteCountdownBanner />}
           {desktopActionError && (
             <p role="alert" className="rounded-lg bg-red-950/80 p-3 text-center text-sm text-red-200">
@@ -315,7 +317,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
         </div>
         {!isBannedPage && (
           <>
-            <ChangelogNotice />
+            {!isTapList && <ChangelogNotice />}
             <Toaster
               position="top-center"
               toastOptions={{

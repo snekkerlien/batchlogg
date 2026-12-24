@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { ebcToHex } from "@/app/components/BeerColorGlass";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import FermentationBubbles from "@/app/components/FermentationBubbles";
+import KegGraphic, { DEFAULT_BEER_COLOR } from "@/app/components/KegGraphic";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import PageLoading from "@/app/components/PageLoading";
@@ -18,9 +19,14 @@ import {
   isRunningLow,
   KEG_SIZE_PRESETS_L,
   MAX_TAPROOM_CONTAINERS,
+  remainingFromScale,
   type ContainerKind,
   type GasType,
 } from "@/lib/taproom/containers";
+import { GLASS_SIZES_L } from "@/lib/taproom/pours";
+import type { TaproomSettings } from "@/lib/taproom/server";
+import KegHistory from "./KegHistory";
+import TapListDialog from "./TapListDialog";
 
 type Container = {
   id: string;
@@ -48,6 +54,8 @@ type Batch = {
   ebc: number | null;
   beer_style: string | null;
   keg_volume_l: number | null;
+  packaged_volume_l: number | null;
+  packaging_method: string | null;
   status: string | null;
   packaged_at: string | null;
 };
@@ -75,9 +83,24 @@ type Draft = {
   scale_id: string;
 };
 
-type Editor = { id: string | null; kind: ContainerKind; draft: Draft };
+type Pour = {
+  id: string;
+  container_id: string;
+  amount_l: number;
+  by_guest: boolean;
+  created_at: string;
+};
 
-const DEFAULT_BEER_COLOR = "#D9921E";
+type Notice = { text: string; pourId?: string; failed?: boolean };
+
+/** filling is true while an empty keg is being filled again from the new keg form. */
+type Editor = { id: string | null; kind: ContainerKind; filling?: boolean; draft: Draft };
+
+const DISMISSED_KEY = "batchlogg-taproom-hidden-batches";
+const NOTICE_MS = 8_000;
+const SUGGESTION_DAYS = 30;
+// A scale reports every few minutes, so a fresh weight already includes the last glass.
+const FRESH_WEIGHT_MS = 15 * 60_000;
 const BUTTON_LIFT =
   "shadow-md shadow-black/20 transition-[transform,box-shadow,background-color] duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-black/30 active:translate-y-0 active:scale-[0.98] active:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100";
 const SECONDARY_BUTTON = `rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_LIFT}`;
@@ -114,37 +137,20 @@ function toDraft(container: Container, scales: Scale[]): Draft {
   };
 }
 
+function wasKegged(batch: Batch) {
+  return Number(batch.keg_volume_l) > 0 || batch.packaging_method === "Keg";
+}
+
+/** How much of a kegged batch fits in a keg of this size. */
+function keggedAmount(batch: Batch, capacity: number) {
+  const kegged = Number(batch.keg_volume_l) || (wasKegged(batch) ? Number(batch.packaged_volume_l) : 0);
+  return kegged > 0 ? Math.min(kegged, capacity) : capacity;
+}
+
 function nextFreeTap(containers: Container[]) {
   const used = new Set(containers.map((container) => container.tap_number));
   for (let tap = 1; tap <= 99; tap += 1) if (!used.has(tap)) return String(tap);
   return "";
-}
-
-function KegGraphic({ percent, color, label }: { percent: number; color: string; label: string }) {
-  const clipId = useId();
-  const liquidTop = 14 + (66 * (100 - percent)) / 100;
-  return (
-    <svg role="img" aria-label={label} viewBox="0 0 64 88" className="h-20 w-14 shrink-0">
-      <defs>
-        <clipPath id={clipId}>
-          <rect x="10" y="12" width="44" height="70" rx="7" />
-        </clipPath>
-      </defs>
-      <rect x="22" y="2" width="20" height="8" rx="2" className="fill-zinc-500" />
-      <rect x="29" y="0" width="6" height="4" rx="1" className="fill-zinc-400" />
-      <rect x="10" y="12" width="44" height="70" rx="7" className="fill-zinc-800/80" />
-      <g clipPath={`url(#${clipId})`}>
-        <rect x="10" y={liquidTop} width="44" height={82 - liquidTop} fill={color} opacity="0.92" />
-        {percent > 2 && (
-          <rect x="10" y={liquidTop} width="44" height="3" fill="#FFF8E7" opacity="0.75" />
-        )}
-      </g>
-      <rect x="10" y="12" width="44" height="70" rx="7" fill="none" className="stroke-zinc-300/70" strokeWidth="2" />
-      <line x1="10" y1="30" x2="54" y2="30" className="stroke-zinc-300/35" strokeWidth="2" />
-      <line x1="10" y1="64" x2="54" y2="64" className="stroke-zinc-300/35" strokeWidth="2" />
-      <rect x="16" y="15" width="4" height="62" rx="2" fill="#FFFFFF" opacity="0.08" />
-    </svg>
-  );
 }
 
 /** Marks a level that came from a keg scale rather than from the user. */
@@ -188,7 +194,7 @@ function GasGraphic({ percent, low, label }: { percent: number; low: boolean; la
 }
 
 export default function TaproomClient() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const hasProAccess = useProAccess();
   const [containers, setContainers] = useState<Container[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -200,6 +206,15 @@ export default function TaproomClient() {
   const [editorError, setEditorError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [settings, setSettings] = useState<TaproomSettings | null>(null);
+  const [recentPours, setRecentPours] = useState<Pour[]>([]);
+  const [emptiedBatchIds, setEmptiedBatchIds] = useState<string[]>([]);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [pouringId, setPouringId] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [tapListOpen, setTapListOpen] = useState(false);
+  const [grossWeight, setGrossWeight] = useState("");
+  const requestedBatch = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -211,6 +226,9 @@ export default function TaproomClient() {
       setBatches(body.batches ?? []);
       setLabelUrls(body.labelUrls ?? {});
       setScales(body.scales ?? []);
+      setSettings(body.settings ?? null);
+      setRecentPours(body.recentPours ?? []);
+      setEmptiedBatchIds(body.emptiedBatchIds ?? []);
     } catch (error) {
       setLoadError(
         translateApiError(
@@ -257,6 +275,29 @@ export default function TaproomClient() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [editor, confirmDelete, saving]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(DISMISSED_KEY) ?? "[]");
+      if (Array.isArray(saved)) setDismissed(saved.filter((id) => typeof id === "string"));
+    } catch (error) {
+      console.error("Could not load hidden suggestions", error);
+    }
+    // A finished batch links here with ?batch= to go straight into a keg.
+    const url = new URL(window.location.href);
+    const batchId = url.searchParams.get("batch");
+    if (batchId) {
+      requestedBatch.current = batchId;
+      url.searchParams.delete("batch");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
+
   const batchById = useMemo(() => new Map(batches.map((batch) => [batch.id, batch])), [batches]);
   const kegs = containers.filter((container) => container.kind === "keg");
   const gas = containers.filter((container) => container.kind === "gas");
@@ -276,6 +317,15 @@ export default function TaproomClient() {
   const lowestGas = gasInUse.length
     ? Math.min(...gasInUse.map((cylinder) => fillPercent(cylinder.remaining, cylinder.capacity)))
     : null;
+  const suggestions = batches.filter(
+    (batch) =>
+      wasKegged(batch) &&
+      batch.packaged_at !== null &&
+      Date.now() - Date.parse(batch.packaged_at) < SUGGESTION_DAYS * 24 * 60 * 60_000 &&
+      !kegs.some((keg) => keg.batch_id === batch.id) &&
+      !emptiedBatchIds.includes(batch.id) &&
+      !dismissed.includes(batch.id)
+  );
   const lowCount = containers.filter((container) => isRunningLow(container)).length;
 
   function beerName(keg: Container) {
@@ -301,32 +351,55 @@ export default function TaproomClient() {
     return t("CO2");
   }
 
-  function openCreate(kind: ContainerKind, status: string) {
+  function newContainerName(kind: ContainerKind) {
     const count = containers.filter((container) => container.kind === kind).length + 1;
+    return `${kind === "keg" ? t("Keg") : t("Gas cylinder")} ${count}`;
+  }
+
+  useEffect(() => {
+    if (loading || !requestedBatch.current) return;
+    const batch = batchById.get(requestedBatch.current);
+    requestedBatch.current = null;
+    if (batch && !emptiedBatchIds.includes(batch.id)) openFill(batch);
+    // Runs once, when the kegs and batches have been loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, batchById, emptiedBatchIds]);
+
+  function openCreate(kind: ContainerKind, status: string, batch?: Batch) {
+    // Filling reuses an empty keg when there is one. The form lets the user choose another.
+    const emptyKeg = kind === "keg" ? emptyKegs[0] : undefined;
+    if (!emptyKeg && atCapacity) {
+      setNotice({ text: t("Your taproom can hold up to 40 kegs and gas cylinders"), failed: true });
+      return;
+    }
+    const capacity = kind === "keg" ? String(emptyKeg?.capacity ?? 19) : "2.6";
     setEditorError("");
+    setGrossWeight("");
     setEditor({
-      id: null,
+      id: emptyKeg?.id ?? null,
       kind,
+      filling: kind === "keg",
       draft: {
-        name: `${kind === "keg" ? t("Keg") : t("Gas cylinder")} ${count}`,
+        name: emptyKeg?.name ?? newContainerName(kind),
         status,
-        capacity: kind === "keg" ? "19" : "2.6",
-        remaining: kind === "keg" ? (status === "empty" ? "0" : "19") : status === "empty" ? "0" : "2.6",
-        tare_weight_kg: "",
+        capacity,
+        remaining: batch ? String(keggedAmount(batch, Number(capacity))) : capacity,
+        tare_weight_kg: emptyKeg?.tare_weight_kg == null ? "" : String(emptyKeg.tare_weight_kg),
         gas_type: "co2",
-        batch_id: "",
-        beer_name: "",
-        abv: "",
+        batch_id: batch?.id ?? "",
+        beer_name: batch?.name?.trim() ?? "",
+        abv: batch?.abv == null ? "" : String(Math.round(Number(batch.abv) * 10) / 10),
         tap_number: kind === "keg" && status === "on_tap" ? nextFreeTap(containers) : "",
-        filled_at: status === "empty" ? "" : today(),
+        filled_at: batch?.packaged_at?.slice(0, 10) || today(),
         tapped_at: kind === "keg" && status === "on_tap" ? today() : "",
-        scale_id: "",
+        scale_id: scales.find((scale) => emptyKeg && scale.container_id === emptyKeg.id)?.id ?? "",
       },
     });
   }
 
   function openEdit(container: Container) {
     setEditorError("");
+    setGrossWeight("");
     setEditor({ id: container.id, kind: container.kind, draft: toDraft(container, scales) });
   }
 
@@ -355,12 +428,12 @@ export default function TaproomClient() {
       return;
     }
     const capacity = Number(editor.draft.capacity) || 0;
-    const kegged = batch.keg_volume_l != null ? Math.min(Number(batch.keg_volume_l), capacity) : capacity;
+    const kegged = keggedAmount(batch, capacity);
     updateDraft({
       batch_id: batch.id,
       beer_name: batch.name?.trim() ?? "",
       abv: batch.abv == null ? "" : String(Math.round(Number(batch.abv) * 10) / 10),
-      ...(Number(editor.draft.remaining) === 0 || !editor.id ? { remaining: String(kegged) } : {}),
+      ...(Number(editor.draft.remaining) === 0 || !editor.id || editor.filling ? { remaining: String(kegged) } : {}),
       ...(editor.draft.status === "empty" ? { status: "filled" } : {}),
       ...(editor.draft.filled_at ? {} : { filled_at: batch.packaged_at?.slice(0, 10) || today() }),
     });
@@ -376,10 +449,131 @@ export default function TaproomClient() {
     });
   }
 
-  function pour(amount: number) {
+  /** Where the beer goes: a new keg, or an empty one that is ready to be filled again. */
+  function chooseKeg(kegId: string) {
     if (!editor) return;
-    const remaining = Math.max(0, (Number(editor.draft.remaining) || 0) - amount);
-    updateDraft({ remaining: String(Math.round(remaining * 100) / 100) });
+    const keg = containers.find((container) => container.id === kegId);
+    const capacity = keg ? String(keg.capacity) : "19";
+    const batch = batchById.get(editor.draft.batch_id);
+    setGrossWeight("");
+    setEditor({
+      ...editor,
+      id: keg?.id ?? null,
+      filling: true,
+      draft: {
+        ...editor.draft,
+        name: keg?.name ?? newContainerName("keg"),
+        capacity,
+        remaining: batch ? String(keggedAmount(batch, Number(capacity))) : capacity,
+        tare_weight_kg: keg?.tare_weight_kg == null ? "" : String(keg.tare_weight_kg),
+        scale_id: scales.find((scale) => keg && scale.container_id === keg.id)?.id ?? "",
+      },
+    });
+  }
+
+  /** Works out what is left from a weight the user has read off an ordinary scale. */
+  function weigh(gross: string, tare: string) {
+    if (!editor) return;
+    setGrossWeight(gross);
+    const amount =
+      gross.trim() && tare.trim() && Number(gross) >= Number(tare)
+        ? remainingFromScale(
+            { kind: editor.kind, capacity: Number(editor.draft.capacity) || 0, tare_weight_kg: Number(tare) },
+            Number(gross)
+          )
+        : null;
+    updateDraft({ tare_weight_kg: tare, ...(amount === null ? {} : { remaining: String(amount) }) });
+  }
+
+  /** Opens the form with a batch that was just kegged, or the keg that already holds it. */
+  function openFill(batch: Batch) {
+    const existing = containers.find((container) => container.batch_id === batch.id);
+    if (existing) {
+      openEdit(existing);
+      return;
+    }
+    openCreate("keg", "filled", batch);
+  }
+
+  function dismissSuggestion(batchId: string) {
+    const next = [...dismissed, batchId].slice(-50);
+    setDismissed(next);
+    try {
+      window.localStorage.setItem(DISMISSED_KEY, JSON.stringify(next));
+    } catch (error) {
+      console.error("Could not remember a hidden suggestion", error);
+    }
+  }
+
+  async function pourGlass(keg: Container) {
+    if (pouringId || !settings) return;
+    setPouringId(keg.id);
+    try {
+      const response = await fetch(`/api/taproom/${keg.id}/pour`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: settings.glassSize }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not save the pour");
+      setLevel(keg.id, body.remaining);
+      setNotice({
+        text: t("Poured {amount} L of {beer}")
+          .replace("{amount}", formatAmount(settings.glassSize))
+          .replace("{beer}", () => beerName(keg)),
+        pourId: body.pourId,
+      });
+      void load();
+    } catch (error) {
+      showNoticeError(error, "Could not save the pour");
+    } finally {
+      setPouringId("");
+    }
+  }
+
+  async function undoPour(pourId: string) {
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/taproom/pours/${pourId}`, { method: "DELETE" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not undo the pour");
+      setLevel(body.containerId, body.remaining);
+      setRecentPours((current) => current.filter((pour) => pour.id !== pourId));
+      void load();
+    } catch (error) {
+      showNoticeError(error, "Could not undo the pour");
+    }
+  }
+
+  function setLevel(id: string, remaining: number) {
+    setContainers((current) =>
+      current.map((container) => (container.id === id ? { ...container, remaining } : container))
+    );
+  }
+
+  function showNoticeError(error: unknown, fallback: string) {
+    setNotice({
+      text: translateApiError(error instanceof Error ? error.message : fallback, t, TAPROOM_ERROR_KEYS),
+      failed: true,
+    });
+  }
+
+  async function saveSettings(changes: Record<string, unknown>) {
+    try {
+      const response = await fetch("/api/taproom/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Could not save the taproom");
+      setSettings(body.settings);
+      return "";
+    } catch (error) {
+      return translateApiError(
+        error instanceof Error ? error.message : "Could not save the taproom", t, TAPROOM_ERROR_KEYS
+      );
+    }
   }
 
   async function submit(event?: FormEvent, override?: Partial<Draft>) {
@@ -388,6 +582,12 @@ export default function TaproomClient() {
     setSaving(true);
     setEditorError("");
     const draft = { ...editor.draft, ...override };
+    if (editor.kind === "keg" && draft.status === "empty") {
+      // The beer is saved in the keg history, so an empty keg is ready for the next one.
+      Object.assign(draft, {
+        remaining: "0", batch_id: "", beer_name: "", abv: "", tap_number: "", filled_at: "", tapped_at: "",
+      });
+    }
     const { scale_id: scaleId, ...fields } = draft;
     const currentScale = scales.find((scale) => editor.id && scale.container_id === editor.id)?.id ?? "";
     const scaleChanged = scaleId !== currentScale;
@@ -415,6 +615,7 @@ export default function TaproomClient() {
         throw new Error(body.warning);
       }
       setEditor(null);
+      if (editor.kind === "keg" && draft.status === "empty") void load();
       if (scaleChanged || (body.container.batch_id && !(body.container.batch_id in labelUrls))) void load();
     } catch (error) {
       setEditorError(
@@ -463,6 +664,36 @@ export default function TaproomClient() {
   }
 
   function renderKeg(keg: Container) {
+    const weighed =
+      keg.level_source === "scale" &&
+      keg.level_updated_at !== null &&
+      Date.now() - Date.parse(keg.level_updated_at) < FRESH_WEIGHT_MS;
+    return (
+      <motion.div
+        key={keg.id}
+        layout="position"
+        transition={{ layout: { duration: 0.22, ease: "easeOut" } }}
+        className="flex flex-col gap-2"
+      >
+        {renderKegTile(keg)}
+        {keg.status === "on_tap" && settings && !weighed && (
+          <button
+            type="button"
+            disabled={Boolean(pouringId) || Number(keg.remaining) <= 0}
+            onClick={() => void pourGlass(keg)}
+            aria-label={t("Pour {amount} L of {beer}")
+              .replace("{amount}", formatAmount(settings.glassSize))
+              .replace("{beer}", () => beerName(keg))}
+            className={`w-full rounded-lg border border-green-500/50 bg-green-800/60 px-3 py-2 text-sm font-semibold hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_LIFT}`}
+          >
+            {t("Pour")} {formatAmount(settings.glassSize)} L
+          </button>
+        )}
+      </motion.div>
+    );
+  }
+
+  function renderKegTile(keg: Container) {
     const batch = keg.batch_id ? batchById.get(keg.batch_id) : undefined;
     const percent = fillPercent(keg.remaining, keg.capacity);
     const low = isRunningLow(keg);
@@ -473,10 +704,7 @@ export default function TaproomClient() {
       .join(" · ");
     const labelUrl = keg.batch_id ? labelUrls[keg.batch_id] : undefined;
     return (
-      <motion.button
-        key={keg.id}
-        layout="position"
-        transition={{ layout: { duration: 0.22, ease: "easeOut" } }}
+      <button
         type="button"
         onClick={() => openEdit(keg)}
         className={`${TILE} ${low ? "ring-2 ring-amber-400/70" : ""}`}
@@ -513,7 +741,7 @@ export default function TaproomClient() {
         <span className="relative z-10 mt-auto text-xs font-semibold text-white/70">
           {formatAmount(Number(keg.remaining))} / {formatAmount(Number(keg.capacity))} L
         </span>
-      </motion.button>
+      </button>
     );
   }
 
@@ -559,7 +787,7 @@ export default function TaproomClient() {
         transition={{ layout: { duration: 0.22, ease: "easeOut" } }}
         type="button"
         onClick={() => openCreate(kind, status)}
-        disabled={atCapacity}
+        disabled={atCapacity && (kind === "gas" || emptyKegs.length === 0)}
         aria-label={label}
         title={atCapacity ? t("Your taproom can hold up to 40 kegs and gas cylinders") : label}
         className={`flex h-44 w-32 flex-col items-center justify-center gap-2 sm:w-36 rounded-xl bg-white/5 p-3 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 ${BUTTON_LIFT}`}
@@ -577,6 +805,8 @@ export default function TaproomClient() {
   const editedContainer = editor?.id ? containers.find((container) => container.id === editor.id) : undefined;
   const draftBatch = draft?.batch_id ? batchById.get(draft.batch_id) : undefined;
   const unit = editor?.kind === "gas" ? "kg" : "L";
+  const weightTooLow =
+    Boolean(grossWeight && draft?.tare_weight_kg) && Number(grossWeight) < Number(draft?.tare_weight_kg);
 
   return (
     <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
@@ -610,12 +840,17 @@ export default function TaproomClient() {
       <nav aria-label={t("Taproom shortcuts")} className="mb-10 flex flex-wrap justify-center gap-3">
         <button
           type="button"
-          onClick={() => openCreate("keg", readyToTap.length ? "filled" : "on_tap")}
-          disabled={atCapacity}
+          onClick={() => openCreate("keg", onTap.length ? "filled" : "on_tap")}
+          disabled={atCapacity && emptyKegs.length === 0}
           className={PRIMARY_BUTTON}
         >
           {t("Fill a keg")}
         </button>
+        {settings && (
+          <button type="button" onClick={() => setTapListOpen(true)} className={SECONDARY_BUTTON}>
+            {t("Tap list")}
+          </button>
+        )}
         <a href="/dashboard" className={SECONDARY_BUTTON}>
           {t("Back to the fermenters")}
         </a>
@@ -633,6 +868,25 @@ export default function TaproomClient() {
         </div>
       )}
 
+      {suggestions.length > 0 && (
+        <section aria-label={t("Kegged batches")} className="mx-auto mb-10 max-w-2xl space-y-2">
+          {suggestions.map((batch) => (
+            <div
+              key={batch.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-400/25 bg-green-500/10 px-4 py-3"
+            >
+              <p className="text-sm">
+                {t("{beer} is kegged. Add it to your Taproom?").replace("{beer}", () => batch.name?.trim() || t("Unnamed batch"))}
+              </p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => openFill(batch)} className={PRIMARY_BUTTON}>{t("Add")}</button>
+                <button type="button" onClick={() => dismissSuggestion(batch.id)} className={SECONDARY_BUTTON}>{t("Not now")}</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section aria-labelledby="taproom-on-tap">
         <h2 id="taproom-on-tap" className="mb-6 text-center text-2xl font-semibold text-green-300">
           {t("On tap")}
@@ -646,6 +900,57 @@ export default function TaproomClient() {
           {onTap.map(renderKeg)}
           {renderAddTile("keg", "on_tap", t("Tap a keg"))}
         </div>
+        {settings && onTap.length > 0 && (
+          <div className="mx-auto mt-6 flex max-w-xl flex-col items-center gap-3 text-sm text-white/70">
+            <label className="flex items-center gap-2">
+              {t("My glass")}
+              <select
+                value={settings.glassSize}
+                onChange={(event) =>
+                  void saveSettings({ glass_size_l: Number(event.target.value) }).then((error) => {
+                    if (error) setNotice({ text: error, failed: true });
+                  })
+                }
+                className="rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-white"
+              >
+                {[...new Set([...GLASS_SIZES_L, settings.glassSize])].sort((a, b) => a - b).map((size) => (
+                  <option key={size} value={size}>{size} L</option>
+                ))}
+              </select>
+            </label>
+            {recentPours.length > 0 && (
+              <details className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+                <summary className="cursor-pointer font-semibold text-white/85">{t("Latest glasses")}</summary>
+                <ul className="mt-2 divide-y divide-white/10">
+                  {recentPours.map((pour) => {
+                    const keg = kegs.find((container) => container.id === pour.container_id);
+                    return (
+                      <li key={pour.id} className="flex items-center justify-between gap-3 py-2">
+                        <span className="min-w-0">
+                          {[
+                            new Date(pour.created_at).toLocaleTimeString(language === "nb" ? "nb-NO" : "en-GB", {
+                              hour: "2-digit", minute: "2-digit",
+                            }),
+                            keg ? beerName(keg) : null,
+                            `${formatAmount(Number(pour.amount_l))} L`,
+                            pour.by_guest ? t("Guest") : null,
+                          ].filter(Boolean).join(" · ")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void undoPour(pour.id)}
+                          className="shrink-0 font-semibold text-green-300 underline underline-offset-4"
+                        >
+                          {t("Undo")}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
       </section>
 
       {readyToTap.length > 0 && (
@@ -675,6 +980,8 @@ export default function TaproomClient() {
           <div className="flex flex-wrap justify-center gap-4 opacity-70 sm:gap-6">{emptyKegs.map(renderKeg)}</div>
         </section>
       )}
+
+      {settings && <KegHistory refreshKey={kegs.map((keg) => `${keg.id}:${keg.status}:${keg.batch_id}`).join()} />}
 
       {hasProAccess && <section className="mx-auto mt-10 max-w-2xl rounded-xl border border-sky-400/20 bg-sky-950/20 px-5 py-4 text-center text-sm text-sky-100/80">
         <p className="font-semibold text-sky-200">{t("Weigh kegs automatically with a KegScale")}</p>
@@ -713,11 +1020,13 @@ export default function TaproomClient() {
               )}
               <div className="min-w-0 flex-1">
                 <h2 id="taproom-editor-title" className="text-xl font-bold text-green-300">
-                  {editor.id
+                  {editor.filling
+                    ? t("Fill a keg")
+                    : editor.id
                     ? editor.kind === "keg" ? t("Edit keg") : t("Edit gas cylinder")
                     : editor.kind === "keg" ? t("New keg") : t("New gas cylinder")}
                 </h2>
-                {editedContainer?.level_updated_at && (
+                {!editor.filling && editedContainer?.level_updated_at && (
                   <p className="mt-1 text-xs text-white/50">
                     {editedContainer.level_source === "scale" ? t("Level measured by KegScale") : t("Level updated by hand")}
                     {" · "}
@@ -728,8 +1037,21 @@ export default function TaproomClient() {
             </div>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              {editor.filling && emptyKegs.length > 0 && (
+                <label className={`${LABEL} sm:col-span-2`}>
+                  {t("Which keg?")}
+                  <select value={editor.id ?? ""} onChange={(event) => chooseKeg(event.target.value)} className={INPUT}>
+                    {emptyKegs.map((keg) => (
+                      <option key={keg.id} value={keg.id}>
+                        {`${keg.name} · ${formatAmount(Number(keg.capacity))} L`}
+                      </option>
+                    ))}
+                    {!atCapacity && <option value="">{t("A new keg")}</option>}
+                  </select>
+                </label>
+              )}
               <label className={`${LABEL} sm:col-span-2`}>
-                {t("Name")}
+                {editor.kind === "keg" ? t("Keg name") : t("Name")}
                 <input
                   autoFocus
                   required
@@ -885,21 +1207,6 @@ export default function TaproomClient() {
                   />
                   <span className="w-12 text-sm font-semibold text-white/70">{draftPercent}%</span>
                 </div>
-                {editor.kind === "keg" && editor.id && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {[0.33, 0.5, 1].map((amount) => (
-                      <button
-                        key={amount}
-                        type="button"
-                        onClick={() => pour(amount)}
-                        disabled={draftRemaining <= 0}
-                        className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold hover:bg-white/10 disabled:opacity-40"
-                      >
-                        {t("Pour")} {amount} L
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
 
               <label className={LABEL}>
@@ -925,22 +1232,51 @@ export default function TaproomClient() {
                 <div />
               )}
 
-              {hasProAccess && <label className={`${LABEL} sm:col-span-2`}>
-                {t("Empty weight (kg)")}
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.01}
-                  inputMode="decimal"
-                  value={draft.tare_weight_kg}
-                  onChange={(event) => updateDraft({ tare_weight_kg: event.target.value })}
-                  className={INPUT}
-                />
-                <span className="text-[11px] font-normal normal-case tracking-normal text-white/40">
-                  {t("Used by the KegScale to work out how much is left. You can find it stamped on most kegs and cylinders.")}
-                </span>
-              </label>}
+              {draft.status !== "empty" && (
+                <fieldset className="rounded-xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
+                  <legend className="px-1.5 text-xs font-semibold uppercase tracking-wide text-white/60">
+                    {t("Weigh it")}
+                  </legend>
+                  <p className="text-sm text-white/70">
+                    {t("Put it on a bathroom or luggage scale, and Batchlogg works out how much is left.")}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <label className={LABEL}>
+                      {t("Weight now (kg)")}
+                      <input
+                        type="number"
+                        min={0}
+                        max={300}
+                        step={0.01}
+                        inputMode="decimal"
+                        value={grossWeight}
+                        onChange={(event) => weigh(event.target.value, draft.tare_weight_kg)}
+                        className={INPUT}
+                      />
+                    </label>
+                    <label className={LABEL}>
+                      {t("Empty weight (kg)")}
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.01}
+                        inputMode="decimal"
+                        value={draft.tare_weight_kg}
+                        onChange={(event) => weigh(grossWeight, event.target.value)}
+                        className={INPUT}
+                      />
+                    </label>
+                  </div>
+                  <p role="status" className={`mt-2 text-xs ${weightTooLow ? "text-amber-200" : "text-white/60"}`}>
+                    {weightTooLow
+                      ? t("That is less than the empty weight.")
+                      : grossWeight && draft.tare_weight_kg
+                        ? t("{amount} left").replace("{amount}", `${formatAmount(draftRemaining)} ${unit}`)
+                        : t("The empty weight is stamped on most kegs and cylinders. You only need to enter it once.")}
+                  </p>
+                </fieldset>
+              )}
 
               {hasProAccess && <label className={`${LABEL} sm:col-span-2`}>
                 {t("Keg scale")}
@@ -983,11 +1319,11 @@ export default function TaproomClient() {
               <button type="submit" disabled={saving} className={PRIMARY_BUTTON}>
                 {saving ? t("Saving…") : t("Save")}
               </button>
-              {editor.id && editor.kind === "keg" && draft.status !== "empty" && (
+              {editor.id && !editor.filling && editor.kind === "keg" && draft.status !== "empty" && (
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => void submit(undefined, { status: "empty", remaining: "0", tap_number: "" })}
+                  onClick={() => void submit(undefined, { status: "empty" })}
                   className={SECONDARY_BUTTON}
                 >
                   {t("Keg is kicked")}
@@ -1012,7 +1348,7 @@ export default function TaproomClient() {
               <button type="button" disabled={saving} onClick={() => setEditor(null)} className={SECONDARY_BUTTON}>
                 {t("Cancel")}
               </button>
-              {editor.id && (
+              {editor.id && !editor.filling && (
                 <button
                   type="button"
                   disabled={saving}
@@ -1024,6 +1360,34 @@ export default function TaproomClient() {
               )}
             </div>
           </form>
+        </div>,
+        document.body
+      )}
+
+      {tapListOpen && settings && (
+        <TapListDialog settings={settings} onSave={saveSettings} onClose={() => setTapListOpen(false)} />
+      )}
+
+      {createPortal(
+        <div role="status" className="pointer-events-none fixed inset-x-4 bottom-6 z-[70] flex justify-center text-white">
+          {notice && (
+            <div
+              className={`pointer-events-auto flex items-center gap-4 rounded-xl border px-5 py-3 text-sm shadow-2xl ${
+                notice.failed ? "border-amber-300/40 bg-amber-950" : "border-green-400/40 bg-zinc-900"
+              }`}
+            >
+              <span>{notice.text}</span>
+              {notice.pourId && (
+                <button
+                  type="button"
+                  onClick={() => void undoPour(notice.pourId!)}
+                  className="shrink-0 font-semibold text-green-300 underline underline-offset-4"
+                >
+                  {t("Undo")}
+                </button>
+              )}
+            </div>
+          )}
         </div>,
         document.body
       )}

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { LABEL_DESIGN_BUCKET } from "@/lib/labels/labelDesigns";
 import {
   EDITABLE_CONTAINER_FIELDS,
   isContainerKind,
@@ -7,25 +6,29 @@ import {
   validateContainer,
 } from "@/lib/taproom/containers";
 import { loadScales, setContainerScale } from "@/lib/taproom/scaleLevels";
+import { loadLabelUrls } from "@/lib/taproom/tapList";
 import {
   authorizeTaproomRequest,
   checkScaleChoice,
   CONTAINER_COLUMNS,
   ownsBatch,
+  SETTINGS_COLUMNS,
+  toTaproomSettings,
 } from "@/lib/taproom/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const BATCH_COLUMNS = "id, name, abv, ebc, beer_style, keg_volume_l, status, packaged_at";
-const LABEL_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const BATCH_COLUMNS = "id, name, abv, ebc, beer_style, keg_volume_l, packaged_volume_l, packaging_method, status, packaged_at";
+const RECENT_POURS = 10;
 
 export async function GET() {
   const access = await authorizeTaproomRequest();
   if ("response" in access) return access.response;
   const { serviceRole, user } = access;
 
-  const [containersResult, batchesResult, scales] = await Promise.all([
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const [containersResult, batchesResult, scales, settingsResult, poursResult, emptiedResult] = await Promise.all([
     serviceRole
       .from("taproom_containers")
       .select(CONTAINER_COLUMNS)
@@ -38,6 +41,21 @@ export async function GET() {
       .order("startdato", { ascending: false, nullsFirst: false })
       .limit(100),
     loadScales(serviceRole, user.id),
+    serviceRole.from("taproom_settings").select(SETTINGS_COLUMNS).eq("user_id", user.id).maybeSingle(),
+    serviceRole
+      .from("taproom_pours")
+      .select("id, container_id, amount_l, by_guest, created_at")
+      .eq("user_id", user.id)
+      .gt("created_at", dayAgo)
+      .order("created_at", { ascending: false })
+      .limit(RECENT_POURS),
+    serviceRole
+      .from("taproom_keg_history")
+      .select("batch_id")
+      .eq("user_id", user.id)
+      .not("batch_id", "is", null)
+      .order("emptied_at", { ascending: false })
+      .limit(200),
   ]);
   if (containersResult.error || batchesResult.error) {
     console.error("Could not load the taproom", containersResult.error ?? batchesResult.error);
@@ -66,29 +84,20 @@ export async function GET() {
     batches.push(...(data ?? []));
   }
 
-  const labelUrls: Record<string, string> = {};
-  if (linkedIds.length) {
-    const { data: labels, error } = await serviceRole
-      .from("batch_label_designs")
-      .select("batch_id, object_path, content_type")
-      .in("batch_id", linkedIds);
-    if (error) {
-      console.error("Could not load keg label designs", error);
-    } else {
-      await Promise.all(
-        (labels ?? [])
-          .filter((label) => LABEL_IMAGE_TYPES.has(label.content_type))
-          .map(async (label) => {
-            const { data } = await serviceRole.storage
-              .from(LABEL_DESIGN_BUCKET)
-              .createSignedUrl(label.object_path, 3600);
-            if (data?.signedUrl) labelUrls[label.batch_id] = data.signedUrl;
-          })
-      );
-    }
-  }
+  const labelUrls = await loadLabelUrls(serviceRole, linkedIds);
 
-  return NextResponse.json({ containers, batches, labelUrls, scales: scales ?? [] });
+  // Pouring and sharing are left out rather than failing the page when they cannot be loaded.
+  const extrasError = settingsResult.error ?? poursResult.error ?? emptiedResult.error;
+  if (extrasError) console.error("Could not load Taproom pours and settings", extrasError);
+  return NextResponse.json({
+    containers,
+    batches,
+    labelUrls,
+    scales: scales ?? [],
+    settings: extrasError ? null : toTaproomSettings(settingsResult.data),
+    recentPours: poursResult.data ?? [],
+    emptiedBatchIds: [...new Set((emptiedResult.data ?? []).map((row) => row.batch_id))],
+  });
 }
 
 export async function POST(request: NextRequest) {
