@@ -10,6 +10,7 @@ export function staticSitemapEntries(): MetadataRoute.Sitemap {
     { url: PUBLIC_SITE_URL, changeFrequency: "monthly", priority: 1 },
     { url: `${PUBLIC_SITE_URL}/about`, changeFrequency: "yearly", priority: 0.5 },
     { url: `${PUBLIC_SITE_URL}/faq`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${PUBLIC_SITE_URL}/connect/guides`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${PUBLIC_SITE_URL}/contact`, changeFrequency: "yearly", priority: 0.5 },
     { url: `${PUBLIC_SITE_URL}/recipes`, changeFrequency: "weekly", priority: 0.8 },
     { url: `${PUBLIC_SITE_URL}/community/forum`, changeFrequency: "daily", priority: 0.7 },

@@ -106,7 +106,7 @@ export default function RaptTemperaturePanel({ batchId }: { batchId: string }) {
                       <p className="text-xs text-white/50">{controller.serialNumber}</p>
                     )}
                   </div>
-                  <span
+                  {state && <span
                     className={`rounded-full border px-2 py-1 text-xs ${
                       offline
                         ? "border-amber-400/40 text-amber-200"
@@ -119,8 +119,8 @@ export default function RaptTemperaturePanel({ batchId }: { batchId: string }) {
                       ? t("Reported offline")
                       : online
                         ? t("Reported online")
-                        : state || t("Connection status unknown")}
-                  </span>
+                        : state}
+                  </span>}
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3">
                   <div>
@@ -137,14 +137,14 @@ export default function RaptTemperaturePanel({ batchId }: { batchId: string }) {
                         ?? t("Not reported")}
                     </dd>
                   </div>
-                  <div className="col-span-2">
+                  {controller.lastActivityAt && <div className="col-span-2">
                     <dt className="text-xs text-white/50">{t("Last activity reported by RAPT")}</dt>
                     <dd className="mt-1 text-sm text-white/85">
                       {formatTimestamp(controller.lastActivityAt, locale, t("Not reported"))}
                     </dd>
-                  </div>
+                  </div>}
                   <div className="col-span-2">
-                    <dt className="text-xs text-white/50">{t("Last synced by Connect")}</dt>
+                    <dt className="text-xs text-white/50">{t("Last received by Batchlogg")}</dt>
                     <dd className="mt-1 text-sm text-white/85">
                       {formatTimestamp(controller.lastReceivedAt, locale, t("Not reported"))}
                     </dd>
@@ -157,7 +157,7 @@ export default function RaptTemperaturePanel({ batchId }: { batchId: string }) {
       )}
       {!error && (
         <p className="mt-3 text-xs text-white/50">
-          {t("Freshness cannot yet be classified because this controller's telemetry cadence has not been verified.")}
+          {t("RAPT sends new values at most every 15 minutes.")}
         </p>
       )}
     </section>

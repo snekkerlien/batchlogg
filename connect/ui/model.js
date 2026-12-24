@@ -58,13 +58,18 @@ export function validateLogin(email, password) {
 
 export const SESSION_FORMAT = "batchlogg-connect-session";
 
+function isAvatarUrl(url) {
+  return typeof url === "string" && url.startsWith("https://");
+}
+
 // Cached account details shown while Connect confirms the sign-in; the Connect token itself lives in Windows Credential Manager.
-export function serializeSession({ email, accentColor } = {}) {
+export function serializeSession({ email, accentColor, avatarUrl } = {}) {
   return JSON.stringify({
     format: SESSION_FORMAT,
     version: 1,
     email: normalizeEmail(email ?? ""),
     accentColor: isAccentColor(accentColor) ? accentColor.toLowerCase() : DEFAULT_ACCENT_COLOR,
+    avatarUrl: isAvatarUrl(avatarUrl) ? avatarUrl : null,
   });
 }
 
@@ -73,7 +78,11 @@ export function parseSession(raw) {
   try {
     const value = JSON.parse(raw);
     if (value?.format !== SESSION_FORMAT || value.version !== 1 || typeof value.email !== "string" || validateLogin(value.email, "x")) return null;
-    return { email: value.email, accentColor: isAccentColor(value.accentColor) ? value.accentColor : DEFAULT_ACCENT_COLOR };
+    return {
+      email: value.email,
+      accentColor: isAccentColor(value.accentColor) ? value.accentColor : DEFAULT_ACCENT_COLOR,
+      avatarUrl: isAvatarUrl(value.avatarUrl) ? value.avatarUrl : null,
+    };
   } catch {
     return null;
   }
@@ -117,6 +126,19 @@ export function deviceWarnings(device) {
 
 const DEVICE_MODELS = { tilt: "Tilt", ispindel: "iSpindel", gravitymon: "GravityMon", brewfather: "Brewfather" };
 
+// Lists connections that need attention. A connection the user does not rely on is left out, so a PC
+// without Bluetooth is not warned about it forever; while nothing is set up yet, all are checked.
+export function connectionProblems({ bluetooth, wifi, sync, devices, scaleCount, raptCount = 0 }) {
+  const nothingSetUp = !devices.length && !scaleCount && !raptCount;
+  const usesBluetooth = scaleCount > 0 || devices.some((device) => device.transport === "bluetooth");
+  const usesWifi = devices.some((device) => device.transport === "wifi");
+  const problems = [];
+  if (bluetooth && !bluetooth.listening && (usesBluetooth || nothingSetUp)) problems.push("bluetooth");
+  if (wifi && (!wifi.listening || !wifi.address) && (usesWifi || nothingSetUp)) problems.push("wifi");
+  if (!sync.online) problems.push("sync");
+  return problems;
+}
+
 // Converts a device saved by the desktop app into the shape the dashboard renders.
 export function deviceFromRecord(record, now = Date.now()) {
   const latest = record.latest;
@@ -131,7 +153,6 @@ export function deviceFromRecord(record, now = Date.now()) {
     rssi: latest.rssi ?? null,
     lastSeenAt: latest.atMs,
     secondsAgo: Math.max(0, (now - latest.atMs) / 1000),
-    batchId: record.batchId ?? null,
     history: record.history.map((sample) => ({ gravity: sample.sg, temperatureC: sample.temperatureC ?? null })),
   };
 }

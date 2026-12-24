@@ -65,7 +65,7 @@ const topics = [
       },
       {
         question: "How do I add gravity readings to a batch?",
-        answers: ["Open an active batch from your dashboard. Expand Specific gravity readings, enter your reading, and choose Save SG. Readings are available on every plan. The graph and current ABV are Premium features."],
+        answers: ["Open an active batch from your dashboard. Expand Gravity & temperature, enter a gravity, a temperature, or both, and choose Save reading. Readings are available on every plan. The graph and current ABV are Premium features."],
         links: [{ href: "/dashboard", label: "Dashboard" }, { href: "/premium", label: "View plans and billing" }],
       },
       {
@@ -85,7 +85,7 @@ const topics = [
       },
       {
         question: "How do I use the shopping list?",
-        answers: ["With Premium, open the shopping list to add items yourself or add missing ingredients from a saved recipe. Matching inventory is considered when adding recipe ingredients. Check items off as you shop."],
+        answers: ["With Premium, open the shopping list to add items yourself or add all ingredients from a saved recipe. Select Subtract what I have in inventory to see only what you need to buy. Check items off as you shop."],
         links: [{ href: "/shopping-list", label: "Shopping list" }, { href: "/premium", label: "View plans and billing" }],
       },
       {
@@ -111,7 +111,7 @@ const topics = [
     questions: [
       {
         question: "What’s included in the free plan versus Premium?",
-        answers: ["The free plan includes brewing tools, recipes, and up to two vessels. Premium adds room for more vessels, custom menu presets, shopping lists, recipe history, brewing insights, and collaboration tools. See the Premium page for details and pricing."],
+        answers: ["The free plan includes brewing tools, recipes, and up to two vessels. Premium adds room for more vessels, custom menu shortcuts, shopping lists, recipe history, brewing insights, and collaboration tools. See the Premium page for details and pricing."],
         links: [{ href: "/premium", label: "View plans and billing" }],
       },
       {
@@ -166,7 +166,7 @@ const topics = [
       },
       {
         question: "How can I customize the navigation menu?",
-        answers: ["Menu customization is a Premium feature. Your current menu remains available, but you need Premium to edit it."],
+        answers: ["With Premium, you can choose which six pages sit at the top of your menu and hide pages you don’t use. Open the menu and select Edit menu at the bottom. Without Premium, your current menu stays as it is, but you can’t change it."],
         links: [
           { href: "/menu-customization", label: "Edit menu" },
           { href: "/premium", label: "Explore Premium" },

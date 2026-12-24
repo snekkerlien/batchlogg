@@ -106,6 +106,9 @@ export const TAPROOM_ERROR_KEYS: Record<string, string> = Object.fromEntries([
   "Beer names must be 120 characters or fewer",
   "ABV must be a number between 0 and 100",
   "Tap numbers must be whole numbers from 1 to 99",
+  "Choose a valid scale",
+  "The keg was saved, but the scale could not be changed",
+  "Batchlogg Connect requires Pro.",
 ].map((key) => [key, key]));
 
 export function translateApiError(
@@ -704,6 +707,46 @@ export const SPLIT_BATCH_ERROR_KEYS: Record<string, string> = Object.fromEntries
   "Could not split this batch. Please try again.",
 ].map((key) => [key, key]));
 
+export const DRY_HOPPING_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Invalid batch ID",
+  "Authentication required",
+  "Batch not found",
+  "Choose a valid start date.",
+  "Dry hopping can only be planned for an active batch.",
+  "This batch has no dry hops.",
+  "Dry hopping cannot start before the batch.",
+  "Invalid request body",
+  "The dry hops have changed. Reload the page and try again.",
+  "Apply the dry-hop database migrations to plan dry hopping.",
+  "Could not save the dry-hop schedule",
+].map((key) => [key, key]));
+
+export const DEVICE_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Authentication required",
+  "Invalid request body",
+  "Device not found",
+  "Batch not found",
+  "Choose an active batch.",
+  "Update Batchlogg Connect on the PC before you change the batch here.",
+  "Could not load devices",
+  "Could not save the device",
+].map((key) => [key, key]));
+
+export const COLD_CRASH_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Invalid batch ID",
+  "Authentication required",
+  "Batch not found",
+  "Invalid request body",
+  "Choose a valid start date.",
+  "A cold crash must last from 1 to 60 days.",
+  "The cold crash temperature must be between -5 and 20 °C.",
+  "A cold crash can only be planned for an active batch.",
+  "The cold crash cannot start before the batch.",
+  "No cold crash is planned for this batch.",
+  "Apply the cold crash database migration to plan a cold crash.",
+  "Could not save the cold crash",
+].map((key) => [key, key]));
+
 export const CONDITIONING_ENTRY_ERROR_KEYS: Record<string, string> = Object.fromEntries([
   "Authentication required",
   "Batch ID and vessel ID are required",
@@ -908,6 +951,9 @@ export function translateBatchError(message: string, t: (key: string) => string)
     BREW_DAY_CHECKLIST_ERROR_KEYS,
     VESSEL_CONTRIBUTOR_ERROR_KEYS,
     SPLIT_BATCH_ERROR_KEYS,
+    DRY_HOPPING_ERROR_KEYS,
+    COLD_CRASH_ERROR_KEYS,
+    DEVICE_ERROR_KEYS,
     CONDITIONING_ENTRY_ERROR_KEYS,
     BOTTLE_AGING_ERROR_KEYS,
     BATCH_UPDATE_ERROR_KEYS,

@@ -1,12 +1,12 @@
 "use client";
 
 import { Qty, UnitAwareText } from "@/app/components/Units";
-import { defaultTimerMinutes, type BrewDayQuest, type HopAddition } from "@/lib/brewing/brewDayChecklist";
+import { defaultTimerMinutes, questItemIds, stepAdditions, type BrewDayQuest, type HopAddition } from "@/lib/brewing/brewDayChecklist";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import type { CompletedStep, SessionAction } from "./brewDayRoomShared";
 
 export function hopTitle(hop: HopAddition, t: (key: string) => string) {
-  return t("Add {hop} at {minutes} min")
+  return t(hop.kind === "whirlpool" ? "Whirlpool {hop} for {minutes} min" : "Add {hop} at {minutes} min")
     .replace("{hop}", () => hop.name)
     .replace("{minutes}", String(hop.minutes));
 }
@@ -28,8 +28,9 @@ export default function QuestPath({
 }) {
   const { t, language } = useTranslation();
   const localizer = language === "nb" ? "nb-NO" : "en-GB";
-  const totalItems = quest.steps.length + quest.hopAdditions.length;
-  const doneItems = [...quest.steps, ...quest.hopAdditions].filter((item) => completed.has(item.id)).length;
+  const itemIds = questItemIds(quest);
+  const totalItems = itemIds.length;
+  const doneItems = itemIds.filter((id) => completed.has(id)).length;
   const percent = totalItems ? Math.round((doneItems / totalItems) * 100) : 0;
   const nextStepId = quest.steps.find((step) => !completed.has(step.id))?.id ?? null;
 
@@ -94,7 +95,7 @@ export default function QuestPath({
           const isNext = step.id === nextStepId;
           const timerMinutes = defaultTimerMinutes(quest, step.id);
           const isLast = index === quest.steps.length - 1;
-          const hops = step.id === "boil" ? quest.hopAdditions : [];
+          const hops = stepAdditions(quest, step.id);
           return (
             <li key={step.id} id={`step-${step.id}`} className="relative flex scroll-mt-4 gap-3 sm:gap-4">
               <div className="flex flex-col items-center">
@@ -151,7 +152,7 @@ export default function QuestPath({
                 </div>
 
                 {hops.length > 0 && (
-                  <ul className="mt-4 space-y-2 border-t border-white/10 pt-3" aria-label={t("Boil additions")}>
+                  <ul className="mt-4 space-y-2 border-t border-white/10 pt-3" aria-label={t(step.id === "whirlpool" ? "Whirlpool additions" : "Boil additions")}>
                     {hops.map((hop) => {
                       const hopDone = completed.has(hop.id);
                       return (
@@ -167,6 +168,9 @@ export default function QuestPath({
                                   ? <UnitAwareText text={hop.amount} />
                                   : <Qty kind="g" value={hop.amount} maxDecimals={0} />}
                                 </span>
+                              )}
+                              {hop.temperatureC !== undefined && (
+                                <span className="text-white/55"> · <UnitAwareText text={`${hop.temperatureC} °C`} /></span>
                               )}
                             </span>
                           </span>

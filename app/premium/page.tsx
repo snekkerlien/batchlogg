@@ -595,7 +595,7 @@ export default function PremiumPage() {
               <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-green-300/20 bg-green-300/10 text-sm font-bold text-green-200">06</span>
               <h3 className="text-lg font-semibold text-white">{t("Customize your menu")}</h3>
               <p className="mt-2 text-sm leading-6 text-white/65">
-                {t("Save custom menu presets and organize your navigation around the tools you use most.")}
+                {t("Choose the six shortcuts at the top of your menu, so the tools you use most are always one tap away.")}
               </p>
             </section>
             <section className="premium-feature-card rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.08] to-white/[0.02] p-5 transition hover:border-green-300/25">

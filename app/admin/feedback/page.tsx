@@ -4,6 +4,11 @@ import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
+import {
+  FEEDBACK_PRODUCT_LABELS,
+  feedbackPath,
+  parseFeedbackProduct,
+} from "@/lib/admin/feedbackFilter";
 import { formatStripeAmount } from "@/lib/billing/formatStripeAmount";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -13,11 +18,18 @@ const CATEGORY_LABELS: Record<string, string> = {
   refund_request: "Premium refund request",
 };
 
+const FILTERS = [
+  { product: null, label: "All" },
+  { product: "batchlogg", label: FEEDBACK_PRODUCT_LABELS.batchlogg },
+  { product: "connect", label: FEEDBACK_PRODUCT_LABELS.connect },
+] as const;
+
 export default async function AdminFeedbackPage({
   searchParams,
 }: {
-  searchParams?: { error?: string };
+  searchParams?: { error?: string; app?: string | string[] };
 }) {
+  const product = parseFeedbackProduct(searchParams?.app);
   const { supabase, serviceRole } = supabaseServer();
   const {
     data: { user },
@@ -47,19 +59,24 @@ console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
     );
   }
 
-  const { error: markReadError } = await serviceRole
+  // Only what is shown counts as read.
+  let markRead = serviceRole
     .from("feedback")
     .update({ read_at: new Date().toISOString() })
     .is("read_at", null)
     .neq("category", "ban_appeal");
+  if (product) markRead = markRead.eq("product", product);
+  const { error: markReadError } = await markRead;
   if (markReadError) {
     console.error("Could not mark feedback notifications as read", markReadError);
   }
 
-  const { data: items, error } = await serviceRole
+  let itemsQuery = serviceRole
     .from("feedback")
-    .select("id, user_id, username, email, category, message, status, created_at")
-    .neq("category", "ban_appeal")
+    .select("*")
+    .neq("category", "ban_appeal");
+  if (product) itemsQuery = itemsQuery.eq("product", product);
+  const { data: items, error } = await itemsQuery
     .order("created_at", { ascending: false })
     .limit(200);
 
@@ -106,6 +123,24 @@ console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
           </Link>
         </div>
 
+        <nav aria-label="Filter feedback by app" className="mb-6 flex flex-wrap justify-center gap-2">
+          {FILTERS.map((filter) => (
+            <Link
+              key={filter.label}
+              href={feedbackPath(filter.product)}
+              prefetch={false}
+              aria-current={filter.product === product ? "page" : undefined}
+              className={`inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-semibold transition ${
+                filter.product === product
+                  ? "border-green-400/50 bg-green-500/20 text-green-200"
+                  : "border-white/15 bg-white/5 text-white/75 hover:bg-white/10"
+              }`}
+            >
+              {filter.label}
+            </Link>
+          ))}
+        </nav>
+
         {markReadError && (
           <p role="alert" className="mb-5 rounded-lg border border-amber-400/30 bg-amber-900/20 p-3 text-sm text-amber-100">
             Feedback loaded, but its notification state could not be updated.
@@ -143,7 +178,9 @@ console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
             Could not load feedback: {error.message}
           </p>
         ) : !items || items.length === 0 ? (
-          <p className="text-center text-white/60">No new feedback.</p>
+          <p className="text-center text-white/60">
+            {product ? `No feedback about ${FEEDBACK_PRODUCT_LABELS[product]}.` : "No new feedback."}
+          </p>
         ) : (
           <ul className="space-y-4">
             {items.map((item) => {
@@ -155,9 +192,16 @@ console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
               >
                 {/* HEADER */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span className="rounded-full border border-green-400/30 bg-green-500/10 px-3 py-1 font-semibold text-green-300">
-                    {CATEGORY_LABELS[item.category] ?? item.category}
-                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <span className="rounded-full border border-green-400/30 bg-green-500/10 px-3 py-1 font-semibold text-green-300">
+                      {CATEGORY_LABELS[item.category] ?? item.category}
+                    </span>
+                    {item.product && (
+                      <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 font-semibold text-white/85">
+                        {FEEDBACK_PRODUCT_LABELS[parseFeedbackProduct(item.product) ?? "batchlogg"]}
+                      </span>
+                    )}
+                  </div>
 
                   <time className="text-white/50">
                     {new Date(item.created_at).toLocaleString("en-GB")}
@@ -269,6 +313,7 @@ console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
                   )}
                   <form action="/api/admin/feedback/add-to-roadmap" method="POST">
                     <input type="hidden" name="feedbackId" value={item.id} />
+                    {product && <input type="hidden" name="app" value={product} />}
                     <button
                       className="rounded-lg border border-green-400/40 bg-green-500/10 px-3 py-2 font-semibold text-green-300 hover:bg-green-500/20"
                       title="Add this feedback to the roadmap"
@@ -278,6 +323,7 @@ console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
                   </form>
                   <form action="/api/admin/feedback/delete" method="POST">
                     <input type="hidden" name="feedbackId" value={item.id} />
+                    {product && <input type="hidden" name="app" value={product} />}
                     <button
                       className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 font-semibold text-red-300 hover:bg-red-500/20"
                       title="Delete this feedback"

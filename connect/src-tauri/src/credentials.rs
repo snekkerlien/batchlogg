@@ -7,12 +7,6 @@ const SERVICE: &str = "com.batchlogg.connect";
 const ACCOUNT: &str = "connect-session";
 const RAPT_ACCOUNT: &str = "rapt-cloud";
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-pub struct RaptCredentials {
-    pub username: String,
-    pub api_secret: String,
-}
-
 fn entry() -> Result<Entry, String> {
     Entry::new(SERVICE, ACCOUNT)
         .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))
@@ -40,31 +34,8 @@ pub fn clear_token() -> Result<(), String> {
     }
 }
 
-pub fn load_rapt_credentials() -> Result<Option<RaptCredentials>, String> {
-    let entry = Entry::new(SERVICE, RAPT_ACCOUNT)
-        .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))?;
-    match entry.get_password() {
-        Ok(value) => serde_json::from_str(&value)
-            .map(Some)
-            .map_err(|_| "The saved RAPT connection could not be read.".to_string()),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(error) => Err(format!("Could not read the saved RAPT connection: {error}")),
-    }
-}
-
-pub fn save_rapt_credentials(username: &str, api_secret: &str) -> Result<(), String> {
-    let entry = Entry::new(SERVICE, RAPT_ACCOUNT)
-        .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))?;
-    let value = serde_json::to_string(&RaptCredentials {
-        username: username.to_string(),
-        api_secret: api_secret.to_string(),
-    })
-    .map_err(|_| "Could not prepare the RAPT connection for secure storage.".to_string())?;
-    entry
-        .set_password(&value)
-        .map_err(|error| format!("Could not save the RAPT connection: {error}"))
-}
-
+/// Connect 0.1.3 and 0.1.4 saved a RAPT username and API secret. RAPT now sends readings straight to
+/// Batchlogg, so any saved secret is removed.
 pub fn clear_rapt_credentials() -> Result<(), String> {
     let entry = Entry::new(SERVICE, RAPT_ACCOUNT)
         .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))?;

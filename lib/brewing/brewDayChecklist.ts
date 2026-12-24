@@ -42,6 +42,13 @@ const allGrainBeerSteps = [
     timerMinutes: 60,
   },
   {
+    id: "whirlpool",
+    title: "Whirlpool and let the wort settle",
+    description:
+      "Turn off the heat, stir the wort into a gentle whirlpool, and add any whirlpool hops. Skip this if your recipe does not use it.",
+    timerMinutes: 15,
+  },
+  {
     id: "chill",
     title: "Chill wort to pitching temperature",
     description:
@@ -290,14 +297,14 @@ export const BREW_DAY_STEPS = {
   "Beer:fresh_wort_kit": freshWortBeerSteps,
   "Beer:malt_extract_kit": maltExtractBeerSteps,
   Braggot: [
-    ...allGrainBeerSteps.slice(0, 6),
+    ...allGrainBeerSteps.slice(0, 7),
     {
       id: "add-honey",
       title: "Add honey at the recipe stage",
       description:
         "Add honey and any other ingredients at the stage specified in your recipe.",
     },
-    ...allGrainBeerSteps.slice(6),
+    ...allGrainBeerSteps.slice(7),
   ],
   Mead: meadSteps,
   Cider: ciderSteps,
@@ -389,6 +396,7 @@ export const DEFAULT_DURATIONS: Record<string, number> = {
   mash: 60,
   sparge: 15,
   boil: 60,
+  whirlpool: 15,
   chill: 20,
 };
 
@@ -436,7 +444,9 @@ export function parseChecklistState(value: unknown): ChecklistState {
 
   const durations = { ...DEFAULT_DURATIONS };
   for (const stepId of Object.keys(DEFAULT_DURATIONS)) {
-    const duration = value.durations[stepId];
+    // Checklists saved before the whirlpool step existed have no duration for it.
+    const duration = value.durations[stepId] ??
+      (stepId === "whirlpool" ? DEFAULT_DURATIONS.whirlpool : undefined);
     if (
       typeof duration !== "number" ||
       !Number.isInteger(duration) ||
@@ -483,10 +493,12 @@ export const CUSTOM_TIMER_ID = "custom";
 
 export type HopAddition = {
   id: string;
-  kind: "hop" | "additive";
+  kind: "hop" | "additive" | "whirlpool";
   name: string;
   amount: string;
+  /** Minutes left on the step's timer when it goes in; for whirlpool hops, how long they stand. */
   minutes: number;
+  temperatureC?: number;
 };
 
 /** A recipe additive that is not timed in the boil, shown as a reference on the Brew Day. */
@@ -500,6 +512,7 @@ export type RecipeAddition = {
 export type BrewDayQuest = {
   steps: readonly ChecklistStep[];
   hopAdditions: HopAddition[];
+  whirlpoolAdditions: HopAddition[];
   additions: RecipeAddition[];
   boilMinutes: number;
 };
@@ -549,18 +562,25 @@ export function getBrewDayQuest(snapshot: unknown): BrewDayQuest {
   const hasBoil = steps.some((step) => step.id === "boil");
 
   const hopAdditions: HopAddition[] = [];
+  const whirlpoolAdditions: HopAddition[] = [];
   if (hasBoil && Array.isArray(recipe.hops)) {
     recipe.hops.forEach((hop, index) => {
       const entry = record(hop);
       const minutes = wholeMinutes(entry.time);
       const additionType = typeof entry.addition_type === "string" ? entry.addition_type : "boil";
-      if (minutes === null || additionType !== "boil" || minutes > MAX_TIMER_MINUTES) return;
-      hopAdditions.push({
+      if (minutes === null || minutes > MAX_TIMER_MINUTES) return;
+      const isWhirlpool = additionType === "whirlpool";
+      if (!isWhirlpool && additionType !== "boil") return;
+      const temperature = isWhirlpool && entry.temperature !== "" && entry.temperature != null
+        ? Number(entry.temperature)
+        : Number.NaN;
+      (isWhirlpool ? whirlpoolAdditions : hopAdditions).push({
         id: `hop-${index}`,
-        kind: "hop",
+        kind: isWhirlpool ? "whirlpool" : "hop",
         name: typeof entry.name === "string" && entry.name.trim() ? entry.name.trim() : "Hops",
         amount: typeof entry.amount === "string" || typeof entry.amount === "number" ? String(entry.amount) : "",
         minutes,
+        ...(Number.isFinite(temperature) ? { temperatureC: temperature } : {}),
       });
     });
   }
@@ -576,6 +596,7 @@ export function getBrewDayQuest(snapshot: unknown): BrewDayQuest {
     additions.push({ id, name, amount: additive.amount, stage: additive.secondary ? "secondary" : "brew_day" });
   });
   hopAdditions.sort((a, b) => b.minutes - a.minutes);
+  whirlpoolAdditions.sort((a, b) => b.minutes - a.minutes);
 
   const recipeBoil = wholeMinutes(recipe.boil_time);
   const longestHop = hopAdditions[0]?.minutes ?? 0;
@@ -583,16 +604,29 @@ export function getBrewDayQuest(snapshot: unknown): BrewDayQuest {
     MAX_TIMER_MINUTES,
     Math.max(recipeBoil && recipeBoil > 0 ? recipeBoil : DEFAULT_DURATIONS.boil, longestHop)
   );
-  return { steps, hopAdditions, additions, boilMinutes };
+  return { steps, hopAdditions, whirlpoolAdditions, additions, boilMinutes };
+}
+
+/** The additions made during a step, which its shared timer counts down to. */
+export function stepAdditions(quest: BrewDayQuest, stepId: string | null): HopAddition[] {
+  if (stepId === "boil") return quest.hopAdditions;
+  return stepId === "whirlpool" ? quest.whirlpoolAdditions : [];
 }
 
 export function questItemIds(quest: BrewDayQuest): string[] {
-  return [...quest.steps.map((step) => step.id), ...quest.hopAdditions.map((hop) => hop.id)];
+  return [...quest.steps, ...quest.hopAdditions, ...quest.whirlpoolAdditions].map((item) => item.id);
+}
+
+/** Finished Brew Days keep their result when the optional whirlpool step was not done or did not exist yet. */
+export function withoutSkippedWhirlpool(quest: BrewDayQuest): BrewDayQuest {
+  return { ...quest, steps: quest.steps.filter((step) => step.id !== "whirlpool"), whirlpoolAdditions: [] };
 }
 
 export function defaultTimerMinutes(quest: BrewDayQuest, timerId: string): number | null {
   if (timerId === "boil" && quest.steps.some((step) => step.id === "boil")) return quest.boilMinutes;
   const step = quest.steps.find((item) => item.id === timerId);
+  const longestStand = quest.whirlpoolAdditions[0]?.minutes;
+  if (step?.id === "whirlpool" && longestStand) return longestStand;
   return step?.timerMinutes ?? null;
 }
 

@@ -1,3 +1,5 @@
+import type { ColdCrashPlan } from "@/lib/brewing/coldCrash";
+
 // batchTypes.ts
 
 export interface Fruit {
@@ -52,6 +54,9 @@ export interface Batch {
   startdato: string;
   secondary_startdate?: string;
   conditioning_startdate?: string;
+  dry_hop_startdate?: string | null;
+  dry_hops_added?: Record<string, string> | null;
+  cold_crash?: ColdCrashPlan | null;
   conditioning_notes?: string | null;
   created_at: string;
   recipe_id?: string | null;

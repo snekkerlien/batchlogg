@@ -4,6 +4,7 @@ import {
   isFruitInventoryCategory,
 } from "@/lib/inventory/categories";
 import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
+import { normalizeIngredientName, roundAmount } from "@/lib/inventory/shoppingList";
 import { getOtherRecipeIngredients } from "@/lib/recipes/otherRecipe";
 
 export type InventoryItem = {
@@ -106,9 +107,14 @@ function formNumber(value: unknown): number | null {
 }
 
 export function recipeInventoryRequirements(
-  formData: FormData
+  formData: FormData,
+  // The shopping list also wants ingredients without an amount; those get a null amount.
+  { includeUnmeasured = false }: { includeUnmeasured?: boolean } = {}
 ): RecipeInventoryRequirement[] | null {
   const requirements: RecipeInventoryRequirement[] = [];
+  const measured = (amount: number | null) => (amount !== null && amount > 0 ? amount : null);
+  const skip = (name: string, amount: number | null) =>
+    !name || /\bwater\b/i.test(name) || (measured(amount) === null && !includeUnmeasured);
   const addRows = (
     fieldName: string,
     keyPrefix: string,
@@ -121,10 +127,10 @@ export function recipeInventoryRequirements(
     rows.forEach((row, index) => {
       const name = typeof row.name === "string" ? row.name.trim() : "";
       const amount = formNumber(row.amount);
-      if (!name || /\bwater\b/i.test(name) || amount === null || amount <= 0) return;
+      if (skip(name, amount)) return;
       requirements.push({
         name,
-        amount,
+        amount: measured(amount),
         unit: typeof row.unit === "string" && row.unit.trim() ? row.unit : defaultUnit,
         selectionKey: `${keyPrefix}:${index}`,
         category,
@@ -142,14 +148,13 @@ export function recipeInventoryRequirements(
     if (typeof raw !== "string") return;
     raw.split(/\r?\n/).forEach((line, index) => {
       const match = line.trim().match(/^(.+?):\s*([+-]?(?:\d+\.?\d*|\.\d+))\s*(.*?)$/);
-      if (!match) return;
-      const name = match[1].trim();
-      const amount = formNumber(match[2]);
-      if (!name || /\bwater\b/i.test(name) || amount === null || amount <= 0) return;
+      const name = match ? match[1].trim() : line.trim().replace(/:$/, "").trim();
+      const amount = match ? formNumber(match[2]) : null;
+      if (skip(name, amount)) return;
       requirements.push({
         name,
-        amount,
-        unit: match[3].trim(),
+        amount: measured(amount),
+        unit: match ? match[3].trim() : "",
         selectionKey: `${selectionPrefix}:${index}`,
         category,
         subcategory,
@@ -171,10 +176,10 @@ export function recipeInventoryRequirements(
     dryHops.forEach((hop, index) => {
       const name = typeof hop.name === "string" ? hop.name.trim() : "";
       const amount = formNumber(hop.amount);
-      if (!name || /\bwater\b/i.test(name) || amount === null || amount <= 0) return;
+      if (skip(name, amount)) return;
       requirements.push({
         name,
-        amount,
+        amount: measured(amount),
         unit: "g",
         selectionKey: `dryhop:${index}`,
         category: "hops",
@@ -195,10 +200,10 @@ export function recipeInventoryRequirements(
   for (const [index, fruit] of secondaryAdditions.fruits.entries()) {
     const name = fruit.name.trim();
     const amount = formNumber(fruit.amount);
-    if (!name || /\bwater\b/i.test(name) || amount === null || amount <= 0) continue;
+    if (skip(name, amount)) continue;
     requirements.push({
       name,
-      amount,
+      amount: measured(amount),
       unit: fruit.unit.trim(),
       selectionKey: `secondary-fruit:${index}`,
       category: "fruit",
@@ -207,10 +212,10 @@ export function recipeInventoryRequirements(
   for (const [index, additive] of secondaryAdditions.additives.entries()) {
     const name = additive.name.trim();
     const amount = formNumber(additive.amount);
-    if (!name || /\bwater\b/i.test(name) || amount === null || amount <= 0) continue;
+    if (skip(name, amount)) continue;
     requirements.push({
       name,
-      amount,
+      amount: measured(amount),
       unit: additive.unit.trim(),
       selectionKey: `secondary-additive:${index}`,
       category: "additives",
@@ -313,7 +318,8 @@ export function recipeInventoryRequirements(
 }
 
 export function recipeRequirementsFromSavedRecipe(
-  recipe: Record<string, unknown>
+  recipe: Record<string, unknown>,
+  options?: { includeUnmeasured?: boolean }
 ): RecipeInventoryRequirement[] | null {
   const formData = new FormData();
   const appendJson = (fieldName: string, value: unknown) => {
@@ -343,20 +349,20 @@ export function recipeRequirementsFromSavedRecipe(
     recipe.sugar_amount == null ? "" : String(recipe.sugar_amount)
   );
 
-  return recipeInventoryRequirements(formData);
+  return recipeInventoryRequirements(formData, options);
 }
 
+/** Everything in the recipe, in full. What is in stock is subtracted when the list is shown. */
 export function getSavedRecipeShoppingRequirements(
   recipe: Record<string, unknown>,
   items: InventoryItem[]
 ): { name: string; amount: number | null; unit: string }[] {
-  const requirements = recipeRequirementsFromSavedRecipe(recipe);
+  const requirements = recipeRequirementsFromSavedRecipe(recipe, { includeUnmeasured: true });
   if (!requirements) {
     throw new Error("Could not read recipe ingredients for the shopping list.");
   }
 
-  const normalize = (value: string) =>
-    value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+  const normalize = normalizeIngredientName;
   const combinedRequirements: typeof requirements = [];
   for (const requirement of requirements) {
     const matchingRequirement = combinedRequirements.find((existing) => {
@@ -386,40 +392,27 @@ export function getSavedRecipeShoppingRequirements(
   }
 
   return combinedRequirements.map((requirement) => {
-    if (requirement.amount === null) {
-      return { name: requirement.name, amount: null, unit: requirement.unit };
+    // The list accepts names up to 200 and units up to 32 characters. A longer "unit" is really a note.
+    if (requirement.unit.length > 32) {
+      return {
+        name: `${requirement.name}: ${requirement.amount ?? ""} ${requirement.unit}`.slice(0, 200),
+        amount: null,
+        unit: "",
+      };
     }
+    const name = requirement.name.slice(0, 200);
+    if (requirement.amount === null) return { name, amount: null, unit: requirement.unit };
 
-    const candidates = items.filter(
+    // Some amounts, such as honey, are saved in the unit of the inventory item they were picked from.
+    const matches = requirement.unit ? [] : items.filter(
       (item) =>
         normalize(item.name) === normalize(requirement.name) &&
         matchesRequirementInventoryCategory(item, requirement)
     );
-    if (candidates.length !== 1) {
-      return {
-        name: requirement.name,
-        amount: requirement.amount,
-        unit: requirement.unit,
-      };
-    }
-
-    const item = candidates[0];
-    const requiredInInventoryUnit = requirement.unit
-      ? convertIngredientAmount(requirement.amount, requirement.unit, item.unit)
-      : requirement.amount;
-    if (requiredInInventoryUnit === null) {
-      return {
-        name: requirement.name,
-        amount: requirement.amount,
-        unit: requirement.unit,
-      };
-    }
-
-    const missing = Math.max(0, requiredInInventoryUnit - item.amount);
     return {
-      name: requirement.name,
-      amount: missing,
-      unit: item.unit,
+      name,
+      amount: roundAmount(requirement.amount),
+      unit: matches.length === 1 ? matches[0].unit : requirement.unit,
     };
   });
 }

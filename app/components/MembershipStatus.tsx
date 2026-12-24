@@ -1,26 +1,23 @@
 import { membershipLabel } from "@/lib/auth/membership";
-import { normalizePlanTier } from "@/lib/auth/plan";
+import { hasPremiumEntitlement, hasProEntitlement } from "@/lib/auth/permissions";
 import TranslatedText from "@/app/components/TranslatedText";
 
 type MembershipStatusProps = {
   status?: string | null;
   tier?: string | null;
-  hasPremiumAccess?: boolean;
 };
 
 export default function MembershipStatus({
   status,
   tier,
-  hasPremiumAccess,
 }: MembershipStatusProps) {
   const label = membershipLabel(status);
-  const planTier = normalizePlanTier(tier);
-  const planLabel =
-    planTier === "pro"
-      ? "Pro"
-      : hasPremiumAccess ?? planTier === "premium"
-        ? "Premium"
-        : "Free";
+  // Some roles include Premium or Pro without a paid plan.
+  const planLabel = hasProEntitlement(tier, status)
+    ? "Pro"
+    : hasPremiumEntitlement(tier, status)
+      ? "Premium"
+      : "Free";
 
   return (
     <div className="mb-8 text-center">

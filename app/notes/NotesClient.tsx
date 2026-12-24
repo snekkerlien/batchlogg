@@ -310,8 +310,8 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
       {error && <p role="alert" className="mx-5 mt-4 rounded-lg bg-red-950/60 p-3 text-sm text-red-100 sm:mx-6">{error}</p>}
       {notice && <p role="status" className="mx-5 mt-4 rounded-lg bg-green-950/50 p-3 text-sm text-green-100 sm:mx-6">{notice}</p>}
 
-      <div className="grid min-h-[34rem] lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <aside className="border-b border-white/10 p-4 lg:border-b-0 lg:border-r">
+      <div className="grid min-h-[34rem] grid-cols-[minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <aside className="min-w-0 border-b border-white/10 p-4 lg:border-b-0 lg:border-r">
           <label className="sr-only" htmlFor="notes-search">{t("Search notes")}</label>
           <input
             id="notes-search"
@@ -325,7 +325,7 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
           {loading ? (
             <p role="status" className="py-5 text-sm text-white/55">{t("Loading notes…")}</p>
           ) : notes.length ? (
-            <ul className="mt-3 max-h-[34rem] space-y-1 overflow-y-auto">
+            <ul className="mt-3 max-h-72 space-y-1 overflow-y-auto lg:max-h-[34rem]">
               {notes.map((note) => (
                 <li key={note.id}>
                   <button
@@ -345,7 +345,7 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
                       <span className="truncate font-semibold">{note.title}</span>
                     </span>
                     <span className="mt-1 block truncate text-xs text-white/45">
-                      {note.content.replace(/\[@([^\]]+)\]\(batchlogg:\/\/[^)]+\)/g, "@$1") || t("No note text")}
+                      {note.content.slice(0, 500).replace(/\[@([^\]]+)\]\(batchlogg:\/\/[^)]+\)/g, "@$1") || t("No note text")}
                     </span>
                   </button>
                 </li>
@@ -417,10 +417,7 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
               placeholder={t("Write anything you want to remember…")}
               className="min-h-64 w-full resize-y rounded-lg border border-white/15 bg-black/30 px-4 py-3 text-sm leading-6 text-white placeholder:text-white/35"
             />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-white/45">
-                {t("Type @r to reference recipes or @b to reference batches.")}
-              </p>
+            <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={busy || !title.trim()}
@@ -488,7 +485,7 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
           {selectedNote && (
             <section aria-labelledby="note-preview-heading" className="mt-8 border-t border-white/10 pt-5">
               <h2 id="note-preview-heading" className="mb-3 font-semibold">{t("Reference preview")}</h2>
-              <div className="whitespace-pre-wrap break-words rounded-lg bg-black/25 p-4 text-sm leading-6 text-white/80">
+              <div tabIndex={0} role="region" aria-labelledby="note-preview-heading" className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-black/25 p-4 text-sm leading-6 text-white/80">
                 <PublicMentionText text={content} referenceScope="owned" />
               </div>
             </section>

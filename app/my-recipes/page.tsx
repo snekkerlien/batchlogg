@@ -1799,15 +1799,19 @@ function removeDryHop(index: number) {
         <label className="font-semibold">{t("Full process")}</label>
         <PublicMentionTextarea
           name="full_process"
-          defaultValue={editRecipe.full_process}
-          className="p-3 rounded bg-black/40 border border-white/20"
+          defaultValue={editRecipe.full_process ?? ""}
+          autoGrow
+          rows={6}
+          className="block w-full rounded border border-white/20 bg-black/40 p-3"
         />
 
         <label className="font-semibold">{t("Notes")}</label>
         <PublicMentionTextarea
           name="notes"
-          defaultValue={editRecipe.notes}
-          className="p-3 rounded bg-black/40 border border-white/20"
+          defaultValue={editRecipe.notes ?? ""}
+          autoGrow
+          rows={4}
+          className="block w-full rounded border border-white/20 bg-black/40 p-3"
         />
 
         <RecipeSecondaryFields

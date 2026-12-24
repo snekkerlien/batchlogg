@@ -2,11 +2,16 @@
 
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { sendStaffNotification } from "@/lib/notifications/email";
+import { FEEDBACK_MESSAGE_MAX_LENGTH } from "@/lib/community/feedbackLimits";
 import { getStripeClient } from "@/lib/billing/stripe";
 import { getRefundPaymentDetails, RefundPaymentUnavailableError } from "@/lib/billing/refundPayments";
 import { syncRefundCharge } from "@/lib/billing/refundSync";
 
 const FEEDBACK_CATEGORIES = ["feedback", "suggestion", "bug"] as const;
+const FEEDBACK_PRODUCTS = new Map([
+  ["batchlogg", "Batchlogg"],
+  ["connect", "Batchlogg Connect"],
+]);
 
 export async function submitFeedback(formData: FormData) {
   const { supabase, serviceRole } = supabaseServer();
@@ -18,14 +23,17 @@ export async function submitFeedback(formData: FormData) {
   if (!user) throw new Error("Authentication required");
 
   // Extract fields
+  const product = formData.get("product")?.toString() ?? "";
   const category = formData.get("category")?.toString() ?? "";
   const message = formData.get("message")?.toString().trim() ?? "";
 
   // Validate
+  const productName = FEEDBACK_PRODUCTS.get(product);
+  if (!productName) throw new Error("Choose Batchlogg or Batchlogg Connect");
   if (!FEEDBACK_CATEGORIES.some((value) => value === category)) {
     throw new Error("Choose a valid category");
   }
-  if (message.length < 3 || message.length > 3000) {
+  if (message.length < 3 || message.length > FEEDBACK_MESSAGE_MAX_LENGTH) {
     throw new Error("Write between 3 and 3000 characters");
   }
 
@@ -37,23 +45,28 @@ export async function submitFeedback(formData: FormData) {
     .maybeSingle();
 
   // Insert feedback
-  const { error } = await serviceRole
-    .from("feedback")
-    .insert({
-      user_id: user.id,
-      username: profile?.username ?? null,
-      email: user.email ?? null,
-      category,
-      message,
-    });
+  const entry = {
+    user_id: user.id,
+    username: profile?.username ?? null,
+    email: user.email ?? null,
+    category,
+    message,
+  };
+  let { error } = await serviceRole.from("feedback").insert({ ...entry, product });
+  if (error && ["42703", "PGRST204"].includes(error.code ?? "")) {
+    // Never lose a message because the feedback product migration is missing. The email still names the app.
+    console.error("Saving feedback without its product until the migration is applied", error);
+    ({ error } = await serviceRole.from("feedback").insert(entry));
+  }
 
+  if (error?.message.includes("rate limit")) return { error: "rate_limited" as const };
   if (error) throw new Error(`Could not send feedback: ${error.message}`);
 
   let notificationSent = true;
   try {
     await sendStaffNotification(serviceRole, {
-      subject: `New ${category} submission`,
-      text: `From: ${profile?.username ?? user.email ?? "A member"}\nEmail: ${user.email ?? "Not provided"}\n\n${message}`,
+      subject: `New ${productName} ${category} submission`,
+      text: `About: ${productName}\nFrom: ${profile?.username ?? user.email ?? "A member"}\nEmail: ${user.email ?? "Not provided"}\n\n${message}`,
       path: "/admin/feedback",
     });
   } catch (notificationError) {

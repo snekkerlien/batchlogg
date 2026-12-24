@@ -2,38 +2,30 @@ export type MenuItem = { href: string; label: string; key: string };
 export type MenuGroup = {
   id: string;
   label: string;
-  labelHref?: string;
   items: MenuItem[];
 };
 export type MenuLayoutGroup = { id: string; name?: string; items: string[] };
 export type MenuLayout = { version: 1; groups: MenuLayoutGroup[]; hidden: string[] };
 
-export const REQUIRED_MENU_ITEM = "/settings";
-export const MAX_CUSTOM_GROUPS = 8;
-export const MAX_GROUP_NAME_LENGTH = 40;
-export const MAX_MENU_PRESETS = 3;
+const REQUIRED_MENU_ITEM = "/settings";
+const MAX_CUSTOM_GROUPS = 8;
+const MAX_GROUP_NAME_LENGTH = 40;
+const MAX_MENU_PRESETS = 3;
+export const MAX_SHORTCUTS = 6;
+// The first six that are available to the user. Notes steps in for people without Taproom.
+const STANDARD_SHORTCUTS = ["/dashboard", "/batch-history", "/my-recipes", "/calendar", "/inventory", "/taproom", "/notes"];
 export type MenuPreset = { id: string; name: string; layout: MenuLayout };
-export type MenuPreferences = { version: 1; activeId: string | null; presets: MenuPreset[] };
-const BUILTIN_GROUPS = ["brewing", "tools", "community", "admin", "account"];
-export const BUILTIN_GROUP_LABELS: Record<string, string> = {
-  brewing: "Brewing",
-  tools: "More tools",
-  community: "Community",
-  admin: "Admin",
-  account: "Account",
+// Presets come from the old menu editor. They are kept, and the active one suggests shortcuts until the
+// user saves their own. An empty shortcuts list means the standard shortcuts. The same goes for hidden pages.
+export type MenuPreferences = {
+  version: 1;
+  activeId: string | null;
+  presets: MenuPreset[];
+  shortcuts?: string[];
+  hidden?: string[];
 };
-
-export function defaultMenuLayout(groups: MenuGroup[]): MenuLayout {
-  return {
-    version: 1,
-    groups: groups.map((group) => ({
-      id: group.id,
-      items: group.items.map((item) => item.href),
-    })),
-    hidden: [],
-  };
-}
-
+const MAX_HIDDEN_PAGES = 100;
+const BUILTIN_GROUPS = ["brewing", "tools", "community", "admin", "account"];
 export function parseMenuLayout(value: unknown): MenuLayout | null {
   if (value == null) return null;
   if (typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid menu layout");
@@ -77,6 +69,14 @@ export function parseMenuLayout(value: unknown): MenuLayout | null {
   return { version: 1, groups, hidden: [...new Set(hidden)] };
 }
 
+function parsePages(value: unknown, max: number): string[] {
+  if (!Array.isArray(value) || value.length > max || new Set(value).size !== value.length ||
+      value.some((href) => typeof href !== "string" || !href.startsWith("/") || href.length > 200)) {
+    throw new Error("Invalid menu pages");
+  }
+  return [...value];
+}
+
 export function parseMenuPreferences(value: unknown): MenuPreferences {
   if (value == null) return { version: 1, activeId: null, presets: [] };
   if (typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid menu preferences");
@@ -103,83 +103,49 @@ export function parseMenuPreferences(value: unknown): MenuPreferences {
   if (preferences.activeId !== null && !ids.has(preferences.activeId as string)) {
     throw new Error("Invalid active menu preset");
   }
-  return { version: 1, activeId: preferences.activeId as string | null, presets };
+  const parsed: MenuPreferences = { version: 1, activeId: preferences.activeId as string | null, presets };
+  if (preferences.shortcuts !== undefined) parsed.shortcuts = parsePages(preferences.shortcuts, MAX_SHORTCUTS);
+  if (preferences.hidden !== undefined) parsed.hidden = parsePages(preferences.hidden, MAX_HIDDEN_PAGES);
+  return parsed;
 }
 
-export function mergeMenuLayout(layout: MenuLayout | null, defaults: MenuGroup[]): MenuLayout {
-  if (!layout) return defaultMenuLayout(defaults);
-  const groups = layout.groups.map((group) => ({ ...group, items: [...group.items] }));
-  const knownItems = new Set(groups.flatMap((group) => group.items));
-  for (const defaultGroup of defaults) {
-    let group = groups.find((candidate) => candidate.id === defaultGroup.id);
-    for (const item of defaultGroup.items) {
-      if (knownItems.has(item.href)) continue;
-      if (!group) {
-        group = { id: defaultGroup.id, items: [] };
-        groups.push(group);
-      }
-      group.items.push(item.href);
-      knownItems.add(item.href);
-    }
-  }
-  return { version: 1, groups, hidden: layout.hidden.filter((item) => item !== REQUIRED_MENU_ITEM) };
+export function standardShortcuts(available: string[]): string[] {
+  return STANDARD_SHORTCUTS.filter((href) => available.includes(href)).slice(0, MAX_SHORTCUTS);
 }
 
-export function visibleMenuGroups(layout: MenuLayout, defaults: MenuGroup[]): MenuGroup[] {
-  const items = new Map(defaults.flatMap((group) => group.items.map((item) => [item.href, item] as const)));
-  return layout.groups.flatMap((group) => {
-    const original = defaults.find((entry) => entry.id === group.id);
-    const label = group.name ?? original?.label ?? BUILTIN_GROUP_LABELS[group.id];
-    if (!label) return [];
-    const visibleItems = group.items
-      .filter((href) => !layout.hidden.includes(href))
-      .flatMap((href) => {
-        const item = items.get(href);
-        return item ? [item] : [];
-      });
-    return visibleItems.length ? [{ id: group.id, label, items: visibleItems }] : [];
-  });
+export function resolveShortcuts(preferences: MenuPreferences | null, available: string[]): string[] {
+  const preset = preferences?.presets.find((entry) => entry.id === preferences.activeId)?.layout;
+  const saved = preferences?.shortcuts ??
+    preset?.groups.flatMap((group) => group.items).filter((href) => !preset.hidden.includes(href)) ?? [];
+  const shortcuts = saved.filter((href) => available.includes(href)).slice(0, MAX_SHORTCUTS);
+  return shortcuts.length ? shortcuts : standardShortcuts(available);
 }
 
-export function moveMenuGroupTo(layout: MenuLayout, id: string, targetId: string): MenuLayout {
-  const from = layout.groups.findIndex((group) => group.id === id);
-  const to = layout.groups.findIndex((group) => group.id === targetId);
-  if (from < 0 || to < 0 || from === to) return layout;
-  const groups = [...layout.groups];
-  const [moved] = groups.splice(from, 1);
-  groups.splice(to, 0, moved);
-  return { ...layout, groups };
+export function resolveHidden(preferences: MenuPreferences | null): string[] {
+  return preferences?.hidden ??
+    preferences?.presets.find((entry) => entry.id === preferences.activeId)?.layout.hidden ?? [];
 }
 
-// Places an item in a group at the position of targetHref, or at the end when targetHref is null.
-export function placeMenuItem(layout: MenuLayout, item: string, groupId: string, targetHref: string | null): MenuLayout {
-  const target = layout.groups.find((group) => group.id === groupId);
-  if (!target || item === targetHref) return layout;
-  const sameGroup = target.items.includes(item);
-  const movingDown = sameGroup && targetHref !== null && target.items.indexOf(item) < target.items.indexOf(targetHref);
+// Main pages that are neither shortcuts nor hidden move into the first group. A shortcut is always shown.
+export function buildMenu(shortcuts: string[], hidden: string[], mainItems: MenuItem[], groups: MenuGroup[]) {
+  const items = new Map([...mainItems, ...groups.flatMap((group) => group.items)].map((item) => [item.href, item]));
   return {
-    ...layout,
-    groups: layout.groups.map((group) => {
-      const items = group.items.filter((href) => href !== item);
-      if (group.id !== groupId) return { ...group, items };
-      const targetIndex = targetHref === null ? -1 : items.indexOf(targetHref);
-      if (targetIndex < 0) return { ...group, items: [...items, item] };
-      items.splice(targetIndex + (movingDown ? 1 : 0), 0, item);
-      return { ...group, items };
-    }),
+    shortcuts: shortcuts.flatMap((href) => items.get(href) ?? []),
+    groups: groups
+      .map((group, index) => ({
+        ...group,
+        items: [...(index === 0 ? mainItems : []), ...group.items]
+          .filter((item) => !shortcuts.includes(item.href) && !hidden.includes(item.href)),
+      }))
+      .filter((group) => group.items.length > 0),
   };
 }
 
-export function moveMenuItem(layout: MenuLayout, item: string, targetId: string): MenuLayout {
-  if (!layout.groups.some((group) => group.id === targetId)) return layout;
-  return {
-    ...layout,
-    groups: layout.groups.map((group) => ({
-      ...group,
-      items: group.id === targetId
-        ? [...group.items.filter((href) => href !== item), item]
-        : group.items.filter((href) => href !== item),
-    })),
-  };
+export function moveShortcut(shortcuts: string[], href: string, target: string): string[] {
+  const from = shortcuts.indexOf(href);
+  const to = shortcuts.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return shortcuts;
+  const next = shortcuts.filter((entry) => entry !== href);
+  next.splice(to, 0, href);
+  return next;
 }
-

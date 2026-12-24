@@ -13,7 +13,11 @@ import DatePickerInput from "@/app/components/DatePickerInput";
 import PremiumFeaturePrompt from "@/app/components/PremiumFeaturePrompt";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { useUnits } from "@/app/components/Units";
+import type { ColdCrashCalendarEntry } from "@/lib/brewing/coldCrash";
+import type { DryHopCalendarEntry } from "@/lib/brewing/dryHopSchedule";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { formatMetricText, formatQuantity } from "@/lib/units";
 
 type CalendarBatch = {
   id: string;
@@ -45,7 +49,7 @@ type CalendarEvent = {
   id: string;
   date: string;
   title: string;
-  kind: "start" | "finish" | "reminder" | "custom";
+  kind: "start" | "finish" | "reminder" | "dryhop" | "coldcrash" | "custom";
   href?: string;
   customEventId?: string;
   detail?: string;
@@ -81,9 +85,12 @@ function reminderDateKey(value: string) {
 export default function CalendarPage() {
   const router = useRouter();
   const { t, language } = useTranslation();
+  const { system } = useUnits();
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [batches, setBatches] = useState<CalendarBatch[]>([]);
   const [reminders, setReminders] = useState<CalendarReminder[]>([]);
+  const [dryHops, setDryHops] = useState<DryHopCalendarEntry[]>([]);
+  const [coldCrashes, setColdCrashes] = useState<ColdCrashCalendarEntry[]>([]);
   const [customEvents, setCustomEvents] = useState<CustomCalendarEvent[]>([]);
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
   const [loading, setLoading] = useState(true);
@@ -146,6 +153,8 @@ export default function CalendarPage() {
       batches?: CalendarBatch[];
       reminders?: CalendarReminder[];
       customEvents?: CustomCalendarEvent[];
+      dryHops?: DryHopCalendarEntry[];
+      coldCrashes?: ColdCrashCalendarEntry[];
       error?: string;
       isPremium?: boolean;
     } = await response.json();
@@ -158,6 +167,8 @@ export default function CalendarPage() {
     setBatches(result.batches ?? []);
     setReminders(result.reminders ?? []);
     setCustomEvents(result.customEvents ?? []);
+    setDryHops(result.dryHops ?? []);
+    setColdCrashes(result.coldCrashes ?? []);
   }, [from, to, router, t]);
 
   useEffect(() => {
@@ -226,6 +237,27 @@ export default function CalendarPage() {
       })}`,
       timestamp: reminder.remind_at,
     }));
+    const dryHopEvents: CalendarEvent[] = dryHops.map((entry) => ({
+      id: `dryhop:${entry.id}`,
+      date: entry.date,
+      title: `${entry.batch_name}: ${entry.kind === "done" ? t("Dry hopping done") : entry.added ? `✓ ${t("Dry hops added")}` : t("Add dry hops")}`,
+      kind: "dryhop" as const,
+      href: entry.kar_id ? `/kar/${entry.kar_id}#dry-hopping` : "/batch-history",
+      detail: entry.hops
+        .map((hop) => [hop.name, formatQuantity("g", hop.amount, system, 0)].filter(Boolean).join(" "))
+        .join(", ") || undefined,
+    }));
+    const coldCrashEvents: CalendarEvent[] = coldCrashes.map((entry) => ({
+      id: `coldcrash:${entry.id}`,
+      date: entry.date,
+      title: `${entry.batch_name}: ${entry.completed ? "✓ " : ""}${entry.kind === "done" ? t("Cold crash done") : entry.completed ? t("Cold crash started") : t("Start cold crash")}`,
+      kind: "coldcrash" as const,
+      href: entry.kar_id ? `/kar/${entry.kar_id}#cold-crash` : "/batch-history",
+      detail: [
+        entry.temperature === null ? "" : formatMetricText(`${entry.temperature} °C`, system),
+        entry.kind === "start" && !entry.completed ? t("Check that the gravity is stable first.") : "",
+      ].filter(Boolean).join(" · ") || undefined,
+    }));
     const userEvents: CalendarEvent[] = customEvents.map((event) => ({
       id: `custom:${event.id}`,
       customEventId: event.id,
@@ -234,12 +266,12 @@ export default function CalendarPage() {
       kind: "custom" as const,
       detail: event.description ?? undefined,
     }));
-    return [...batchEvents, ...reminderEvents, ...userEvents]
+    return [...batchEvents, ...reminderEvents, ...dryHopEvents, ...coldCrashEvents, ...userEvents]
       .filter(event => event.date >= from && event.date < to)
       .sort((left, right) => left.date.localeCompare(right.date) ||
         (left.timestamp ?? "").localeCompare(right.timestamp ?? "") ||
         left.title.localeCompare(right.title));
-  }, [batches, reminders, customEvents, from, to, t]);
+  }, [batches, reminders, dryHops, coldCrashes, customEvents, from, to, system, t]);
 
   const eventsByDate = useMemo(() => {
     const grouped = new Map<string, CalendarEvent[]>();
@@ -583,8 +615,8 @@ export default function CalendarPage() {
                               </div>
                             ) : (
                               <Link href={event.href ?? "/calendar"} className="block min-h-11 rounded-lg border border-white/10 bg-black/20 p-3 hover:bg-white/10">
-                                <span className={`block text-xs font-medium ${event.kind === "reminder" ? "text-amber-200" : event.kind === "finish" ? "text-blue-200" : "text-green-200"}`}>
-                                  {event.kind === "reminder" ? t("Reminder") : event.kind === "finish" ? t("Batch finished") : t("Batch started")}
+                                <span className={`block text-xs font-medium ${event.kind === "reminder" ? "text-amber-200" : event.kind === "dryhop" ? "text-lime-200" : event.kind === "coldcrash" ? "text-cyan-200" : event.kind === "finish" ? "text-blue-200" : "text-green-200"}`}>
+                                  {event.kind === "reminder" ? t("Reminder") : event.kind === "dryhop" ? t("Dry hopping") : event.kind === "coldcrash" ? t("Cold crash") : event.kind === "finish" ? t("Batch finished") : t("Batch started")}
                                 </span>
                                 <span className="mt-1 block break-words">{event.title}</span>
                                 {event.detail && <span className="mt-1 block break-words text-sm text-white/65">{event.detail}</span>}
@@ -638,6 +670,10 @@ export default function CalendarPage() {
                             ? "bg-purple-400/20 text-purple-200"
                             : event.kind === "reminder"
                             ? "bg-amber-400/20 text-amber-200"
+                            : event.kind === "dryhop"
+                            ? "bg-lime-300/25 text-lime-100"
+                            : event.kind === "coldcrash"
+                            ? "bg-cyan-300/25 text-cyan-100"
                             : event.kind === "finish"
                               ? "bg-blue-400/20 text-blue-200"
                               : "bg-green-400/20 text-green-200"
@@ -755,6 +791,8 @@ export default function CalendarPage() {
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-green-300" />{t("Batch started")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-blue-300" />{t("Batch finished")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-300" />{t("Reminder")}</span>
+          <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-lime-300" />{t("Dry hopping")}</span>
+          <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-cyan-300" />{t("Cold crash")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-purple-300" />{t("Event")}</span>
         </div>
         )}

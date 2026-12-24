@@ -96,7 +96,7 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
     throw new Error("Backup metadata and profile must be JSON objects");
   }
   const version = metadataValue.format_version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) {
     throw new Error("Unsupported backup format. Please upload a Batchlog backup.");
   }
 
@@ -146,6 +146,9 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
   }
   if (version >= 7) {
     files.taproom_containers = "taproom_containers.json";
+  }
+  if (version >= 8) {
+    files.batch_temperatures = "batch_temperatures.json";
   }
 
   const rows: Record<string, JsonRecord[]> = {};
@@ -572,6 +575,7 @@ export async function POST(request: Request) {
       processed,
       false
     );
+    await insertRows(serviceRole, "batch_temperatures", rows.batch_temperatures ?? [], user.id, processed, false);
     await insertRows(serviceRole, "batch_reminders", rows.batch_reminders ?? [], user.id, processed);
     await insertRows(serviceRole, "batch_aging", rows.batch_aging ?? [], user.id, processed);
     await insertRows(serviceRole, "batch_aging_tastings", rows.batch_aging_tastings ?? [], user.id, processed);

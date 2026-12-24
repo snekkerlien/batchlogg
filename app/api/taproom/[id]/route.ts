@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EDITABLE_CONTAINER_FIELDS, validateContainer } from "@/lib/taproom/containers";
-import { authorizeTaproomRequest, CONTAINER_COLUMNS, ownsBatch } from "@/lib/taproom/server";
+import { setContainerScale } from "@/lib/taproom/scaleLevels";
+import {
+  authorizeTaproomRequest,
+  checkScaleChoice,
+  CONTAINER_COLUMNS,
+  ownsBatch,
+} from "@/lib/taproom/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,6 +50,10 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
   const result = validateContainer(existing.kind, merged);
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
 
+  const scaleId = body.scale_id;
+  const scaleProblem = await checkScaleChoice(serviceRole, user.id, scaleId);
+  if (scaleProblem) return scaleProblem;
+
   try {
     if (
       result.value.batch_id &&
@@ -76,7 +86,19 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     console.error("Could not update taproom container", error);
     return NextResponse.json({ error: "Could not save the taproom" }, { status: 500 });
   }
-  return NextResponse.json({ container: data });
+  if (scaleId === undefined) return NextResponse.json({ container: data });
+  if (!(await setContainerScale(serviceRole, user.id, data, scaleId))) {
+    return NextResponse.json(
+      { container: data, warning: "The keg was saved, but the scale could not be changed" }
+    );
+  }
+  // The scale may have updated the level.
+  const { data: weighed } = await serviceRole
+    .from("taproom_containers")
+    .select(CONTAINER_COLUMNS)
+    .eq("id", data.id)
+    .maybeSingle();
+  return NextResponse.json({ container: weighed ?? data });
 }
 
 export async function DELETE(_request: NextRequest, { params }: RouteContext) {

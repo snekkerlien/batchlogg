@@ -6,7 +6,13 @@ import {
   MAX_TAPROOM_CONTAINERS,
   validateContainer,
 } from "@/lib/taproom/containers";
-import { authorizeTaproomRequest, CONTAINER_COLUMNS, ownsBatch } from "@/lib/taproom/server";
+import { loadScales, setContainerScale } from "@/lib/taproom/scaleLevels";
+import {
+  authorizeTaproomRequest,
+  checkScaleChoice,
+  CONTAINER_COLUMNS,
+  ownsBatch,
+} from "@/lib/taproom/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +25,7 @@ export async function GET() {
   if ("response" in access) return access.response;
   const { serviceRole, user } = access;
 
-  const [containersResult, batchesResult] = await Promise.all([
+  const [containersResult, batchesResult, scales] = await Promise.all([
     serviceRole
       .from("taproom_containers")
       .select(CONTAINER_COLUMNS)
@@ -31,6 +37,7 @@ export async function GET() {
       .eq("user_id", user.id)
       .order("startdato", { ascending: false, nullsFirst: false })
       .limit(100),
+    loadScales(serviceRole, user.id),
   ]);
   if (containersResult.error || batchesResult.error) {
     console.error("Could not load the taproom", containersResult.error ?? batchesResult.error);
@@ -81,7 +88,7 @@ export async function GET() {
     }
   }
 
-  return NextResponse.json({ containers, batches, labelUrls });
+  return NextResponse.json({ containers, batches, labelUrls, scales: scales ?? [] });
 }
 
 export async function POST(request: NextRequest) {
@@ -100,6 +107,10 @@ export async function POST(request: NextRequest) {
   const input = Object.fromEntries(EDITABLE_CONTAINER_FIELDS.map((field) => [field, body[field]]));
   const result = validateContainer(body.kind, input);
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
+
+  const scaleId = body.scale_id;
+  const scaleProblem = await checkScaleChoice(serviceRole, user.id, scaleId);
+  if (scaleProblem) return scaleProblem;
 
   const { count, error: countError } = await serviceRole
     .from("taproom_containers")
@@ -140,5 +151,17 @@ export async function POST(request: NextRequest) {
     console.error("Could not create taproom container", error);
     return NextResponse.json({ error: "Could not save the taproom" }, { status: 500 });
   }
-  return NextResponse.json({ container: data }, { status: 201 });
+  if (scaleId === undefined) return NextResponse.json({ container: data }, { status: 201 });
+  if (!(await setContainerScale(serviceRole, user.id, data, scaleId))) {
+    return NextResponse.json(
+      { container: data, warning: "The keg was saved, but the scale could not be changed" }, { status: 201 }
+    );
+  }
+  // The scale may have updated the level.
+  const { data: weighed } = await serviceRole
+    .from("taproom_containers")
+    .select(CONTAINER_COLUMNS)
+    .eq("id", data.id)
+    .maybeSingle();
+  return NextResponse.json({ container: weighed ?? data }, { status: 201 });
 }

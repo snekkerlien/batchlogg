@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { Batch } from "@/app/types/batchTypes";
 import { Qty, UnitAwareText } from "@/app/components/Units";
+import ExpandableText from "@/app/components/ExpandableText";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -253,10 +254,10 @@ export default function BatchRecipeCard({
           <RecipeSection title="Additives"><p className="whitespace-pre-line"><UnitAwareText text={batch.additives} /></p></RecipeSection>
         )}
         {hasText(batch.full_process) && (
-          <RecipeSection title="Brewing method"><p className="whitespace-pre-line"><PublicMentionText text={batch.full_process} unitAware /></p></RecipeSection>
+          <RecipeSection title="Brewing method"><ExpandableText label="Brewing method"><p className="whitespace-pre-line"><PublicMentionText text={batch.full_process} unitAware /></p></ExpandableText></RecipeSection>
         )}
         {showNotes && hasText(batch.notes) && (
-          <RecipeSection title="Brewer’s notes"><p className="whitespace-pre-line"><PublicMentionText text={batch.notes} unitAware /></p></RecipeSection>
+          <RecipeSection title="Brewer’s notes"><ExpandableText label="Brewer’s notes"><p className="whitespace-pre-line"><PublicMentionText text={batch.notes} unitAware /></p></ExpandableText></RecipeSection>
         )}
       </div>
     </div>

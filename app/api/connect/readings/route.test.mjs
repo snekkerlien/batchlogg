@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
+import * as deviceLinks from "../../../../lib/connect/deviceLinks.ts";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
@@ -33,11 +34,21 @@ function reading(id, batchId) {
   };
 }
 
-function setup({ accessStatus = 404 } = {}) {
+function setup({ accessStatus = 404, links = [] } = {}) {
   const calls = [];
   const serviceRole = {
+    async rpc(name, args) {
+      calls.push({ rpc: name, args });
+      return { data: true, error: null };
+    },
     from(table) {
+      const linkQuery = {
+        in: () => linkQuery,
+        order: () => linkQuery,
+        limit: async () => ({ data: links, error: null }),
+      };
       return {
+        select: () => linkQuery,
         upsert(rows, options) {
           calls.push({ table, rows, options });
           const query = {
@@ -73,6 +84,7 @@ function setup({ accessStatus = 404 } = {}) {
         };
       }
       if (name === "@/lib/connect/readings") return readingsModule;
+      if (name === "@/lib/connect/deviceLinks") return deviceLinks;
       if (name === "@/lib/brewing/sgBatchAccess") {
         return {
           getAccessibleBatches: async (_client, _userId, [batchId]) =>
@@ -124,4 +136,63 @@ test("asks Connect to retry when batch access cannot be checked", async () => {
   const response = await POST(upload([reading("2c9a6e1e-2f6d-4a77-8a1b-6c3d2e1f0a9b", OTHER_BATCH)]));
   assert.equal(response.status, 503);
   assert.equal(calls.length, 0);
+});
+
+const ID = "3c9a6e1e-2f6d-4a77-8a1b-6c3d2e1f0a9b";
+const link = (batch_id, ended_at = null) => ({
+  device_id: "device-1",
+  batch_id,
+  started_at: "2026-01-01T00:00:00+00:00",
+  ended_at,
+});
+const stored = (calls) =>
+  JSON.parse(JSON.stringify(calls.find((call) => call.table === "sg_readings")?.rows ?? []));
+const savedDevice = (calls) => calls.find((call) => call.table === "connect_devices").rows[0];
+
+test("a device without a batch is saved, but its reading is not logged", async () => {
+  const { POST, calls } = setup();
+  const response = await POST(upload([reading(ID)]));
+  assert.deepEqual(await response.json(), { accepted: [ID], rejected: [] });
+  assert.equal(savedDevice(calls).latest_sg, 1.012);
+  assert.equal(savedDevice(calls).managed_by_computer, false);
+  assert.deepEqual(stored(calls), []);
+  assert.equal(calls.some((call) => call.rpc), false);
+});
+
+test("readings go to the batch chosen in Batchlogg, unless the user has lost access to it", async () => {
+  const own = setup({ links: [link(OWN_BATCH)] });
+  await own.POST(upload([reading(ID)]));
+  assert.deepEqual(stored(own.calls).map((row) => row.batch_id), [OWN_BATCH]);
+
+  const lost = setup({ links: [link(OTHER_BATCH)] });
+  assert.deepEqual((await (await lost.POST(upload([reading(ID)]))).json()).accepted, [ID]);
+  assert.deepEqual(stored(lost.calls), []);
+});
+
+test("the batch chosen before an update is copied once", async () => {
+  const updated = { ...reading(ID), initialBatchId: OWN_BATCH };
+  const first = setup();
+  await first.POST(upload([updated]));
+  const call = first.calls.find((item) => item.rpc);
+  assert.equal(call.args.p_batch_id, OWN_BATCH);
+  assert.equal(call.args.p_started_at, updated.recordedAt);
+  assert.deepEqual(stored(first.calls).map((row) => row.batch_id), [OWN_BATCH]);
+
+  // Disconnected in Batchlogg since, so the old choice no longer counts.
+  const later = setup({ links: [link(OWN_BATCH, "2026-01-02T00:00:00+00:00")] });
+  await later.POST(upload([updated]));
+  assert.equal(later.calls.some((item) => item.rpc), false);
+  assert.deepEqual(stored(later.calls), []);
+
+  const denied = setup();
+  await denied.POST(upload([{ ...reading(ID), initialBatchId: OTHER_BATCH }]));
+  assert.equal(denied.calls.some((item) => item.rpc), false);
+});
+
+test("older Connect versions keep choosing the batch", async () => {
+  const { POST, calls } = setup({ links: [link(OTHER_BATCH)] });
+  await POST(upload([reading(ID, OWN_BATCH)]));
+  assert.equal(savedDevice(calls).managed_by_computer, true);
+  assert.equal(calls.find((call) => call.rpc).args.p_batch_id, OWN_BATCH);
+  assert.deepEqual(stored(calls).map((row) => row.batch_id), [OWN_BATCH]);
 });

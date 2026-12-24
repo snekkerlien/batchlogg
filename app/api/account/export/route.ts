@@ -215,6 +215,7 @@ export async function GET() {
       typeof batch.id === "string" ? [batch.id] : []
     );
     const readings = await getRowsByIds(serviceRole, "sg_readings", "batch_id", batchIds);
+    const temperatures = await getRowsByIds(serviceRole, "batch_temperatures", "batch_id", batchIds);
 
     const zip = new JSZip();
     const avatarPath = getOwnedStoragePath(profile.avatar_url, "avatars", undefined, user.id);
@@ -245,6 +246,7 @@ export async function GET() {
       ["water_chemistry_profiles.json", waterChemistryProfiles],
       ["batch_notes.json", notes],
       ["sg_readings.json", readings],
+      ["batch_temperatures.json", temperatures],
       ["batch_reminders.json", reminders],
       ["kar_contributors.json", contributors],
       ["shopping_list.json", shoppingList],
@@ -265,7 +267,7 @@ export async function GET() {
       JSON.stringify(
         {
           exported_at: new Date().toISOString(),
-          format_version: 7,
+          format_version: 8,
           username: profile.username ?? "unknown",
           user_id: user.id,
           email: user.email ?? null,
@@ -281,6 +283,7 @@ export async function GET() {
             "water_chemistry_profiles",
             "batch_notes",
             "sg_readings",
+            "batch_temperatures",
             "batch_reminders",
             "vessel_contributors",
             "shopping_list",

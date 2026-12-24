@@ -7,6 +7,7 @@ import {
   accentPalette,
   advanceSampleDevices,
   apiErrorKey,
+  connectionProblems,
   contrastRatio,
   createSampleDevices,
   createSimulatedWifiDevice,
@@ -43,10 +44,13 @@ test("login requires both fields and a valid email address", () => {
 });
 
 test("stored sessions round-trip and reject unknown or corrupt data", () => {
-  assert.deepEqual(parseSession(serializeSession({ email: " Brewer@Example.com ", accentColor: "#3B82F6" })), {
+  assert.deepEqual(parseSession(serializeSession({ email: " Brewer@Example.com ", accentColor: "#3B82F6", avatarUrl: "https://example.com/a.png?t=1" })), {
     email: "brewer@example.com",
     accentColor: "#3b82f6",
+    avatarUrl: "https://example.com/a.png?t=1",
   });
+  assert.equal(parseSession(serializeSession({ email: "brewer@example.com" })).avatarUrl, null);
+  assert.equal(parseSession(serializeSession({ email: "brewer@example.com", avatarUrl: "javascript:alert(1)" })).avatarUrl, null);
   assert.equal(parseSession(serializeSession({ email: "brewer@example.com", accentColor: "blue" })).accentColor, DEFAULT_ACCENT_COLOR);
   assert.equal(parseSession(null), null);
   assert.equal(parseSession("not json"), null);
@@ -113,7 +117,6 @@ test("devices saved by the desktop app render with their age and without missing
     kind: "ispindel",
     transport: "wifi",
     name: "iSpindel002",
-    batchId: null,
     gravityUnit: "plato",
     latest: { sg: 1.0443, temperatureC: null, batteryV: null, rssi: -85, atMs: 1_000 },
     history: [{ sg: 1.05, temperatureC: 18, batteryV: 4.1, rssi: -80, atMs: 0 }, { sg: 1.0443, temperatureC: null, batteryV: null, rssi: -85, atMs: 1_000 }],
@@ -126,6 +129,18 @@ test("devices saved by the desktop app render with their age and without missing
   assert.deepEqual(device.history, [{ gravity: 1.05, temperatureC: 18 }, { gravity: 1.0443, temperatureC: null }]);
   assert.deepEqual(deviceWarnings(device), []);
   assert.deepEqual(deviceWarnings({ ...device, transport: "bluetooth", rssi: null, secondsAgo: 5 }), []);
+});
+
+test("connection warnings cover only connections in use", () => {
+  const ok = { bluetooth: { listening: true }, wifi: { listening: true, address: "http://192.168.1.20:8085/readings" }, sync: { online: true }, devices: [], scaleCount: 0 };
+  const down = { ...ok, bluetooth: { listening: false }, wifi: { listening: false } };
+  assert.deepEqual(connectionProblems(ok), []);
+  assert.deepEqual(connectionProblems({ ...ok, bluetooth: null, wifi: null }), []);
+  assert.deepEqual(connectionProblems(down), ["bluetooth", "wifi"]);
+  assert.deepEqual(connectionProblems({ ...down, devices: [{ transport: "wifi" }] }), ["wifi"]);
+  assert.deepEqual(connectionProblems({ ...down, scaleCount: 1 }), ["bluetooth"]);
+  assert.deepEqual(connectionProblems({ ...down, raptCount: 1 }), []);
+  assert.deepEqual(connectionProblems({ ...ok, sync: { online: false } }), ["sync"]);
 });
 
 test("device warnings use transport-specific offline thresholds and sensor limits", () => {

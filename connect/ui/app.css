@@ -423,7 +423,6 @@ button {
 }
 
 .brand,
-.topbar-actions,
 .card-head,
 .section-head {
   display: flex;
@@ -431,13 +430,23 @@ button {
   align-items: center;
 }
 
-.topbar-actions {
-  flex-wrap: wrap;
-}
-
 .card-head,
 .section-head {
   justify-content: space-between;
+}
+
+/* The image has transparent padding; at 3rem the bottle matches the 2.75rem profile picture. */
+.topbar .logo {
+  width: 3rem;
+  height: 3rem;
+}
+
+.brand-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  align-items: baseline;
+  margin: 0;
 }
 
 .brand-name {
@@ -445,8 +454,89 @@ button {
   font-weight: 700;
 }
 
-.account {
+.app-version {
+  color: var(--muted);
   font-size: 0.875rem;
+}
+
+.account {
+  position: relative;
+}
+
+.account-toggle {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.2rem 0.6rem 0.2rem 0.2rem;
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 5%);
+  color: #fff;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.account-toggle:hover,
+.account-toggle[aria-expanded="true"] {
+  border-color: var(--green-400);
+  background: rgb(255 255 255 / 12%);
+}
+
+.account-chevron {
+  transition: transform 0.15s;
+}
+
+.account-toggle[aria-expanded="true"] .account-chevron {
+  transform: rotate(180deg);
+}
+
+.account-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  display: grid;
+  gap: 0.25rem;
+  width: 16rem;
+  padding: 0.5rem;
+  border: 1px solid var(--input-border);
+  border-radius: 0.75rem;
+  background: #18181b;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 60%);
+}
+
+.account-email {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.account-menu .language {
+  justify-content: space-between;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  color: #fff;
+}
+
+.account-menu-item {
+  padding: 0.6rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #fff;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.account-menu-item:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+.account-avatar {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .dashboard {
@@ -458,6 +548,8 @@ button {
 
 .card {
   display: grid;
+  /* Lets content shrink to the card instead of a long dropdown option stretching past its edge. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.75rem;
   padding: 1.25rem;
@@ -548,35 +640,37 @@ h3 {
 
 .connections {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
   gap: 1rem;
 }
 
-#rapt-card {
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
+/* Cards side by side share a height; their content stays at the top. */
+.connections > .card {
+  align-content: start;
 }
 
-#rapt-card .devices {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-#rapt-card .card-head {
+.card .card-head {
   flex-wrap: wrap;
 }
 
-#rapt-card .device {
-  min-width: 0;
+.rapt-setup {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
+  gap: 0.75rem;
 }
 
-#rapt-card select {
-  max-width: 100%;
+#rapt-manage[hidden],
+.rapt-setup[hidden] {
+  display: none;
+}
+
+.rapt-setup .address {
+  overflow-wrap: anywhere;
 }
 
 .brewcam-slots {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin: 0;
   padding: 0;
@@ -585,10 +679,92 @@ h3 {
 
 .brewcam-slot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   padding: 0.75rem;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 0.75rem;
+}
+
+.brewcam-slot[hidden],
+.brewcam-tabs[hidden] {
+  display: none;
+}
+
+.brewcam-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 40%);
+}
+
+.brewcam-tab {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0.5rem 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.brewcam-tab:hover {
+  color: #fff;
+}
+
+.brewcam-tab[aria-selected="true"] {
+  border-color: rgb(var(--green-400-rgb) / 50%);
+  background: rgb(var(--green-400-rgb) / 12%);
+  color: #fff;
+}
+
+.brewcam-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brewcam-tab-dot {
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+
+.brewcam-tab.is-live .brewcam-tab-dot {
+  border-color: var(--green-400);
+}
+
+.brewcam-tab.is-sharing .brewcam-tab-dot {
+  border-color: var(--green-400);
+  background: var(--green-400);
+}
+
+.brewcam-tab.is-problem .brewcam-tab-dot {
+  border-color: #fbbf24;
+  background: #fbbf24;
+}
+
+#brewcam-card {
+  overflow-wrap: anywhere;
+}
+
+#brewcam-card :is(select, input) {
+  width: 100%;
+}
+
+#onvif-devices {
+  padding-inline-start: 1.25rem;
 }
 
 .brewcam-slot h4 {
@@ -609,25 +785,97 @@ h3 {
   gap: 0.75rem;
 }
 
-.wifi-guide {
-  margin-top: 1rem;
+.guide {
+  display: grid;
+  gap: 1rem;
 }
 
-.wifi-guide ol {
+#guides-title:focus {
+  outline: none;
+}
+
+.guide-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-link {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 4%);
+  color: #fff;
+  text-align: left;
+}
+
+.guide-link:hover {
+  border-color: var(--green-400);
+  background: rgb(255 255 255 / 8%);
+}
+
+.guide-link .muted {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
+.guide-steps {
   display: grid;
   gap: 0.6rem;
   margin: 0;
-  padding-left: 1.4rem;
+  padding-left: 1.5rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.guide-steps li::marker {
+  color: var(--green-300);
+  font-weight: 600;
+}
+
+.guide-help {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 4%);
   color: var(--muted);
+  font-size: 0.9rem;
   line-height: 1.5;
 }
 
-.supported-devices {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0;
-  padding-inline-start: 1.25rem;
-  line-height: 1.5;
+.connections-head {
+  margin-bottom: 0.75rem;
+}
+
+#connections-title {
+  scroll-margin-top: 7rem;
+}
+
+.empty-state .button-secondary {
+  justify-self: start;
+}
+
+.connection-alert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  border-color: rgb(251 191 36 / 55%);
+  background: rgb(120 53 15 / 35%);
+  color: #fde68a;
+}
+
+.connection-alert p {
+  flex: 1 1 20rem;
+  white-space: pre-line;
 }
 
 .sync-card {
@@ -854,6 +1102,12 @@ h3 {
   font-size: 0.875rem;
 }
 
+.device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+
 .upload-state {
   color: var(--muted);
   font-size: 0.8rem;
@@ -907,4 +1161,12 @@ h3 {
 .scale-name:focus {
   border-color: var(--border);
   outline: none;
+}
+
+/* Four tabs side by side would cut off the camera names here. */
+@media (max-width: 30rem) {
+  .brewcam-tabs {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

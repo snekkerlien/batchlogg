@@ -241,9 +241,12 @@ export default function KegTrackerPage() {
       <div className="bg-black/60 backdrop-blur-md p-6 pt-16 sm:p-8 sm:pt-16 rounded-xl border border-white/10 max-w-3xl mx-auto relative">
         {isLoggedIn === true && canManageKegs ? (
   <>
-    <div className="absolute top-2 left-4 z-40 sm:top-4 flex gap-3">
+    <div className="absolute top-2 left-4 z-40 sm:top-4">
       <BackButton />
+    </div>
 
+    {/* On phones the header is full, so the button gets its own row. */}
+    <div className="z-40 max-sm:mb-4 max-sm:flex max-sm:justify-center sm:absolute sm:left-32 sm:top-4">
       {!selectMode && (
         <button
           type="button"

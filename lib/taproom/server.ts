@@ -1,6 +1,8 @@
 import type { User } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getMembershipRole } from "@/lib/auth/permissions";
+import { checkConnectAccess } from "@/lib/connect/auth";
+import { isUuid } from "@/lib/connect/readings";
 import { isFeatureEnabled } from "@/lib/features/toggles";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
@@ -32,6 +34,28 @@ export async function authorizeTaproomRequest() {
 export async function isTaproomAvailableTo(serviceRole: ServiceRole, userId: string) {
   const role = await getMembershipRole(serviceRole, { id: userId } as User);
   return role === "developer" || (await isFeatureEnabled(serviceRole, "taproom"));
+}
+
+/**
+ * Checks the scale chosen for a container before anything is saved. Undefined leaves the scale as it is
+ * and null takes the container off its scale. Returns the response to send when the choice is not allowed.
+ */
+export async function checkScaleChoice(serviceRole: ServiceRole, userId: string, scaleId: unknown) {
+  if (scaleId === undefined || scaleId === null) return null;
+  if (!isUuid(scaleId)) return NextResponse.json({ error: "Choose a valid scale" }, { status: 400 });
+  const denied = await checkConnectAccess(serviceRole, userId);
+  if (denied) return denied;
+  const { data, error } = await serviceRole
+    .from("taproom_scales")
+    .select("id")
+    .eq("id", scaleId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("Could not verify the keg scale", error);
+    return NextResponse.json({ error: "Could not save the taproom" }, { status: 503 });
+  }
+  return data ? null : NextResponse.json({ error: "Choose a valid scale" }, { status: 400 });
 }
 
 /** Kegs may only show beer from the user's own batches. */

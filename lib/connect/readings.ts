@@ -1,5 +1,5 @@
 export const MAX_READINGS_PER_UPLOAD = 100;
-export const DEVICE_KINDS = ["tilt", "ispindel", "gravitymon", "other"] as const;
+export const DEVICE_KINDS = ["tilt", "ispindel", "gravitymon", "brewfather", "other"] as const;
 export const DEVICE_TRANSPORTS = ["bluetooth", "wifi"] as const;
 
 const UUID_PATTERN =
@@ -12,9 +12,14 @@ export type ConnectDeviceTransport = (typeof DEVICE_TRANSPORTS)[number];
 
 export interface ConnectReading {
   id: string;
-  batchId: string;
+  // The batch chosen in Connect 0.1.4 or older. Null when the batch is chosen in Batchlogg.
+  batchId: string | null;
+  // The batch the device had before Connect was updated, used until it is connected in Batchlogg.
+  initialBatchId: string | null;
   sg: number;
   temperatureC: number | null;
+  batteryV: number | null;
+  rssi: number | null;
   recordedAt: string;
   device: {
     externalId: string;
@@ -39,6 +44,13 @@ function cleanText(value: unknown, maxLength: number) {
   return text.length > 0 && text.length <= maxLength ? text : null;
 }
 
+// Details that are nice to have never reject a reading.
+function optionalNumber(value: unknown, min: number, max: number, decimals: number) {
+  return typeof value === "number" && value >= min && value <= max
+    ? Number(value.toFixed(decimals))
+    : null;
+}
+
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_PATTERN.test(value);
 }
@@ -52,7 +64,8 @@ export function parseConnectReading(
   if (!id) return { rejected: { id: null, reason: "invalid_id" } };
   const reject = (reason: string) => ({ rejected: { id, reason } });
 
-  if (!isUuid(value.batchId)) return reject("invalid_batch");
+  const batchId = value.batchId ?? null;
+  if (batchId !== null && !isUuid(batchId)) return reject("invalid_batch");
   if (typeof value.sg !== "number" || !Number.isFinite(value.sg) || value.sg < 0.98 || value.sg > 1.2) {
     return reject("invalid_sg");
   }
@@ -85,9 +98,12 @@ export function parseConnectReading(
   return {
     reading: {
       id,
-      batchId: value.batchId.toLowerCase(),
+      batchId: batchId === null ? null : batchId.toLowerCase(),
+      initialBatchId: isUuid(value.initialBatchId) ? value.initialBatchId.toLowerCase() : null,
       sg: Math.round(value.sg * 10000) / 10000,
       temperatureC: temperatureC === null ? null : Math.round(temperatureC * 100) / 100,
+      batteryV: optionalNumber(value.batteryV, 0, 10, 2),
+      rssi: optionalNumber(value.rssi, -200, 50, 0),
       recordedAt: new Date(recordedAt).toISOString(),
       device: {
         externalId,

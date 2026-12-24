@@ -11,6 +11,7 @@ import PageHeading from "@/app/components/PageHeading";
 import PageLoading from "@/app/components/PageLoading";
 import { TAPROOM_ERROR_KEYS, translateApiError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { useProAccess } from "@/lib/auth/useProAccess";
 import {
   fillPercent,
   GAS_SIZE_PRESETS_KG,
@@ -51,6 +52,13 @@ type Batch = {
   packaged_at: string | null;
 };
 
+type Scale = {
+  id: string;
+  name: string;
+  container_id: string | null;
+  weight_kg: number;
+};
+
 type Draft = {
   name: string;
   status: string;
@@ -64,6 +72,7 @@ type Draft = {
   tap_number: string;
   filled_at: string;
   tapped_at: string;
+  scale_id: string;
 };
 
 type Editor = { id: string | null; kind: ContainerKind; draft: Draft };
@@ -87,7 +96,7 @@ function formatAmount(value: number) {
   return Number.isInteger(value) ? String(value) : value.toFixed(value < 10 ? 2 : 1).replace(/0$/, "");
 }
 
-function toDraft(container: Container): Draft {
+function toDraft(container: Container, scales: Scale[]): Draft {
   return {
     name: container.name,
     status: container.status,
@@ -101,6 +110,7 @@ function toDraft(container: Container): Draft {
     tap_number: container.tap_number == null ? "" : String(container.tap_number),
     filled_at: container.filled_at ?? "",
     tapped_at: container.tapped_at ?? "",
+    scale_id: scales.find((scale) => scale.container_id === container.id)?.id ?? "",
   };
 }
 
@@ -179,9 +189,11 @@ function GasGraphic({ percent, low, label }: { percent: number; low: boolean; la
 
 export default function TaproomClient() {
   const { t } = useTranslation();
+  const hasProAccess = useProAccess();
   const [containers, setContainers] = useState<Container[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [labelUrls, setLabelUrls] = useState<Record<string, string>>({});
+  const [scales, setScales] = useState<Scale[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -198,6 +210,7 @@ export default function TaproomClient() {
       setContainers(body.containers ?? []);
       setBatches(body.batches ?? []);
       setLabelUrls(body.labelUrls ?? {});
+      setScales(body.scales ?? []);
     } catch (error) {
       setLoadError(
         translateApiError(
@@ -307,13 +320,14 @@ export default function TaproomClient() {
         tap_number: kind === "keg" && status === "on_tap" ? nextFreeTap(containers) : "",
         filled_at: status === "empty" ? "" : today(),
         tapped_at: kind === "keg" && status === "on_tap" ? today() : "",
+        scale_id: "",
       },
     });
   }
 
   function openEdit(container: Container) {
     setEditorError("");
-    setEditor({ id: container.id, kind: container.kind, draft: toDraft(container) });
+    setEditor({ id: container.id, kind: container.kind, draft: toDraft(container, scales) });
   }
 
   function updateDraft(changes: Partial<Draft>) {
@@ -374,7 +388,14 @@ export default function TaproomClient() {
     setSaving(true);
     setEditorError("");
     const draft = { ...editor.draft, ...override };
-    const payload = editor.kind === "keg" ? { ...draft, gas_type: null } : draft;
+    const { scale_id: scaleId, ...fields } = draft;
+    const currentScale = scales.find((scale) => editor.id && scale.container_id === editor.id)?.id ?? "";
+    const scaleChanged = scaleId !== currentScale;
+    const payload = {
+      ...fields,
+      ...(editor.kind === "keg" ? { gas_type: null } : {}),
+      ...(scaleChanged ? { scale_id: scaleId || null } : {}),
+    };
     try {
       const response = await fetch(editor.id ? `/api/taproom/${editor.id}` : "/api/taproom", {
         method: editor.id ? "PATCH" : "POST",
@@ -388,8 +409,13 @@ export default function TaproomClient() {
           ? current.map((container) => (container.id === editor.id ? body.container : container))
           : [...current, body.container]
       );
+      if (body.warning) {
+        // The container exists now, so another try must not create it again.
+        setEditor({ ...editor, id: body.container.id, draft });
+        throw new Error(body.warning);
+      }
       setEditor(null);
-      if (body.container.batch_id && !(body.container.batch_id in labelUrls)) void load();
+      if (scaleChanged || (body.container.batch_id && !(body.container.batch_id in labelUrls))) void load();
     } catch (error) {
       setEditorError(
         translateApiError(
@@ -650,12 +676,12 @@ export default function TaproomClient() {
         </section>
       )}
 
-      <section className="mx-auto mt-10 max-w-2xl rounded-xl border border-sky-400/20 bg-sky-950/20 px-5 py-4 text-center text-sm text-sky-100/80">
+      {hasProAccess && <section className="mx-auto mt-10 max-w-2xl rounded-xl border border-sky-400/20 bg-sky-950/20 px-5 py-4 text-center text-sm text-sky-100/80">
         <p className="font-semibold text-sky-200">{t("Weigh kegs automatically with a KegScale")}</p>
         <p className="mt-1">
-          {t("Put a KegMaster KegScale under a keg or gas cylinder and add its empty weight here. Then choose it under Keg scales in Batchlogg Connect, and the level updates every few minutes.")}
+          {t("Put a KegMaster KegScale under a keg or gas cylinder and add its empty weight here. Then choose the scale on the same form, and the level updates every few minutes while Batchlogg Connect is running.")}
         </p>
-      </section>
+      </section>}
 
       <p className="mt-6 text-center text-sm opacity-60">
         {containers.length} / {MAX_TAPROOM_CONTAINERS} {t("kegs and gas cylinders")}
@@ -899,7 +925,7 @@ export default function TaproomClient() {
                 <div />
               )}
 
-              <label className={`${LABEL} sm:col-span-2`}>
+              {hasProAccess && <label className={`${LABEL} sm:col-span-2`}>
                 {t("Empty weight (kg)")}
                 <input
                   type="number"
@@ -914,7 +940,37 @@ export default function TaproomClient() {
                 <span className="text-[11px] font-normal normal-case tracking-normal text-white/40">
                   {t("Used by the KegScale to work out how much is left. You can find it stamped on most kegs and cylinders.")}
                 </span>
-              </label>
+              </label>}
+
+              {hasProAccess && <label className={`${LABEL} sm:col-span-2`}>
+                {t("Keg scale")}
+                <select
+                  value={draft.scale_id}
+                  disabled={scales.length === 0}
+                  onChange={(event) => updateDraft({ scale_id: event.target.value })}
+                  className={`${INPUT} disabled:opacity-40`}
+                >
+                  <option value="">{t("No scale")}</option>
+                  {scales.map((scale) => {
+                    const other = containers.find(
+                      ({ id }) => id === scale.container_id && id !== editor.id
+                    );
+                    return (
+                      <option key={scale.id} value={scale.id}>
+                        {`${scale.name} · ${Number(scale.weight_kg).toFixed(1)} kg${other ? ` (${other.name})` : ""}`}
+                      </option>
+                    );
+                  })}
+                </select>
+                {draft.scale_id && !draft.tare_weight_kg && (
+                  <span className="text-[11px] font-normal normal-case tracking-normal text-amber-200">
+                    {t("Add the empty weight so Batchlogg can work out how much is left.")}
+                  </span>
+                )}
+                <span className="text-[11px] font-normal normal-case tracking-normal text-white/60">
+                  {t("Scales sync from Batchlogg Connect. Don't see yours? Check that it's connected there.")}
+                </span>
+              </label>}
             </div>
 
             {editorError && (

@@ -92,7 +92,7 @@ function Field({
 }) {
   const { t } = useTranslation();
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm">
       <span>{t(label)}{required ? " *" : ""}</span>
       {type === "date" ? (
         <DatePickerInput
@@ -101,7 +101,7 @@ function Field({
           required={required}
           min={min}
           placeholder={placeholder ? t(placeholder) : undefined}
-          className="rounded border border-white/20 bg-black/40 p-3"
+          className="w-full rounded border border-white/20 bg-black/40 p-3"
         />
       ) : (
         <input
@@ -111,7 +111,7 @@ function Field({
           step={step}
           min={min}
           placeholder={placeholder ? t(placeholder) : undefined}
-          className="rounded border border-white/20 bg-black/40 p-3"
+          className="w-full rounded border border-white/20 bg-black/40 p-3"
         />
       )}
       {help && <span className="text-xs text-white/50">{t(help)}</span>}
@@ -289,20 +289,20 @@ export default function ConditioningLog({
       {canContribute && (
         <form onSubmit={handleSubmit} className="mb-6 rounded-lg border border-white/10 bg-black/20 p-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5 text-sm">
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm">
               <span>{t("Action")}</span>
               <select
                 name="entry_type"
                 value={entryType}
                 onChange={(event) => setEntryType(event.target.value as EntryType)}
-                className="rounded border border-white/20 bg-black/40 p-3"
+                className="w-full rounded border border-white/20 bg-black/40 p-3"
               >
                 {entryTypes.map(([value, label]) => (
                   <option key={value} value={value}>{t(label)}</option>
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1.5 text-sm">
+            <label className="flex min-w-0 flex-col gap-1.5 text-sm">
               <span>{t("Date and time")}</span>
               <DatePickerInput
                 name="occurred_at"
@@ -316,7 +316,7 @@ export default function ConditioningLog({
                     setTimezoneOffset(date.getTimezoneOffset());
                   }
                 }}
-                className="rounded border border-white/20 bg-black/40 p-3"
+                className="w-full rounded border border-white/20 bg-black/40 p-3"
               />
             </label>
             <input

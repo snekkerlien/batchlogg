@@ -6,6 +6,7 @@ import {
   MAX_TIMER_MINUTES,
   defaultTimerMinutes,
   hopAdditionsDue,
+  stepAdditions,
   type BrewDayQuest,
 } from "@/lib/brewing/brewDayChecklist";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -26,6 +27,7 @@ export function timerLabel(timerId: string, t: (key: string) => string) {
     case "mash": return t("Mash");
     case "sparge": return t("Sparge");
     case "boil": return t("Boil");
+    case "whirlpool": return t("Whirlpool");
     case "chill": return t("Chill");
     default: return t("Custom timer");
   }
@@ -66,7 +68,8 @@ export default function SharedTimer({
   const remainingMs = active ? Math.max(0, endsAt! - now) : 0;
   const finished = active && remainingMs === 0;
   const isBoil = active && event.timer_step_id === "boil";
-  const hopStatus = isBoil ? hopAdditionsDue(quest.hopAdditions, remainingMs) : { due: [], next: null };
+  const additions = active ? stepAdditions(quest, event.timer_step_id) : [];
+  const hopStatus = hopAdditionsDue(additions, remainingMs);
   const dueHops = hopStatus.due.filter((hop) => !completed.has(hop.id));
   const timerKey = active ? `${event.timer_step_id}:${event.timer_started_at}` : null;
 
@@ -167,7 +170,7 @@ export default function SharedTimer({
             </p>
           )}
 
-          {isBoil && quest.hopAdditions.length > 0 && (
+          {additions.length > 0 && (
             <div className="mt-4 w-full space-y-2 text-left">
               {dueHops.map((hop) => (
                 <div key={hop.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/50 bg-amber-500/20 px-3 py-2">
@@ -188,7 +191,7 @@ export default function SharedTimer({
               ))}
               {hopStatus.next && (
                 <p className="rounded-lg bg-white/5 px-3 py-2 text-sm text-white/75">
-                  {t("Next hop: {hop} in {time}")
+                  {t("Next addition: {hop} in {time}")
                     .replace("{hop}", () => hopStatus.next!.name)
                     .replace("{time}", formatClock(remainingMs - hopStatus.next.minutes * 60_000))}
                 </p>

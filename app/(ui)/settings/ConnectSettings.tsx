@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import { DeviceOverview } from "@/app/components/BrewingDevices";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -12,27 +12,11 @@ type ConnectComputer = {
   last_used_at: string;
 };
 
-type ConnectDevice = {
-  id: string;
-  name: string;
-  kind: string;
-  transport: "bluetooth" | "wifi";
-  last_seen_at: string;
-};
-
-const DEVICE_KIND_LABELS: Record<string, string> = {
-  tilt: "Tilt",
-  ispindel: "iSpindel",
-  gravitymon: "GravityMon",
-  other: "Hydrometer",
-};
-
 export default function ConnectSettings() {
   const { t, language } = useTranslation();
   const [state, setState] = useState<{
     hasPro: boolean;
     computers: ConnectComputer[];
-    devices: ConnectDevice[];
   } | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -85,20 +69,11 @@ export default function ConnectSettings() {
         Batchlogg Connect
       </h2>
       <p className="mb-4 text-center text-sm text-zinc-400">
-        {t("Batchlogg Connect sends readings from Bluetooth and Wi-Fi hydrometers to your batches.")}
+        {t("Batchlogg Connect sends readings from the devices near your PC. Choose which batch each device logs to here or on the batch page.")}
       </p>
 
       {error && <p role="alert" className="mb-3 text-center text-sm text-red-300">{error}</p>}
       <p role="status" className="mb-3 text-center text-sm text-green-200">{status}</p>
-
-      {state && !state.hasPro && (
-        <div className="mx-auto max-w-xl rounded-xl border border-white/10 bg-white/5 p-4 text-center text-sm text-white/75">
-          <p>{t("Batchlogg Connect is included with Pro.")}</p>
-          <Link href="/premium" className="mt-2 inline-block font-semibold text-green-200 underline underline-offset-4">
-            {t("View plans and billing")}
-          </Link>
-        </div>
-      )}
 
       {state?.hasPro && (
         <div className="mx-auto grid max-w-2xl gap-5 sm:grid-cols-2">
@@ -133,28 +108,8 @@ export default function ConnectSettings() {
             )}
           </div>
           <div>
-            <h3 className="mb-2 text-sm font-semibold text-white/85">{t("Hydrometers")}</h3>
-            {state.devices.length === 0 ? (
-              <p className="text-sm text-white/60">{t("Hydrometers appear here after their first reading is uploaded.")}</p>
-            ) : (
-              <ul className="space-y-2">
-                {state.devices.map((device) => (
-                  <li key={device.id} className="rounded-lg border border-white/10 bg-black/20 p-3 text-sm">
-                    <span className="block font-medium text-white">{device.name}</span>
-                    <span className="block text-xs text-white/55">
-                      {DEVICE_KIND_LABELS[device.kind] ?? DEVICE_KIND_LABELS.other}
-                      {" · "}
-                      {device.transport === "wifi" ? "Wi-Fi" : "Bluetooth"}
-                      {" · "}
-                      {t("Last reading")}{" "}
-                      <time dateTime={device.last_seen_at}>
-                        {new Date(device.last_seen_at).toLocaleString(locale)}
-                      </time>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <h3 className="mb-2 text-sm font-semibold text-white/85">{t("Devices")}</h3>
+            <DeviceOverview />
           </div>
         </div>
       )}

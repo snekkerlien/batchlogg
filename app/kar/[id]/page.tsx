@@ -15,13 +15,18 @@ import MenuOverlay from "@/app/components/MenuOverlay";
 import BackButton from "@/app/components/BackButton";
 import BatchLabelDesign from "@/app/components/BatchLabelDesign";
 import VisibilitySwitch from "@/app/components/VisibilitySwitch";
+import { BatchDevices } from "@/app/components/BrewingDevices";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import SGReadingsList from "@/app/components/SGReadingsList";
+import { useUnits } from "@/app/components/Units";
+import { isBrewingTemperature } from "@/lib/brewing/temperatures";
 import PageHeading from "@/app/components/PageHeading";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import BatchReminders from "./BatchReminders";
 import BatchRecipeCard from "./BatchRecipeCard";
 import ActiveBatchOverview from "./ActiveBatchOverview";
+import DryHopPlanner from "./DryHopPlanner";
+import ColdCrashCard, { ColdCrashFormSection } from "./ColdCrash";
 import RaptTemperaturePanel from "./RaptTemperaturePanel";
 import BrewDayChecklist from "./BrewDayChecklist";
 import QRCode from "qrcode";
@@ -43,6 +48,7 @@ import SplitBatchPanel from "./SplitBatchPanel";
 import ConditioningLog from "./ConditioningLog";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { useProAccess } from "@/lib/auth/useProAccess";
 
 function BatchChartLoading() {
   const { t } = useTranslation();
@@ -68,6 +74,7 @@ function localDateValue() {
 export default function KarPage({ params }: { params: { id: string } }) {
   const router = useRouter();
   const { t } = useTranslation();
+  const hasProAccess = useProAccess();
   const searchParams = useSearchParams();
   const inventoryError = searchParams.get("inventory_error");
   const batchRefreshKey =
@@ -99,6 +106,9 @@ export default function KarPage({ params }: { params: { id: string } }) {
   const [editBatchError, setEditBatchError] = useState("");
   const [sgReadings, setSgReadings] = useState<any[]>([]);
   const [canViewSGGraph, setCanViewSGGraph] = useState(false);
+  const [sgTemperature, setSgTemperature] = useState("");
+  const [temperatureRefreshKey, setTemperatureRefreshKey] = useState(0);
+  const { system: unitSystem } = useUnits();
   const [openSG, setOpenSG] = useState(false);
   const [sgValue, setSgValue] = useState("");
   const [sgError, setSgError] = useState("");
@@ -466,6 +476,15 @@ export default function KarPage({ params }: { params: { id: string } }) {
     return () => window.removeEventListener("hashchange", openGravityFromGuide);
   }, [activeBatch]);
 
+  // Calendar links point at sections that only exist once the batch has loaded.
+  useEffect(() => {
+    if (!activeBatch?.id) return;
+    const { hash } = window.location;
+    if (hash === "#dry-hopping" || hash === "#cold-crash") {
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    }
+  }, [activeBatch?.id]);
+
 
   if (loading) {
   return (
@@ -544,9 +563,23 @@ export default function KarPage({ params }: { params: { id: string } }) {
   }
 
 async function saveSG() {
-  const value = Number(sgValue);
-  if (!Number.isFinite(value) || value <= 0 || !activeBatch) {
+  if (!activeBatch) return;
+  const value = sgValue.trim() ? Number(sgValue) : null;
+  const degrees = sgTemperature.trim() ? Number(sgTemperature) : null;
+  if (value === null && degrees === null) {
+    setSgError(t("Enter a specific gravity, a temperature, or both."));
+    return;
+  }
+  if (value !== null && (!Number.isFinite(value) || value <= 0)) {
     setSgError(t("Enter a valid specific gravity reading."));
+    return;
+  }
+  const temperatureC =
+    degrees === null
+      ? null
+      : Math.round((unitSystem === "imperial" ? ((degrees - 32) * 5) / 9 : degrees) * 100) / 100;
+  if (temperatureC !== null && !isBrewingTemperature(temperatureC)) {
+    setSgError(t("Enter a valid temperature"));
     return;
   }
 
@@ -558,15 +591,22 @@ async function saveSG() {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ batchId: activeBatch.id, sg: value }),
+      body: JSON.stringify({ batchId: activeBatch.id, sg: value, temperatureC }),
     });
     const result: { error?: string; activityWarning?: boolean } = await response.json();
     if (!response.ok) throw new Error(result.error || t("Could not save SG reading"));
     setSgStatus(
       result.activityWarning
         ? t("Gravity reading saved, but the activity timeline could not be updated.")
-        : t("Specific gravity reading saved.")
+        : value === null
+          ? t("Temperature saved.")
+          : t("Specific gravity reading saved.")
     );
+    setSgTemperature("");
+    if (value === null) {
+      setTemperatureRefreshKey((key) => key + 1);
+      return;
+    }
 
     const readingsResponse = await fetch(
       `/api/sg?batchId=${encodeURIComponent(activeBatch.id)}`,
@@ -627,6 +667,22 @@ async function toggleVisibility() {
     );
   }
 }
+
+const mergeBatchChanges = (changes: object) =>
+  setActiveBatch((current: any) =>
+    current?.id === activeBatch?.id ? { ...current, ...changes } : current
+  );
+
+const dryHopSection = activeBatch && canContribute ? (
+  <div id="dry-hopping" className="scroll-mt-6">
+    <DryHopPlanner
+      batch={activeBatch}
+      ownsBatch={activeBatch.user_id === user.id}
+      showColdCrash={activeBatch.status !== "Conditioning"}
+      onChange={mergeBatchChanges}
+    />
+  </div>
+) : null;
 
 const sharingSection = isOwner ? (
   <div className="mb-6 rounded-lg border border-white/10 bg-white/5 p-4">
@@ -783,8 +839,12 @@ const sharingSection = isOwner ? (
   <BatchLabelDesign batchId={String(activeBatch.id)} />
 )}
 
-{activeBatch && (
-  <BrewCamViewer batchId={String(activeBatch.id)} />
+{activeBatch && hasProAccess && (
+  <BrewCamViewer batchId={String(activeBatch.id)} canChoose={canContribute} />
+)}
+
+{activeBatch && hasProAccess && canContribute && (
+  <BatchDevices batchId={String(activeBatch.id)} />
 )}
 
         {/* EMPTY VESSEL */}
@@ -958,10 +1018,11 @@ const sharingSection = isOwner ? (
       
 
       <ActiveBatchOverview batch={activeBatch} />
-      <RaptTemperaturePanel batchId={String(activeBatch.id)} />
+      {hasProAccess && <RaptTemperaturePanel batchId={String(activeBatch.id)} />}
       <div id="batch-recipe" className="scroll-mt-6">
         <BatchRecipeCard batch={activeBatch} />
       </div>
+      {dryHopSection}
       <section className="mb-5 mt-5 rounded-xl border border-white/10 bg-white/[0.04] p-5">
         <h3 className="mb-3 text-lg font-semibold text-green-300">{t("Secondary fermentation")}</h3>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -1085,6 +1146,7 @@ const sharingSection = isOwner ? (
       <div id="batch-recipe" className="scroll-mt-6">
         <BatchRecipeCard batch={activeBatch} />
       </div>
+      {dryHopSection}
       <section className="mb-5 mt-5 rounded-xl border border-white/10 bg-white/[0.04] p-5">
         <h3 className="mb-3 text-lg font-semibold text-green-300">{t("Conditioning started")}</h3>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -1104,6 +1166,14 @@ const sharingSection = isOwner ? (
           </div>
         </div>
       </section>
+      {canContribute && (
+        <ColdCrashCard
+          key={activeBatch.id}
+          batch={activeBatch}
+          ownsBatch={activeBatch.user_id === user.id}
+          onChange={mergeBatchChanges}
+        />
+      )}
       {conditioningSchemaStatus === "ready" ? (
         <ConditioningLog
           batchId={String(activeBatch.id)}
@@ -1242,6 +1312,7 @@ const sharingSection = isOwner ? (
       <div id="batch-recipe" className="scroll-mt-6">
         <BatchRecipeCard batch={activeBatch} />
       </div>
+      {dryHopSection}
       <BrewDayChecklist
         batchId={String(activeBatch.id)}
         batchType={activeBatch.type}
@@ -1365,6 +1436,10 @@ const sharingSection = isOwner ? (
                 placeholder={t("Record your conditioning plan, observations, or anything you want to remember.")}
               />
             </label>
+            {/* Hidden until the cold crash migration is applied. */}
+            {"cold_crash" in activeBatch && (
+              <ColdCrashFormSection key={activeBatch.id} batch={activeBatch} />
+            )}
             <button className="rounded-lg border border-green-500 bg-green-700 px-4 py-3 font-semibold hover:bg-green-600">
               {t("Move batch to conditioning")}
             </button>
@@ -1387,10 +1462,10 @@ const sharingSection = isOwner ? (
            {hasActive && canContribute && (
   <div id="sg-log" className="scroll-mt-6 bg-white/5 border border-white/10 rounded-lg p-4 mt-6 mb-6">
                <div className="flex w-full items-center justify-between gap-3 font-semibold text-green-300">
-      <span className="text-lg">{t("Specific gravity readings")}</span>
+      <span className="text-lg">{t("Gravity & temperature")}</span>
       <ExpandArrowButton
         expanded={openSG}
-        label={t("Specific gravity readings")}
+        label={t("Gravity & temperature")}
         controls="specific-gravity-content"
         onClick={() => setOpenSG((open) => !open)}
       />
@@ -1406,19 +1481,38 @@ const sharingSection = isOwner ? (
 
         {/* SG input */}
         <div className="mt-4 flex flex-col gap-4">
-          <input
-            type="number"
-            min="0.001"
-            step="0.001"
-            value={sgValue}
-            onChange={(e) => {
-              setSgValue(e.target.value);
-              setSgError("");
-              setSgStatus("");
-            }}
-            placeholder={t("Enter SG")}
-            className="p-3 rounded bg-black/40 border border-white/20"
-          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm text-white/75">
+              {t("Specific gravity")}
+              <input
+                type="number"
+                min="0.001"
+                step="0.001"
+                value={sgValue}
+                onChange={(e) => {
+                  setSgValue(e.target.value);
+                  setSgError("");
+                  setSgStatus("");
+                }}
+                placeholder={t("Enter SG")}
+                className="mt-1 w-full rounded border border-white/20 bg-black/40 p-3 text-base text-white"
+              />
+            </label>
+            <label className="block text-sm text-white/75">
+              {t("Temperature")} ({unitSystem === "imperial" ? "°F" : "°C"}, {t("optional")})
+              <input
+                type="number"
+                step="0.1"
+                value={sgTemperature}
+                onChange={(e) => {
+                  setSgTemperature(e.target.value);
+                  setSgError("");
+                  setSgStatus("");
+                }}
+                className="mt-1 w-full rounded border border-white/20 bg-black/40 p-3 text-base text-white"
+              />
+            </label>
+          </div>
 
           <button
             type="button"
@@ -1426,7 +1520,7 @@ const sharingSection = isOwner ? (
             disabled={savingSG}
             className="px-4 py-3 bg-green-700 hover:bg-green-600 border border-green-500 rounded-lg font-semibold disabled:cursor-wait disabled:opacity-60"
           >
-            {savingSG ? t("Saving…") : t("Save SG")}
+            {savingSG ? t("Saving…") : t("Save reading")}
           </button>
           {sgError && <p role="alert" className="text-sm text-red-300">{sgError}</p>}
           {sgStatus && <p role="status" className="text-sm text-green-200">{sgStatus}</p>}
@@ -1442,6 +1536,7 @@ const sharingSection = isOwner ? (
                 <h3 className="mb-3 font-semibold text-green-300">{t("Recorded readings")}</h3>
                 <SGReadingsList
                   batchId={String(activeBatch.id)}
+                  refreshKey={temperatureRefreshKey}
                   readings={[...sgReadings].reverse()}
                   onDeleted={(readingId) =>
                     setSgReadings((current) =>
@@ -1460,6 +1555,7 @@ const sharingSection = isOwner ? (
                 <div className="rounded-lg border border-white/10 bg-black/40 p-4">
                   <BatchSGChart
                     batchId={String(activeBatch.id)}
+                    refreshKey={temperatureRefreshKey}
                     readings={sgReadings}
                     onDeleted={(readingId) =>
                       setSgReadings((current) =>

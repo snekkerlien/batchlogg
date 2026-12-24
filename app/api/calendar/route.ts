@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { hasPremiumAccess } from "@/lib/auth/plan";
+import { loadColdCrashEntries } from "@/lib/calendar/coldCrash";
+import { loadDryHopEntries } from "@/lib/calendar/dryHops";
 import { isFreeCalendarRangeAllowed } from "@/lib/calendar/range";
 
 export const runtime = "nodejs";
@@ -65,6 +67,8 @@ export async function GET(request: NextRequest) {
     { data: activeBatches, error: activeError },
     { data: reminders, error: remindersError },
     { data: customEvents, error: customEventsError },
+    { entries: dryHops, error: dryHopsError },
+    { entries: coldCrashes, error: coldCrashesError },
   ] = await Promise.all([
     serviceRole
       .from("batches")
@@ -103,10 +107,18 @@ export async function GET(request: NextRequest) {
       .lt("event_date", to)
       .order("event_date", { ascending: true })
       .limit(1000),
+    loadDryHopEntries(serviceRole, user.id, to),
+    loadColdCrashEntries(serviceRole, user.id),
   ]);
 
   const queryError =
-    startError || finishError || activeError || remindersError || customEventsError;
+    startError ||
+    finishError ||
+    activeError ||
+    remindersError ||
+    customEventsError ||
+    dryHopsError ||
+    coldCrashesError;
   if (queryError) {
     console.error("Could not load calendar data", queryError);
     return NextResponse.json({ error: "Could not load calendar data" }, { status: 500 });
@@ -135,6 +147,8 @@ export async function GET(request: NextRequest) {
     isPremium,
     batches: [...batchesById.values()],
     customEvents: customEvents ?? [],
+    dryHops: dryHops.filter((entry) => entry.date >= from && entry.date < to),
+    coldCrashes: coldCrashes.filter((entry) => entry.date >= from && entry.date < to),
     reminders: (reminders ?? []).flatMap((reminder) => {
       const batch = reminderBatchById.get(reminder.batch_id);
       return batch ? [{ ...reminder, batch_name: batch.name || "Batch", kar_id: batch.aktivt_kar }] : [];

@@ -21,9 +21,18 @@ pub struct QueuedDevice {
 #[serde(rename_all = "camelCase")]
 pub struct QueuedReading {
     pub id: String,
-    pub batch_id: String,
+    /// Only set on readings queued by Connect 0.1.4 or older, where the batch was chosen on this PC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_id: Option<String>,
+    /// The batch chosen before Connect was updated, passed on until Batchlogg has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_batch_id: Option<String>,
     pub sg: f64,
     pub temperature_c: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery_v: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rssi: Option<i32>,
     pub recorded_at: String,
     pub device: QueuedDevice,
 }
@@ -144,9 +153,12 @@ mod tests {
     fn reading(id: &str) -> QueuedReading {
         QueuedReading {
             id: id.to_string(),
-            batch_id: "11111111-1111-4111-8111-111111111111".to_string(),
+            batch_id: Some("11111111-1111-4111-8111-111111111111".to_string()),
+            initial_batch_id: None,
             sg: 1.012,
             temperature_c: Some(19.5),
+            battery_v: None,
+            rssi: None,
             recorded_at: "2026-12-17T09:00:00.000Z".to_string(),
             device: QueuedDevice {
                 external_id: "tilt-red".to_string(),
@@ -181,6 +193,19 @@ mod tests {
     }
 
     #[test]
+    fn keeps_readings_queued_by_older_versions() {
+        let path = temp_path("upload-queue.json");
+        fs::write(
+            &path,
+            r#"{"format":"batchlogg-connect-upload-queue","version":1,"readings":[{"id":"a","batchId":"11111111-1111-4111-8111-111111111111","sg":1.012,"temperatureC":19.5,"recordedAt":"2026-12-17T09:00:00.000Z","device":{"externalId":"tilt-red","kind":"tilt","transport":"bluetooth","name":"Tilt Red"}}]}"#,
+        )
+        .unwrap();
+        let queue = UploadQueue::load(path.clone()).unwrap();
+        assert_eq!(queue.next_batch(10), vec![reading("a")]);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
     fn removes_uploaded_readings_case_insensitively() {
         let path = temp_path("upload-queue.json");
         let mut queue = UploadQueue::load(path.clone()).unwrap();
@@ -198,9 +223,12 @@ mod tests {
         let path = temp_path("upload-queue.json");
         let reading = QueuedReading {
             id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
-            batch_id: "11111111-1111-4111-8111-111111111111".to_string(),
+            batch_id: Some("11111111-1111-4111-8111-111111111111".to_string()),
+            initial_batch_id: None,
             sg: 1.046,
             temperature_c: Some(20.1),
+            battery_v: Some(4.08),
+            rssi: Some(-60),
             recorded_at: "2026-12-17T09:00:00.000Z".to_string(),
             device: QueuedDevice {
                 external_id: "gravitymon-simulator".to_string(),

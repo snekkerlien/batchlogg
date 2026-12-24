@@ -1,8 +1,7 @@
 use crate::queue::QueuedReading;
-use crate::rapt::{RaptAssignment, TelemetryUploadResult, TemperatureController};
 use crate::scales::ScaleUpload;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 #[cfg(debug_assertions)]
@@ -10,6 +9,7 @@ const DEFAULT_API_URL: &str = "http://localhost:3000";
 #[cfg(not(debug_assertions))]
 const DEFAULT_API_URL: &str = "https://batchlogg.com";
 const API_VERSION: u64 = 1;
+const RAPT_PATH: &str = "/api/connect/rapt/stream";
 
 /// Error codes are translated by the UI, so they must stay in sync with `ui/strings.js`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -26,8 +26,6 @@ pub enum ApiError {
     UnsupportedVersion,
     CredentialStore,
     BrewcamUnavailable,
-    RaptControllerAssigned,
-    RaptBatchInactive,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,6 +34,7 @@ pub struct Account {
     pub email: Option<String>,
     pub username: Option<String>,
     pub accent_color: Option<String>,
+    pub avatar_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,27 +59,9 @@ pub struct UploadResult {
     pub rejected: Vec<RejectedReading>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TaproomContainer {
-    pub id: String,
-    pub kind: String,
-    pub name: String,
-    pub status: String,
-    pub has_tare: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RejectedScale {
-    pub container_id: String,
-    pub reason: String,
-}
-
 #[derive(Debug, Deserialize)]
 pub struct ScaleUploadResult {
     pub accepted: Vec<String>,
-    pub rejected: Vec<RejectedScale>,
 }
 
 pub struct SignIn {
@@ -125,8 +106,6 @@ pub fn classify_status(status: u16, message: &str) -> ApiError {
         401 => ApiError::SignedOut,
         403 if message.contains("Pro") => ApiError::RequiresPro,
         403 => ApiError::Restricted,
-        400 if message == "Choose an active batch." => ApiError::RaptBatchInactive,
-        409 if message.contains("RAPT controller is assigned") => ApiError::RaptControllerAssigned,
         409 => ApiError::TooManyComputers,
         _ => ApiError::Server,
     }
@@ -281,16 +260,42 @@ impl ApiClient {
             .map_err(|_| ApiError::Server)
     }
 
-    pub async fn taproom(&self, token: &str) -> Result<Vec<TaproomContainer>, ApiError> {
-        let body = self
-            .send(
-                self.http
-                    .get(self.url("/api/connect/taproom"))
-                    .bearer_auth(token),
-            )
-            .await?;
-        serde_json::from_value(body.get("containers").cloned().unwrap_or(Value::Null))
-            .map_err(|_| ApiError::Server)
+    pub async fn rapt_settings(&self, token: &str) -> Result<Value, ApiError> {
+        self.send(self.http.get(self.url(RAPT_PATH)).bearer_auth(token))
+            .await
+    }
+
+    pub async fn create_rapt_address(&self, token: &str, replace: bool) -> Result<Value, ApiError> {
+        self.send(
+            self.http
+                .post(self.url(RAPT_PATH))
+                .bearer_auth(token)
+                .json(&json!({ "replace": replace })),
+        )
+        .await
+    }
+
+    pub async fn delete_rapt_address(&self, token: &str) -> Result<Value, ApiError> {
+        self.send(self.http.delete(self.url(RAPT_PATH)).bearer_auth(token))
+            .await
+    }
+
+    pub async fn device_links(&self, token: &str) -> Result<Value, ApiError> {
+        self.send(
+            self.http
+                .get(self.url("/api/connect/devices"))
+                .bearer_auth(token),
+        )
+        .await
+    }
+
+    pub async fn taproom(&self, token: &str) -> Result<Value, ApiError> {
+        self.send(
+            self.http
+                .get(self.url("/api/connect/taproom"))
+                .bearer_auth(token),
+        )
+        .await
     }
 
     pub async fn upload_scales(
@@ -303,51 +308,7 @@ impl ApiClient {
                 self.http
                     .post(self.url("/api/connect/taproom/scales"))
                     .bearer_auth(token)
-                    .json(&json!({ "readings": uploads })),
-            )
-            .await?;
-        serde_json::from_value(body).map_err(|_| ApiError::Server)
-    }
-
-    pub async fn rapt_assignments(&self, token: &str) -> Result<Vec<RaptAssignment>, ApiError> {
-        let body = self
-            .send(
-                self.http
-                    .get(self.url("/api/connect/rapt/assignments"))
-                    .bearer_auth(token),
-            )
-            .await?;
-        let assignments = body.get("assignments").cloned().ok_or(ApiError::Server)?;
-        serde_json::from_value(assignments).map_err(|_| ApiError::Server)
-    }
-
-    pub async fn assign_rapt_controller(
-        &self,
-        token: &str,
-        controller: &TemperatureController,
-        batch_id: Option<&str>,
-    ) -> Result<(), ApiError> {
-        self.send(
-            self.http
-                .post(self.url("/api/connect/rapt/assignments"))
-                .bearer_auth(token)
-                .json(&json!({ "controller": controller, "batchId": batch_id })),
-        )
-        .await
-        .map(|_| ())
-    }
-
-    pub async fn upload_rapt_telemetry(
-        &self,
-        token: &str,
-        controllers: &[TemperatureController],
-    ) -> Result<TelemetryUploadResult, ApiError> {
-        let body = self
-            .send(
-                self.http
-                    .post(self.url("/api/connect/rapt/telemetry"))
-                    .bearer_auth(token)
-                    .json(&json!({ "controllers": controllers })),
+                    .json(&json!({ "scales": uploads })),
             )
             .await?;
         serde_json::from_value(body).map_err(|_| ApiError::Server)
@@ -356,7 +317,6 @@ impl ApiClient {
     pub async fn start_brewcam(
         &self,
         token: &str,
-        batch_id: &str,
         camera_name: &str,
         camera_key: &str,
     ) -> Result<String, ApiError> {
@@ -366,7 +326,6 @@ impl ApiClient {
                     .post(self.url("/api/connect/brewcam/sessions"))
                     .bearer_auth(token)
                     .json(&json!({
-                        "batchId": batch_id,
                         "cameraName": camera_name,
                         "cameraKey": camera_key,
                     })),
@@ -377,6 +336,15 @@ impl ApiClient {
             .filter(|id| uuid::Uuid::parse_str(id).is_ok())
             .map(str::to_string)
             .ok_or(ApiError::Server)
+    }
+
+    pub async fn brewcam_cameras(&self, token: &str) -> Result<Value, ApiError> {
+        self.send(
+            self.http
+                .get(self.url("/api/connect/brewcam/cameras"))
+                .bearer_auth(token),
+        )
+        .await
     }
 
     pub async fn brewcam_offer(&self, token: &str, session_id: &str) -> Result<Value, ApiError> {
@@ -393,6 +361,7 @@ impl ApiClient {
         &self,
         token: &str,
         session_id: &str,
+        viewer_id: &str,
         answer: &Value,
     ) -> Result<(), ApiError> {
         let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
@@ -400,7 +369,27 @@ impl ApiClient {
             self.http
                 .post(self.url(&format!("/api/connect/brewcam/sessions/{session_id}")))
                 .bearer_auth(token)
-                .json(&json!({ "answer": answer })),
+                .json(&json!({ "viewerId": viewer_id, "answer": answer })),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Frees the place of a viewer whose connection is gone.
+    pub async fn release_brewcam_viewer(
+        &self,
+        token: &str,
+        session_id: &str,
+        viewer_id: &str,
+    ) -> Result<(), ApiError> {
+        let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
+        let viewer_id = uuid::Uuid::parse_str(viewer_id).map_err(|_| ApiError::Server)?;
+        self.send(
+            self.http
+                .delete(self.url(&format!(
+                    "/api/connect/brewcam/sessions/{session_id}?viewerId={viewer_id}"
+                )))
+                .bearer_auth(token),
         )
         .await
         .map(|_| ())
@@ -503,17 +492,6 @@ mod tests {
         assert_eq!(
             classify_status(403, "Account restricted"),
             ApiError::Restricted
-        );
-        assert_eq!(
-            classify_status(400, "Choose an active batch."),
-            ApiError::RaptBatchInactive
-        );
-        assert_eq!(
-            classify_status(
-                409,
-                "This RAPT controller is assigned to another Batchlogg account."
-            ),
-            ApiError::RaptControllerAssigned
         );
         assert_eq!(classify_status(409, ""), ApiError::TooManyComputers);
         assert_eq!(classify_status(503, ""), ApiError::Server);

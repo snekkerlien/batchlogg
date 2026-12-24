@@ -10,6 +10,7 @@ import {
   Tooltip,
   Legend,
   type ActiveElement,
+  type TooltipItem,
 } from "chart.js";
 import { Line } from "react-chartjs-2";
 import SGReadingsList from "@/app/components/SGReadingsList";
@@ -19,7 +20,10 @@ import {
   type SGReading,
   useSGReadingDeletion,
 } from "@/app/components/useSGReadingDeletion";
+import { useBatchTemperatures } from "@/app/components/useBatchTemperatures";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+
+const DEVICE_COLORS = ["rgb(248, 113, 113)", "rgb(192, 132, 252)", "rgb(250, 204, 21)", "rgb(96, 165, 250)"];
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 
@@ -27,19 +31,42 @@ interface BatchSGChartProps {
   readings: SGReading[];
   batchId: string;
   onDeleted: (readingId: string) => void;
+  // Changed by the page after saving a temperature without gravity.
+  refreshKey?: number;
 }
 
 export default function BatchSGChart({
   readings,
   batchId,
   onDeleted,
+  refreshKey = 0,
 }: BatchSGChartProps) {
   const { t, language } = useTranslation();
   const { system } = useUnits();
   const imperial = system === "imperial";
   const temperatureUnit = imperial ? "°F" : "°C";
   const temperatures = readings.map((reading) => readingTemperature(reading, imperial));
-  const hasTemperature = temperatures.some((value) => value !== null);
+  const hasReadingTemperature = temperatures.some((value) => value !== null);
+  const temperatureLog = useBatchTemperatures(batchId, `${refreshKey}:${readings.length}`);
+  const deviceTemperatures = temperatureLog.rows;
+  const deviceNames = [...new Set(deviceTemperatures.map((row) => row.device))];
+  const hasTemperature = hasReadingTemperature || deviceNames.length > 0;
+  // Readings are evenly spaced, unless temperatures logged in between need a real time axis.
+  const timed = deviceNames.length > 0;
+  const locale = language === "nb" ? "nb-NO" : "en-GB";
+  const times = timed
+    ? [
+        ...readings.map((reading) => Date.parse(reading.created_at)),
+        ...deviceTemperatures.map((row) => Date.parse(row.at)),
+      ]
+    : [];
+  const firstTime = times.reduce((first, time) => Math.min(first, time), Infinity);
+  const lastTime = times.reduce((last, time) => Math.max(last, time), -Infinity);
+  const isShort = lastTime - firstTime < 3 * 24 * 60 * 60 * 1000;
+  const readingPoints = (values: (number | null)[]) =>
+    timed
+      ? values.map((value, index) => ({ x: Date.parse(readings[index].created_at), y: value ?? NaN }))
+      : values;
   const [selected, setSelected] = useState<{
     id: string;
     x: number;
@@ -97,7 +124,8 @@ export default function BatchSGChart({
   function selectPoint(elements: ActiveElement[], chart: ChartJS, pinned: boolean) {
     if (!pinned && !mouseInsideRef.current) return;
     const point = elements[0];
-    const reading = point && readings[point.index];
+    const isReading = point && point.datasetIndex < (hasReadingTemperature ? 2 : 1);
+    const reading = isReading ? readings[point.index] : undefined;
     if (!point || !reading) {
       if (pinned) {
         cancelHoverClose();
@@ -126,7 +154,7 @@ export default function BatchSGChart({
     <>
       <div
         ref={graphRef}
-        className="relative"
+        className="relative h-72 sm:aspect-[2/1] sm:h-auto"
         onMouseEnter={() => { mouseInsideRef.current = true; }}
         onMouseLeave={() => {
           mouseInsideRef.current = false;
@@ -141,7 +169,7 @@ export default function BatchSGChart({
             datasets: [
               {
                 label: t("Specific gravity"),
-                data: readings.map((reading) => Number(reading.sg)),
+                data: readingPoints(readings.map((reading) => Number(reading.sg))),
                 borderColor: "rgb(75, 192, 192)",
                 backgroundColor: "rgb(75, 192, 192)",
                 tension: 0,
@@ -150,11 +178,11 @@ export default function BatchSGChart({
                 pointHitRadius: 14,
                 yAxisID: "y",
               },
-              ...(hasTemperature
+              ...(hasReadingTemperature
                 ? [
                     {
                       label: `${t("Temperature")} (${temperatureUnit})`,
-                      data: temperatures,
+                      data: readingPoints(temperatures),
                       borderColor: "rgb(251, 146, 60)",
                       backgroundColor: "rgb(251, 146, 60)",
                       borderDash: [6, 4],
@@ -167,10 +195,28 @@ export default function BatchSGChart({
                     },
                   ]
                 : []),
+              ...deviceNames.map((device, index) => ({
+                label: `${device ?? t("Manual temperature")} (${temperatureUnit})`,
+                data: deviceTemperatures
+                  .filter((row) => row.device === device)
+                  .map((row) => ({
+                    x: Date.parse(row.at),
+                    y: imperial ? row.temperatureC * 9 / 5 + 32 : row.temperatureC,
+                  })),
+                borderColor: DEVICE_COLORS[index % DEVICE_COLORS.length],
+                backgroundColor: DEVICE_COLORS[index % DEVICE_COLORS.length],
+                borderWidth: 2,
+                tension: 0,
+                pointRadius: device === null ? 3 : 0,
+                pointHoverRadius: 4,
+                pointHitRadius: 6,
+                yAxisID: "y1",
+              })),
             ],
           }}
           options={{
             responsive: true,
+            maintainAspectRatio: false,
             onHover: (_event, elements, chart) => selectPoint(elements, chart, false),
             onClick: (_event, elements, chart) => selectPoint(elements, chart, true),
             plugins: {
@@ -180,14 +226,44 @@ export default function BatchSGChart({
               },
               tooltip: {
                 callbacks: {
+                  ...(timed
+                    ? {
+                        title: (items: TooltipItem<"line">[]) =>
+                          items[0]
+                            ? new Date(Number(items[0].parsed.x)).toLocaleString(locale, {
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                              })
+                            : "",
+                      }
+                    : {}),
                   label: (context) =>
                     context.dataset.yAxisID === "y1"
-                      ? `${Number(context.raw).toFixed(1)} ${temperatureUnit}`
-                      : Number(context.raw).toFixed(3),
+                      ? `${Number(context.parsed.y).toFixed(1)} ${temperatureUnit}`
+                      : Number(context.parsed.y).toFixed(3),
                 },
               },
             },
             scales: {
+              ...(timed
+                ? {
+                    x: {
+                      type: "linear" as const,
+                      min: firstTime,
+                      max: lastTime,
+                      ticks: {
+                        maxTicksLimit: 8,
+                        maxRotation: 45,
+                        callback: (value: string | number) =>
+                          new Date(Number(value)).toLocaleString(locale, {
+                            day: "numeric",
+                            month: "short",
+                            ...(isShort ? { hour: "2-digit", minute: "2-digit" } : {}),
+                          }),
+                      },
+                    },
+                  }
+                : {}),
               y: {
                 ticks: {
                   callback: (value) => Number(value).toFixed(3),
@@ -233,12 +309,18 @@ export default function BatchSGChart({
         <p role="alert" className="mt-3 text-sm text-red-300">{deleteError}</p>
       )}
       {dialog}
+      {temperatureLog.dialog}
       <details className="mt-4 text-sm">
         <summary className="cursor-pointer text-green-200 underline">
           {t("Recorded readings")}
         </summary>
         <div className="mt-3">
-          <SGReadingsList batchId={batchId} readings={readings} onDeleted={onDeleted} />
+          <SGReadingsList
+            batchId={batchId}
+            readings={readings}
+            onDeleted={onDeleted}
+            temperatureLog={temperatureLog}
+          />
         </div>
       </details>
     </>

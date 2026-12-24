@@ -47,3 +47,63 @@ export function parseScaleUpload(
   }
   return { readings: [...latest.values()] };
 }
+
+export type ScaleReport = {
+  externalId: string;
+  name: string;
+  /** The container chosen in Connect before the choice moved to the Taproom. */
+  initialContainerId: string | null;
+  grossWeightKg: number;
+  batteryV: number | null;
+  recordedAt: string;
+};
+
+function cleanText(value: unknown, maxLength: number) {
+  if (typeof value !== "string") return null;
+  const text = value.trim().replace(/\s+/g, " ");
+  return text.length > 0 && text.length <= maxLength ? text : null;
+}
+
+/** Parses the latest weight of every scale, sent by Connect versions that leave the choice to Batchlogg. */
+export function parseScaleReports(
+  body: unknown,
+  now = Date.now()
+): { reports: ScaleReport[] } | { error: string } {
+  const list = (body as { scales?: unknown } | null)?.scales;
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_READINGS) {
+    return { error: "Invalid scale readings" };
+  }
+  const latest = new Map<string, ScaleReport>();
+  for (const item of list) {
+    const scale = item as Record<string, unknown> | null;
+    const externalId = cleanText(scale?.externalId, 120);
+    const name = cleanText(scale?.name, 80);
+    const grossWeightKg = scale?.grossWeightKg;
+    const batteryV = scale?.batteryV;
+    const initial = typeof scale?.initialContainerId === "string" ? scale.initialContainerId.toLowerCase() : "";
+    const recordedMs = typeof scale?.recordedAt === "string" ? Date.parse(scale.recordedAt) : NaN;
+    if (
+      !externalId ||
+      !name ||
+      typeof grossWeightKg !== "number" ||
+      !(grossWeightKg >= -10 && grossWeightKg <= 250) ||
+      !Number.isFinite(recordedMs) ||
+      recordedMs > now + MAX_CLOCK_SKEW_MS
+    ) {
+      return { error: "Invalid scale readings" };
+    }
+    const recordedAt = new Date(recordedMs).toISOString();
+    const known = latest.get(externalId);
+    if (known && known.recordedAt >= recordedAt) continue;
+    latest.set(externalId, {
+      externalId,
+      name,
+      initialContainerId: UUID_PATTERN.test(initial) ? initial : null,
+      grossWeightKg,
+      batteryV:
+        typeof batteryV === "number" && batteryV >= 0 && batteryV <= 10 ? Number(batteryV.toFixed(2)) : null,
+      recordedAt,
+    });
+  }
+  return { reports: [...latest.values()] };
+}

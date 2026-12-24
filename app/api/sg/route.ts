@@ -3,6 +3,7 @@ import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
 import { hasPremiumAccess } from "@/lib/auth/plan";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 import { recordBatchActivity } from "@/lib/brewing/batchActivity";
+import { isBrewingTemperature, MANUAL_TEMPERATURE_SOURCE } from "@/lib/brewing/temperatures";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,19 +68,23 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  let body: { batchId?: unknown; sg?: unknown };
+  let body: { batchId?: unknown; sg?: unknown; temperatureC?: unknown };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
+  const sg = body.sg ?? null;
+  const temperatureC = body.temperatureC ?? null;
+  if (temperatureC !== null && !isBrewingTemperature(temperatureC)) {
+    return NextResponse.json({ error: "Enter a valid temperature" }, { status: 400 });
+  }
   if (
     typeof body.batchId !== "string" ||
     body.batchId.length === 0 ||
-    typeof body.sg !== "number" ||
-    !Number.isFinite(body.sg) ||
-    body.sg <= 0
+    (sg === null && temperatureC === null) ||
+    (sg !== null && (typeof sg !== "number" || !Number.isFinite(sg) || sg <= 0))
   ) {
     return NextResponse.json(
       { error: "A valid batchId and positive SG value are required" },
@@ -109,9 +114,26 @@ export async function POST(req: Request) {
     );
   }
 
+  if (sg === null) {
+    const { error: temperatureError } = await serviceRole.from("batch_temperatures").insert({
+      batch_id: batch.id,
+      device_name: MANUAL_TEMPERATURE_SOURCE,
+      temperature_c: temperatureC,
+    });
+    if (temperatureError) {
+      console.error("Could not save the temperature", temperatureError);
+      return NextResponse.json({ error: "Could not save the temperature" }, { status: 500 });
+    }
+    return NextResponse.json({ success: true });
+  }
+
   const { data, error } = await serviceRole
     .from("sg_readings")
-    .insert({ batch_id: batch.id, sg: body.sg });
+    .insert({
+      batch_id: batch.id,
+      sg,
+      ...(temperatureC === null ? {} : { temperature_c: temperatureC }),
+    });
 
   if (error) {
     console.error("Failed to insert SG reading", error);
@@ -123,7 +145,7 @@ export async function POST(req: Request) {
     batch.id,
     user.id,
     "gravity_reading",
-    Number(body.sg).toFixed(3)
+    Number(sg).toFixed(3)
   );
   return NextResponse.json({
     success: true,

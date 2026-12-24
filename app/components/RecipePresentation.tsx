@@ -4,6 +4,7 @@ import { Qty, UnitAwareText } from "@/app/components/Units";
 import BeerColorGlass from "@/app/components/BeerColorGlass";
 import BitternessMeter from "@/app/components/BitternessMeter";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
+import ExpandableText from "@/app/components/ExpandableText";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import {
   getOtherRecipeIngredients,
@@ -371,7 +372,7 @@ export default function RecipePresentation({
           </RecipeSection>
         )}
 
-        {recipe.full_process && <RecipeSection title="Brewing method"><p className="whitespace-pre-line"><PublicMentionText text={recipe.full_process} unitAware /></p></RecipeSection>}
+        {recipe.full_process && <RecipeSection title="Brewing method"><ExpandableText label="Brewing method"><p className="whitespace-pre-line"><PublicMentionText text={recipe.full_process} unitAware /></p></ExpandableText></RecipeSection>}
         {recipe.additives && <RecipeSection title="Additives"><p className="whitespace-pre-line"><UnitAwareText text={recipe.additives} /></p></RecipeSection>}
 
         {hasSecondaryDetails && (
@@ -385,7 +386,7 @@ export default function RecipePresentation({
           </RecipeSection>
         )}
 
-        {recipe.notes && <RecipeSection title="Brewer’s notes"><p className="whitespace-pre-line"><PublicMentionText text={recipe.notes} unitAware /></p></RecipeSection>}
+        {recipe.notes && <RecipeSection title="Brewer’s notes"><ExpandableText label="Brewer’s notes"><p className="whitespace-pre-line"><PublicMentionText text={recipe.notes} unitAware /></p></ExpandableText></RecipeSection>}
       </div>
     </div>
   );

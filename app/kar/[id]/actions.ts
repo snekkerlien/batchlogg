@@ -1,5 +1,6 @@
 "use server";
 
+import { coldCrashPlanError } from "@/lib/brewing/coldCrash";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -1382,6 +1383,21 @@ export async function moveToSecondary(formData: FormData) {
   redirect(`/kar/${karId}${guideQuery}`);
 }
 
+function readColdCrashPlan(formData: FormData) {
+  const temperature = String(formData.get("cold_crash_temperature") ?? "").trim();
+  const plan = {
+    startDate: formData.has("cold_crash_follows_dry_hops")
+      ? null
+      : String(formData.get("cold_crash_startdate") ?? ""),
+    days: Number(formData.get("cold_crash_days")),
+    temperature: temperature ? Number(temperature) : null,
+    doneDate: null,
+  };
+  const planError = coldCrashPlanError(plan);
+  if (planError) throw new Error(planError);
+  return plan;
+}
+
 export async function rackToConditioning(formData: FormData) {
   const { supabase, serviceRole } = supabaseServer();
 
@@ -1403,6 +1419,10 @@ export async function rackToConditioning(formData: FormData) {
   ) {
     throw new Error("Enter a valid conditioning start date");
   }
+  // Only sent when the form shows the cold crash fields.
+  const coldCrashChanges = formData.has("cold_crash_form")
+    ? { cold_crash: formData.has("cold_crash") ? readColdCrashPlan(formData) : null }
+    : {};
   const conditioningStartedAt = new Date(
     calendarDate.getTime() + timezoneOffset * 60_000
   );
@@ -1431,6 +1451,7 @@ export async function rackToConditioning(formData: FormData) {
       status: "Conditioning",
       conditioning_startdate: conditioningStartedAt.toISOString(),
       conditioning_notes: notes || null,
+      ...coldCrashChanges,
     })
     .eq("id", batchId)
     .eq("aktivt_kar", karId);

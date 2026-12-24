@@ -1,16 +1,105 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { authenticateConnectRequest } from "@/lib/connect/auth";
-import { remainingFromScale } from "@/lib/taproom/containers";
-import { parseScaleUpload } from "@/lib/taproom/scales";
+import {
+  applyScaleWeight,
+  WEIGHED_CONTAINER_COLUMNS,
+  type WeighedContainer,
+} from "@/lib/taproom/scaleLevels";
+import { parseScaleReports, parseScaleUpload, type ScaleReport } from "@/lib/taproom/scales";
 import { isTaproomAvailableTo } from "@/lib/taproom/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Sets taproom levels from keg scale weights. A weight older than the current level, such as one
-// recorded before the user edited the level by hand, is accepted but does not change anything.
-// Rejected containers will never succeed, so Connect should stop sending weights for them.
+function retryLater(message?: string, error?: unknown) {
+  if (message) console.error(message, error);
+  return NextResponse.json({ error: "Could not save scale readings" }, { status: 503 });
+}
+
+async function loadContainers(serviceRole: SupabaseClient, userId: string, ids: string[]) {
+  if (ids.length === 0) return new Map<string, WeighedContainer>();
+  const { data, error } = await serviceRole
+    .from("taproom_containers")
+    .select(WEIGHED_CONTAINER_COLUMNS)
+    .eq("user_id", userId)
+    .in("id", ids);
+  if (error) {
+    console.error("Could not load Taproom containers for scale readings", error);
+    return null;
+  }
+  return new Map(((data ?? []) as WeighedContainer[]).map((container) => [container.id, container]));
+}
+
+// Saves the weight of every scale, and the level of the containers the user has put on them.
+async function saveReports(serviceRole: SupabaseClient, userId: string, reports: ScaleReport[]) {
+  const { data: saved, error } = await serviceRole
+    .from("taproom_scales")
+    .upsert(
+      reports.map((report) => ({
+        user_id: userId,
+        external_id: report.externalId,
+        name: report.name,
+        weight_kg: report.grossWeightKg,
+        battery_v: report.batteryV,
+        last_seen_at: report.recordedAt,
+      })),
+      { onConflict: "user_id,external_id" }
+    )
+    .select("id, external_id, container_id, container_set_at");
+  if (error || !saved) return retryLater("Could not save keg scales", error);
+
+  const reportById = new Map(reports.map((report) => [report.externalId, report]));
+  let copied = false;
+  for (const scale of saved) {
+    const initial = reportById.get(scale.external_id)?.initialContainerId;
+    if (!initial || scale.container_set_at !== null) continue;
+    const { error: copyError } = await serviceRole.rpc("set_taproom_scale", {
+      p_user_id: userId,
+      p_container_id: initial,
+      p_scale_id: scale.id,
+      p_initial: true,
+    });
+    if (copyError) return retryLater("Could not copy a keg scale choice", copyError);
+    copied = true;
+  }
+
+  let scales = saved;
+  if (copied) {
+    const reloaded = await serviceRole
+      .from("taproom_scales")
+      .select("id, external_id, container_id, container_set_at")
+      .in("id", saved.map((scale) => scale.id));
+    if (reloaded.error) return retryLater("Could not load keg scales", reloaded.error);
+    scales = reloaded.data ?? [];
+  }
+
+  const containers = await loadContainers(
+    serviceRole,
+    userId,
+    scales.flatMap((scale) => (scale.container_id ? [scale.container_id as string] : []))
+  );
+  if (!containers) return retryLater();
+  for (const scale of scales) {
+    const container = containers.get(scale.container_id);
+    const report = reportById.get(scale.external_id);
+    if (!container || !report) continue;
+    const result = await applyScaleWeight(
+      serviceRole,
+      userId,
+      container,
+      report.grossWeightKg,
+      report.recordedAt
+    );
+    if (result === "failed") return retryLater();
+  }
+  return NextResponse.json({ accepted: reports.map((report) => report.externalId) });
+}
+
+// { scales } holds the latest weight of every scale; the container is chosen in the Taproom.
+// { readings } comes from Connect 0.1.4 and older, where the container is chosen on the PC. Rejected
+// containers will never succeed, so those versions stop sending weights for them.
 export async function POST(request: Request) {
   const { serviceRole } = supabaseServer();
   const result = await authenticateConnectRequest(serviceRole, request);
@@ -23,77 +112,58 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-  const parsed = parseScaleUpload(body);
+  const parsed =
+    typeof body === "object" && body !== null && "scales" in body
+      ? parseScaleReports(body)
+      : parseScaleUpload(body);
   if ("error" in parsed) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
+  let available: boolean;
   try {
-    if (!(await isTaproomAvailableTo(serviceRole, userId))) {
-      return NextResponse.json({
-        accepted: [],
-        rejected: parsed.readings.map((reading) => ({
-          containerId: reading.containerId,
-          reason: "container_not_found",
-        })),
-      });
-    }
+    available = await isTaproomAvailableTo(serviceRole, userId);
   } catch (error) {
-    console.error("Could not check Taproom access for Connect", error);
-    return NextResponse.json({ error: "Could not save scale readings" }, { status: 503 });
+    return retryLater("Could not check Taproom access for Connect", error);
+  }
+  if ("reports" in parsed) {
+    return available ? saveReports(serviceRole, userId, parsed.reports) : NextResponse.json({ accepted: [] });
+  }
+  if (!available) {
+    return NextResponse.json({
+      accepted: [],
+      rejected: parsed.readings.map((reading) => ({
+        containerId: reading.containerId,
+        reason: "container_not_found",
+      })),
+    });
   }
 
-  const { data: containers, error } = await serviceRole
-    .from("taproom_containers")
-    .select("id, kind, capacity, tare_weight_kg")
-    .eq("user_id", userId)
-    .in(
-      "id",
-      parsed.readings.map((reading) => reading.containerId)
-    );
-  if (error) {
-    console.error("Could not load Taproom containers for scale readings", error);
-    return NextResponse.json({ error: "Could not save scale readings" }, { status: 503 });
-  }
-  const byId = new Map((containers ?? []).map((container) => [container.id as string, container]));
+  const containers = await loadContainers(
+    serviceRole,
+    userId,
+    parsed.readings.map((reading) => reading.containerId)
+  );
+  if (!containers) return retryLater();
 
   const accepted: string[] = [];
   const rejected: { containerId: string; reason: string }[] = [];
   for (const reading of parsed.readings) {
-    const container = byId.get(reading.containerId);
+    const container = containers.get(reading.containerId);
     if (!container) {
       rejected.push({ containerId: reading.containerId, reason: "container_not_found" });
       continue;
     }
-    const remaining = remainingFromScale(
-      {
-        kind: container.kind,
-        capacity: Number(container.capacity),
-        tare_weight_kg: container.tare_weight_kg === null ? null : Number(container.tare_weight_kg),
-      },
-      reading.grossWeightKg
+    const outcome = await applyScaleWeight(
+      serviceRole,
+      userId,
+      container,
+      reading.grossWeightKg,
+      reading.recordedAt
     );
-    if (remaining === null) {
-      rejected.push({ containerId: reading.containerId, reason: "missing_tare" });
-      continue;
-    }
-    const { error: updateError } = await serviceRole
-      .from("taproom_containers")
-      .update({
-        remaining,
-        level_source: "scale",
-        level_updated_at: reading.recordedAt,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", reading.containerId)
-      .eq("user_id", userId)
-      .lt("level_updated_at", reading.recordedAt);
-    if (updateError) {
-      console.error("Could not save a scale reading", updateError);
-      return NextResponse.json({ error: "Could not save scale readings" }, { status: 503 });
-    }
-    accepted.push(reading.containerId);
+    if (outcome === "failed") return retryLater();
+    if (outcome === "missing_tare") rejected.push({ containerId: reading.containerId, reason: outcome });
+    else accepted.push(reading.containerId);
   }
-
   return NextResponse.json({ accepted, rejected });
 }

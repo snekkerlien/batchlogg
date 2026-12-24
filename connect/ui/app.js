@@ -4,6 +4,7 @@ import {
   accentPalette,
   advanceSampleDevices,
   apiErrorKey,
+  connectionProblems,
   createSampleDevices,
   createSimulatedWifiDevice,
   deviceFromRecord,
@@ -19,12 +20,18 @@ import {
   validateLogin,
 } from "./model.js";
 import { STRINGS } from "./strings.js";
+import { GUIDES } from "./guides.js";
 import { createBrewCam } from "./brewcam.js";
 import { createKegScales } from "./kegscales.js";
+import { createRapt } from "./rapt.js";
 
 const TICK_SECONDS = 5;
 const LANGUAGE_KEY = "batchlogg-connect-language";
 const SESSION_KEY = "batchlogg-connect-session";
+const INSTALL_KEY = "batchlogg-connect-install";
+const DEVICES_URL = "https://batchlogg.com/settings#batchlogg-connect";
+const TAPROOM_URL = "https://batchlogg.com/taproom";
+const LINKS_REFRESH_MS = 60_000;
 const EMAIL_KEY = "batchlogg-connect-remembered-email";
 const SETTINGS_KEY = "batchlogg-connect-settings";
 const NAMES_KEY = "batchlogg-connect-device-names";
@@ -77,21 +84,14 @@ const state = {
   wifi: null,
   wifiAddress: WIFI_ADDRESS,
   loginErrorKey: "",
-  rapt: {
-    connected: false,
-    controllers: [],
-    assignments: [],
-    assignmentsReady: false,
-    errorKey: "",
-    syncErrorKey: "",
-    refreshing: false,
-  },
   settings: loadSettings(),
   syncOnline: true,
   previewLastUploadAt: Date.now(),
   queuedReadings: 0,
   simulationStatusKey: "",
   selectedDeviceId: null,
+  // Batch names by device, chosen in Batchlogg. Null until they are loaded.
+  links: null,
   update: null,
 };
 
@@ -105,7 +105,12 @@ const rememberEmail = document.getElementById("remember-email");
 const togglePassword = document.getElementById("toggle-password");
 const capsLockWarning = document.getElementById("caps-lock-warning");
 const dashboardView = document.getElementById("dashboard-view");
+const account = document.getElementById("account");
+const accountToggle = document.getElementById("account-toggle");
+const accountMenu = document.getElementById("account-menu");
 const signedInAs = document.getElementById("signed-in-as");
+const accountAvatar = document.getElementById("account-avatar");
+const DEFAULT_AVATAR = "./assets/default-avatar.png";
 const logoutButton = document.getElementById("logout");
 const languageSelect = document.getElementById("language");
 const devicesList = document.getElementById("devices");
@@ -115,6 +120,7 @@ const emptyDevices = document.getElementById("empty-devices");
 const toggleSampleData = document.getElementById("toggle-sample-data");
 const deviceDialog = document.getElementById("device-dialog");
 const settingsDialog = document.getElementById("settings-dialog");
+const guidesDialog = document.getElementById("guides-dialog");
 const deviceNameInput = document.getElementById("device-name");
 const lastSync = document.getElementById("last-sync");
 const deviceRefs = new Map();
@@ -125,11 +131,21 @@ rememberEmail.checked = Boolean(loginEmail.value);
 const activeLanguage = () => (state.session ? state.language : "en");
 const t = (key, vars) => translate(STRINGS[activeLanguage()], key, vars);
 const locale = () => LOCALES[activeLanguage()];
+// Tells this PC's cameras apart from the same kind of camera on another PC.
+function installId() {
+  let id = localStorage.getItem(INSTALL_KEY);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(INSTALL_KEY, id);
+  }
+  return id;
+}
 const brewcam = createBrewCam({
   root: document.getElementById("brewcam-card"),
   t,
   invoke,
-  getBatches: () => state.batches,
+  installId: installId(),
+  openBatchlogg: () => openExternal(DEVICES_URL),
   networkCameras: Boolean(desktop),
 });
 const onvifDiscover = document.getElementById("onvif-discover");
@@ -161,6 +177,20 @@ const kegScales = createKegScales({
   locale,
   formatTemperature: (celsius) => formatTemperatureUnit(celsius, locale(), state.settings.temperatureUnit),
   formatAge: (seconds) => formatAge(seconds, STRINGS[activeLanguage()]),
+  openTaproom: () => openExternal(TAPROOM_URL),
+});
+
+const rapt = createRapt({
+  root: document.getElementById("rapt-card"),
+  t,
+  invoke,
+  desktop,
+  locale,
+  errorKey: apiErrorKey,
+  formatTemperature: (celsius) => formatTemperatureUnit(celsius, locale(), state.settings.temperatureUnit),
+  formatGravity: (gravity) => formatGravityUnit(gravity, locale(), state.settings.gravityUnit),
+  chooseBatchButton,
+  onChange: () => renderConnectionAlert(),
 });
 
 function element(tag, className, text) {
@@ -194,20 +224,15 @@ function saveSession(account) {
 
 function signOutView(errorKey = "") {
   void brewcam.stopAll();
+  brewcam.forgetBatches();
+  setAccountMenuOpen(false);
   localStorage.removeItem(SESSION_KEY);
   state.session = null;
   state.loginErrorKey = errorKey;
   document.getElementById("onvif-status").textContent = "";
   document.getElementById("onvif-devices").replaceChildren();
-  state.rapt = {
-    connected: false,
-    controllers: [],
-    assignments: [],
-    assignmentsReady: false,
-    errorKey: "",
-    syncErrorKey: "",
-    refreshing: false,
-  };
+  rapt.reset();
+  state.links = null;
   state.batches = desktop ? [] : SAMPLE_BATCHES;
   render();
 }
@@ -220,12 +245,41 @@ async function loadBatches() {
     if (error === "signedOut") return;
     state.batches = [];
   }
-  brewcam.renderBatches();
-  // Assignments are cleared when an account signs out, so refresh them for this account.
+  void brewcam.loadBatches();
   await loadDevices();
+  await loadLinks();
   if (state.session) renderDevices();
   await kegScales.load();
-  await loadRapt();
+  if (state.session) await rapt.load();
+}
+
+// Batches are chosen in Batchlogg, possibly from another computer, so they are checked regularly.
+async function loadLinks() {
+  const email = state.session?.email;
+  if (!email) return;
+  try {
+    const { devices } = await invoke("device_links");
+    if (state.session?.email !== email) return;
+    state.links = new Map(devices.map((device) => [device.externalId, device.batchName]));
+  } catch {
+    // Keep the batches already shown.
+    return;
+  }
+  for (const device of state.devices) updateDevice(device);
+}
+
+// The name of the batch a device is connected to, null when there is none and undefined when it is not known yet.
+function connectedBatch(device) {
+  if (desktop) return state.links ? state.links.get(device.id) ?? null : undefined;
+  return state.batches.find((batch) => batch.id === device.batchId)?.name ?? null;
+}
+
+function chooseBatchButton(deviceName) {
+  const button = element("button", "text-button", t("chooseBatch"));
+  button.type = "button";
+  button.setAttribute("aria-label", `${t("chooseBatch")}: ${deviceName}`);
+  button.addEventListener("click", () => openExternal(DEVICES_URL));
+  return button;
 }
 
 async function loadDevices() {
@@ -241,10 +295,11 @@ function showDeviceRecords(records) {
   const next = records.map((record) => deviceFromRecord(record, now));
   const sameList = next.length === state.devices.length && next.every((device, index) => {
     const current = state.devices[index];
-    return current.id === device.id && current.name === device.name && current.batchId === device.batchId;
+    return current.id === device.id && current.name === device.name;
   });
   state.devices = next;
   if (!state.session) return;
+  renderConnectionAlert();
   // New readings update cards in place so an open batch menu is not closed.
   if (sameList) {
     for (const device of next) updateDevice(device);
@@ -252,202 +307,6 @@ function showDeviceRecords(records) {
   }
   renderFilters();
   renderDevices();
-}
-
-const RAPT_ERRORS = [
-  "invalidCredentials",
-  "offline",
-  "server",
-  "notConnected",
-  "credentialStore",
-  "controllerNotFound",
-  "controllerAssigned",
-  "batchInactive",
-  "rateLimited",
-];
-
-function raptErrorKey(error) {
-  const code = typeof error === "string" ? error : error?.message;
-  if (code === "signedOut") return "errorSignedOut";
-  const name = RAPT_ERRORS.includes(code) ? code : "server";
-  return `errorRapt${name[0].toUpperCase()}${name.slice(1)}`;
-}
-
-function formatRaptTemperature(value, unit) {
-  if (typeof value !== "number" || !Number.isFinite(value)) return t("valueMissing");
-  const normalized = String(unit ?? "").trim().toLowerCase();
-  const suffix = ["c", "celsius"].includes(normalized)
-    ? "°C"
-    : ["f", "fahrenheit"].includes(normalized)
-      ? "°F"
-      : normalized ? ` ${unit}` : "";
-  const number = new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
-  return `${number}${suffix ? ` ${suffix.trim()}` : ""}`;
-}
-
-function renderRapt() {
-  const card = document.getElementById("rapt-card");
-  if (!desktop) return;
-  card.hidden = false;
-  const status = document.getElementById("rapt-status");
-  const error = document.getElementById("rapt-error");
-  const syncError = document.getElementById("rapt-sync-error");
-  const list = document.getElementById("rapt-controllers");
-  const refresh = document.getElementById("rapt-refresh");
-  const disconnect = document.getElementById("rapt-disconnect");
-  status.textContent = t(state.rapt.connected ? "raptConnected" : "raptNotConnected");
-  status.className = `badge ${state.rapt.connected ? "badge-bluetooth" : "badge-idle"}`;
-  error.hidden = !state.rapt.errorKey;
-  error.textContent = state.rapt.errorKey ? t(state.rapt.errorKey) : "";
-  syncError.hidden = !state.rapt.syncErrorKey;
-  syncError.textContent = state.rapt.syncErrorKey ? t(state.rapt.syncErrorKey) : "";
-  list.replaceChildren();
-  refresh.hidden = !state.rapt.connected;
-  refresh.disabled = state.rapt.refreshing;
-  disconnect.hidden = !state.rapt.connected;
-  if (!state.rapt.connected) return;
-
-  if (!state.rapt.controllers.length && !state.rapt.errorKey && !state.rapt.refreshing) {
-    list.append(element("li", "card empty-state", t("raptNoControllers")));
-    return;
-  }
-
-  for (const controller of state.rapt.controllers) {
-    const item = element("li", "card device");
-    const head = element("div", "card-head");
-    const title = element("div");
-    title.append(
-      element("h4", "", controller.name),
-      element("p", "muted device-model", controller.serialNumber || t("raptDeviceLabel")),
-    );
-    const connection = String(controller.connectionState ?? "").trim();
-    const normalized = connection.toLowerCase();
-    const stateKey = ["connected", "online"].includes(normalized)
-      ? "raptOnline"
-      : ["offline", "disconnected"].includes(normalized)
-        ? "raptOffline"
-        : "";
-    head.append(title, element("span", `badge ${stateKey === "raptOnline" ? "badge-bluetooth" : "badge-idle"}`, stateKey ? t(stateKey) : connection || t("raptStatusUnknown")));
-    const stats = element("dl", "stats");
-    const addStat = (labelKey, value) => {
-      const wrapper = element("div", "stat");
-      wrapper.append(element("dt", "", t(labelKey)), element("dd", "", value));
-      stats.append(wrapper);
-    };
-    addStat("raptTemperature", formatRaptTemperature(controller.temperature, controller.tempUnit));
-    addStat("raptTarget", formatRaptTemperature(controller.targetTemperature, controller.tempUnit));
-    const activityMs = controller.lastActivityTime ? Date.parse(controller.lastActivityTime) : NaN;
-    addStat(
-      "raptLastUpdate",
-      Number.isFinite(activityMs) ? formatAge(Math.max(0, (Date.now() - activityMs) / 1000), STRINGS[activeLanguage()]) : t("valueMissing"),
-    );
-    const assigned = state.rapt.assignments.find(
-      (assignment) => assignment.controllerId.toLowerCase() === controller.id.toLowerCase(),
-    );
-    const controls = element("div", "rapt-assignment");
-    const assignedBatch = assigned && state.batches.find((batch) => batch.id === assigned.batchId);
-    const assignedLabel = assignedBatch
-      ? t("raptAssignedTo", { batch: assignedBatch.name })
-      : assigned
-        ? t("raptAssignedBatchUnavailable")
-        : t("raptNotAssigned");
-    controls.append(element("p", "muted", assignedLabel));
-    const batchSelect = element("select", "assign");
-    batchSelect.setAttribute("aria-label", t("raptAssignToBatch"));
-    batchSelect.add(new Option(t("raptChooseBatch"), ""));
-    for (const batch of state.batches) {
-      batchSelect.add(new Option(batch.name, batch.id));
-    }
-    batchSelect.disabled = !state.rapt.assignmentsReady || !state.batches.length;
-    batchSelect.addEventListener("change", async () => {
-      if (!batchSelect.value) return;
-      batchSelect.disabled = true;
-      try {
-        await invoke("assign_rapt_controller", { controller, batchId: batchSelect.value });
-        const existingIndex = state.rapt.assignments.findIndex(
-          (assignment) => assignment.controllerId.toLowerCase() === controller.id.toLowerCase(),
-        );
-        const nextAssignment = {
-          controllerId: controller.id,
-          batchId: batchSelect.value,
-          controllerName: controller.name,
-          serialNumber: controller.serialNumber,
-        };
-        if (existingIndex < 0) state.rapt.assignments.push(nextAssignment);
-        else state.rapt.assignments[existingIndex] = nextAssignment;
-        state.rapt.syncErrorKey = "";
-      } catch (assignmentError) {
-        state.rapt.syncErrorKey = raptErrorKey(assignmentError);
-      }
-      renderRapt();
-    });
-    controls.append(batchSelect);
-    if (assigned) {
-      const unassign = element("button", "text-button", t("raptUnassign"));
-      unassign.type = "button";
-      unassign.disabled = !state.rapt.assignmentsReady;
-      unassign.addEventListener("click", async () => {
-        unassign.disabled = true;
-        try {
-          await invoke("assign_rapt_controller", { controller, batchId: null });
-          state.rapt.assignments = state.rapt.assignments.filter(
-            (assignment) => assignment.controllerId.toLowerCase() !== controller.id.toLowerCase(),
-          );
-          state.rapt.syncErrorKey = "";
-        } catch (assignmentError) {
-          state.rapt.syncErrorKey = raptErrorKey(assignmentError);
-        }
-        renderRapt();
-      });
-      controls.append(unassign);
-    }
-    item.append(head, stats, controls);
-    list.append(item);
-  }
-}
-
-function applyRaptDashboard(dashboard) {
-  state.rapt.controllers = dashboard.controllers;
-  if (Array.isArray(dashboard.assignments)) {
-    state.rapt.assignments = dashboard.assignments;
-    state.rapt.assignmentsReady = true;
-  }
-  state.rapt.syncErrorKey = dashboard.syncError ? "raptSyncFailed" : "";
-}
-
-async function refreshRaptControllers() {
-  if (state.rapt.refreshing) return;
-  state.rapt.refreshing = true;
-  renderRapt();
-  try {
-    applyRaptDashboard(await invoke("connect_rapt_controllers"));
-    state.rapt.errorKey = "";
-  } catch (error) {
-    state.rapt.errorKey = raptErrorKey(error);
-  } finally {
-    state.rapt.refreshing = false;
-  }
-  renderRapt();
-}
-
-async function loadRapt() {
-  if (!desktop) return;
-  try {
-    state.rapt.connected = await invoke("rapt_connection_status");
-  } catch (error) {
-    state.rapt.errorKey = raptErrorKey(error);
-    renderRapt();
-    return;
-  }
-  state.rapt.errorKey = "";
-  if (!state.rapt.connected) {
-    state.rapt.controllers = [];
-    state.rapt.assignments = [];
-    state.rapt.assignmentsReady = false;
-    renderRapt();
-    return;
-  }
-  await refreshRaptControllers();
 }
 
 async function loadWifiReceiver() {
@@ -497,7 +356,30 @@ function renderConnections() {
     ? state.wifi.address.replace(/\/readings\/?$/, "/stream?id=local")
     : t("valueMissing");
   document.getElementById("copy-address").disabled = !state.wifi?.address;
+  renderConnectionAlert();
 }
+
+// Connections sit below the devices, so problems with them are repeated at the top of the dashboard.
+function renderConnectionAlert() {
+  if (!desktop) return;
+  const messages = {
+    bluetooth: () => t(BLUETOOTH_ERRORS[state.bluetooth.error] ?? "bluetoothUnavailable"),
+    wifi: () => t(state.wifi.listening ? "wifiNoNetwork" : "wifiReceiverFailed"),
+    sync: () => t(state.sync.lastError ? apiErrorKey(state.sync.lastError) : "errorOffline"),
+  };
+  const problems = connectionProblems({ ...state, scaleCount: kegScales.count(), raptCount: rapt.count() });
+  const text = problems.map((problem) => messages[problem]()).join("\n");
+  document.getElementById("connection-alert").hidden = !text;
+  const message = document.getElementById("connection-alert-message");
+  // Unchanged text is left alone so screen readers do not repeat it.
+  if (message.textContent !== text) message.textContent = text;
+}
+
+document.getElementById("show-connections").addEventListener("click", () => {
+  const title = document.getElementById("connections-title");
+  title.scrollIntoView({ block: "start" });
+  title.focus({ preventScroll: true });
+});
 
 function updateTrayLanguage() {
   if (desktop) invoke("set_tray_language", { show: t("trayShow"), quit: t("trayQuit") }).catch(() => {});
@@ -546,6 +428,7 @@ function renderFilters() {
   filters.hidden = !state.devices.length;
 }
 
+// These devices do not report a battery voltage.
 function updateDevice(device) {
   const refs = deviceRefs.get(device.id);
   if (!refs) return;
@@ -557,9 +440,9 @@ function updateDevice(device) {
   if (device.transport === "bluetooth") refs.extra.textContent = typeof device.rssi === "number" ? `${device.rssi} dBm` : missing;
   else refs.extra.textContent = typeof device.batteryV === "number" ? formatVoltage(device.batteryV, locale()) : missing;
   refs.lastSeen.textContent = formatAge(device.secondsAgo, STRINGS[activeLanguage()]);
-  const batch = state.batches.find((candidate) => candidate.id === device.batchId);
-  refs.upload.textContent = batch ? t("uploadsOn", { batch: batch.name }) : t("uploadsOff");
-  refs.item.classList.toggle("is-unassigned", !batch);
+  const batchName = connectedBatch(device);
+  refs.upload.textContent = batchName ? t("uploadsOn", { batch: batchName }) : batchName === null ? t("uploadsOff") : "";
+  refs.item.classList.toggle("is-unassigned", batchName === null);
   refs.warnings.replaceChildren();
   for (const warning of deviceWarnings(device)) {
     refs.warnings.append(element("span", "badge badge-warning", t(warning)));
@@ -596,50 +479,23 @@ function renderDevices() {
     const lastSeen = stat("lastSeen");
     stats.append(gravity.wrapper, temperature.wrapper, extra.wrapper, lastSeen.wrapper);
 
-    const assign = element("label", "assign");
-    assign.append(element("span", "", t("batchLabel")));
-    const select = element("select");
-    select.append(new Option(t(state.batches.length ? "noBatch" : "noActiveBatches"), ""));
-    for (const batch of state.batches) select.append(new Option(batch.name, batch.id));
-    select.value = state.batches.some((batch) => batch.id === device.batchId) ? device.batchId : "";
-    select.addEventListener("change", async () => {
-      const nextBatchId = select.value || null;
-      if (desktop) {
-        select.disabled = true;
-        try {
-          await invoke("assign_device", { externalId: device.id, batchId: nextBatchId });
-        } catch {
-          select.value = device.batchId ?? "";
-          return;
-        } finally {
-          select.disabled = false;
-        }
-      }
-      state.devices = state.devices.map((candidate) => (candidate.id === device.id ? { ...candidate, batchId: nextBatchId } : candidate));
-      if (!desktop) sampleDevices = state.devices;
-      const updatedDevice = state.devices.find((candidate) => candidate.id === device.id);
-      updateDevice(updatedDevice);
-      if (device.isSimulated && !device.batchId && nextBatchId) recordSimulatedPreviewReading(updatedDevice);
-      renderSync();
-    });
-    assign.append(select);
-
     const upload = element("p", "upload-state");
+    const choose = chooseBatchButton(device.name);
     const details = element("button", "text-button", t("deviceDetails"));
     details.type = "button";
     details.addEventListener("click", () => openDeviceDetails(device.id));
 
-    item.append(head, stats, assign, upload, details);
+    const actions = element("div", "device-actions");
+    actions.append(choose, details);
+    item.append(head, stats, upload, actions);
     devicesList.append(item);
     deviceRefs.set(device.id, { gravity: gravity.value, temperature: temperature.value, extra: extra.value, lastSeen: lastSeen.value, upload, item, warnings });
     updateDevice(device);
   }
 }
 
-function recordSimulatedPreviewReading(device) {
-  if (!device.batchId) {
-    state.simulationStatusKey = "simulatedReadingNeedsBatch";
-  } else if (state.syncOnline) {
+function recordSimulatedPreviewReading() {
+  if (state.syncOnline) {
     state.previewLastUploadAt = Date.now();
     state.simulationStatusKey = "simulatedReadingSynced";
   } else {
@@ -673,6 +529,7 @@ function renderSync() {
     const button = document.getElementById("toggle-sync");
     button.textContent = t(state.syncing ? "syncing" : "syncNow");
     button.disabled = state.syncing || queued === 0;
+    renderConnectionAlert();
     return;
   }
   document.getElementById("sync-mode").textContent = t(state.syncOnline ? "syncOnline" : "syncOffline");
@@ -693,20 +550,52 @@ function renderUpdate() {
   button.disabled = state.update.installing;
 }
 
+function setAccountMenuOpen(open) {
+  accountMenu.hidden = !open;
+  accountToggle.setAttribute("aria-expanded", String(open));
+}
+
+accountToggle.addEventListener("click", () => setAccountMenuOpen(accountMenu.hidden));
+account.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || accountMenu.hidden) return;
+  setAccountMenuOpen(false);
+  accountToggle.focus();
+});
+account.addEventListener("focusout", (event) => {
+  if (event.relatedTarget && !account.contains(event.relatedTarget)) setAccountMenuOpen(false);
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!account.contains(event.target)) setAccountMenuOpen(false);
+});
+
+function renderAccount() {
+  signedInAs.textContent = t("signedInAs", { email: state.session.email });
+  const source = state.session.avatarUrl ?? DEFAULT_AVATAR;
+  // Only reload when the picture changes, so a failed image keeps its fallback between renders.
+  if (accountAvatar.dataset.source === source) return;
+  accountAvatar.dataset.source = source;
+  accountAvatar.src = source;
+}
+
+accountAvatar.addEventListener("error", () => {
+  if (accountAvatar.getAttribute("src") !== DEFAULT_AVATAR) accountAvatar.src = DEFAULT_AVATAR;
+});
+
 function renderDashboard() {
   applyText(dashboardView);
   applyText(deviceDialog);
   applyText(settingsDialog);
+  applyText(guidesDialog);
   renderUpdate();
   renderSimulationStatus();
   renderConnections();
-  renderRapt();
   brewcam.render();
   languageSelect.value = state.language;
-  signedInAs.textContent = t("signedInAs", { email: state.session.email });
+  renderAccount();
   renderFilters();
   renderDevices();
   kegScales.render();
+  rapt.render();
   renderSync();
 }
 
@@ -765,7 +654,6 @@ function openDeviceDetails(deviceId) {
 
 async function openSettings() {
   document.getElementById("settings-error").hidden = true;
-  document.getElementById("rapt-settings-error").hidden = true;
   if (desktop) {
     try {
       const desktopSettings = await invoke("desktop_settings");
@@ -811,13 +699,13 @@ loginForm.addEventListener("submit", (event) => {
     loginSubmit.disabled = false;
     render();
     updateTrayLanguage();
-    document.getElementById("connections-title").focus({ preventScroll: true });
+    document.getElementById("devices-title").focus({ preventScroll: true });
   };
 
   if (desktop) {
     invoke("connect_login", { email: loginEmail.value.trim(), password: loginPassword.value })
       .then((session) => {
-        finishLogin({ email: session.account.email ?? loginEmail.value, accentColor: session.account.accentColor });
+        finishLogin({ email: session.account.email ?? loginEmail.value, accentColor: session.account.accentColor, avatarUrl: session.account.avatarUrl });
         loadBatches();
       })
       .catch((error) => {
@@ -862,65 +750,14 @@ languageSelect.addEventListener("change", () => {
   updateTrayLanguage();
 });
 
-document.getElementById("open-settings").addEventListener("click", openSettings);
+document.getElementById("open-settings").addEventListener("click", () => {
+  setAccountMenuOpen(false);
+  // The dialog returns focus here when it closes.
+  accountToggle.focus();
+  openSettings();
+});
 document.getElementById("close-settings-dialog").addEventListener("click", () => settingsDialog.close());
 document.getElementById("cancel-settings").addEventListener("click", () => settingsDialog.close());
-settingsDialog.addEventListener("close", () => {
-  document.getElementById("rapt-api-secret").value = "";
-});
-document.getElementById("rapt-open-settings").addEventListener("click", async () => {
-  await openSettings();
-  document.getElementById("rapt-username").focus();
-});
-document.getElementById("rapt-refresh").addEventListener("click", refreshRaptControllers);
-document.getElementById("rapt-connect").addEventListener("click", async (event) => {
-  const button = event.currentTarget;
-  const username = document.getElementById("rapt-username").value.trim();
-  const apiSecret = document.getElementById("rapt-api-secret").value;
-  const error = document.getElementById("rapt-settings-error");
-  error.hidden = true;
-  button.disabled = true;
-  try {
-    const request = invoke("connect_rapt", { username, apiSecret });
-    document.getElementById("rapt-api-secret").value = "";
-      applyRaptDashboard(await request);
-    state.rapt.connected = true;
-    state.rapt.errorKey = "";
-    settingsDialog.close();
-    renderRapt();
-  } catch (requestError) {
-    document.getElementById("rapt-api-secret").value = "";
-    error.textContent = t(raptErrorKey(requestError));
-    error.hidden = false;
-  } finally {
-    button.disabled = false;
-  }
-});
-for (const input of ["rapt-username", "rapt-api-secret"]) {
-  document.getElementById(input).addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      document.getElementById("rapt-connect").click();
-    }
-  });
-}
-document.getElementById("rapt-disconnect").addEventListener("click", async () => {
-  try {
-    await invoke("disconnect_rapt");
-    state.rapt = {
-      connected: false,
-      controllers: [],
-      assignments: [],
-      assignmentsReady: false,
-      errorKey: "",
-      syncErrorKey: "",
-      refreshing: false,
-    };
-  } catch (error) {
-    state.rapt.errorKey = raptErrorKey(error);
-  }
-  renderRapt();
-});
 document.getElementById("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const settingsError = document.getElementById("settings-error");
@@ -998,11 +835,43 @@ document.getElementById("toggle-sample-data").addEventListener("click", () => {
   renderSync();
 });
 
-document.getElementById("open-wifi-guide").addEventListener("click", (event) => {
-  const guide = document.getElementById("wifi-guide");
-  guide.hidden = !guide.hidden;
-  event.currentTarget.setAttribute("aria-expanded", String(!guide.hidden));
-});
+// Shows one guide, or the list of devices when no guide is chosen.
+function renderGuides(guideId) {
+  const guides = GUIDES[state.language];
+  const guide = guides.find((candidate) => candidate.id === guideId);
+  const title = document.getElementById("guides-title");
+  const body = document.getElementById("guides-body");
+  title.textContent = guide ? guide.title : t("guidesTitle");
+  document.getElementById("guides-back").hidden = !guide;
+  if (guide) {
+    const steps = element("ol", "guide-steps");
+    steps.append(...guide.steps.map((step) => element("li", "", step)));
+    body.replaceChildren(element("p", "muted", guide.intro), steps, element("p", "guide-help", guide.help));
+  } else {
+    const list = element("ul", "guide-list");
+    for (const item of guides) {
+      const button = element("button", "guide-link");
+      button.type = "button";
+      button.append(element("span", "", item.title), element("span", "muted", item.connection));
+      button.addEventListener("click", () => renderGuides(item.id));
+      const row = element("li");
+      row.append(button);
+      list.append(row);
+    }
+    body.replaceChildren(list);
+  }
+  guidesDialog.scrollTop = 0;
+  if (guidesDialog.open) title.focus();
+}
+
+for (const button of document.querySelectorAll("[data-guide]")) {
+  button.addEventListener("click", () => {
+    renderGuides(button.dataset.guide);
+    guidesDialog.showModal();
+  });
+}
+document.getElementById("guides-back").addEventListener("click", () => renderGuides());
+document.getElementById("close-guides").addEventListener("click", () => guidesDialog.close());
 
 document.getElementById("simulate-wifi-reading").addEventListener("click", () => {
   let device = state.devices.find((candidate) => candidate.id === "gravitymon-simulator");
@@ -1018,7 +887,7 @@ document.getElementById("simulate-wifi-reading").addEventListener("click", () =>
   sampleDevices = state.devices;
   renderFilters();
   renderDevices();
-  recordSimulatedPreviewReading(device);
+  recordSimulatedPreviewReading();
   renderSync();
 });
 
@@ -1055,7 +924,7 @@ document.getElementById("toggle-sync").addEventListener("click", async () => {
     state.queuedReadings = 0;
     if (hadQueuedReadings) state.previewLastUploadAt = Date.now();
   } else {
-    state.queuedReadings = state.devices.filter((device) => device.batchId).length;
+    state.queuedReadings = state.devices.length;
     state.previewLastUploadAt = Date.now() - 4 * 60_000;
   }
   renderSync();
@@ -1073,7 +942,7 @@ setInterval(() => {
   if (state.session) kegScales.update();
   if (!desktop) {
     if (state.syncOnline) state.previewLastUploadAt = Date.now();
-    else state.queuedReadings += state.devices.filter((device) => device.batchId).length;
+    else state.queuedReadings += state.devices.length;
   }
   renderSync();
 }, TICK_SECONDS * 1000);
@@ -1083,10 +952,17 @@ setInterval(() => {
 }, 1000);
 
 if (desktop) {
+  const refreshLinks = () => {
+    if (document.hidden || !state.session) return;
+    void loadLinks();
+    void kegScales.loadLinks();
+    void brewcam.loadBatches();
+  };
+  setInterval(refreshLinks, LINKS_REFRESH_MS);
+  // The user has often just chosen a batch in the browser.
+  window.addEventListener("focus", refreshLinks);
   for (const node of document.querySelectorAll("[data-preview-only]")) node.hidden = true;
-  document.getElementById("dashboard-notice").dataset.i18n = "desktopNotice";
   document.getElementById("sync-note").dataset.i18n = "syncDesktopNote";
-  document.getElementById("wifi-guide-note").dataset.i18n = "wifiGuideDesktopNote";
   for (const node of document.querySelectorAll("[data-desktop-only]")) node.hidden = false;
   const events = window.__TAURI__.event;
   events.listen("connect://sync", (event) => {
@@ -1095,16 +971,6 @@ if (desktop) {
   });
   events.listen("connect://devices", (event) => showDeviceRecords(event.payload));
   events.listen("connect://scales", (event) => kegScales.show(event.payload));
-  events.listen("connect://rapt-refresh", (event) => {
-    if (!state.session || !state.rapt.connected) return;
-    if (event.payload.dashboard) {
-      applyRaptDashboard(event.payload.dashboard);
-      state.rapt.errorKey = "";
-    } else if (event.payload.error) {
-      state.rapt.errorKey = raptErrorKey(event.payload.error);
-    }
-    renderRapt();
-  });
   events.listen("connect://signed-out", () => signOutView("errorSignedOut"));
   const showUpdate = (update) => {
     if (!update?.version || state.update?.installing) return;
@@ -1139,6 +1005,13 @@ if (desktop) {
     }
     renderConnections();
   });
+  window.__TAURI__.app.getVersion()
+    .then((version) => {
+      const label = document.getElementById("app-version");
+      label.textContent = `v${version}`;
+      label.hidden = false;
+    })
+    .catch((error) => console.error("Could not read the Connect version:", error));
   invoke("sync_status").then((status) => { state.sync = status; renderSync(); }).catch(() => {});
   loadDevices();
   loadWifiReceiver();
@@ -1151,7 +1024,7 @@ if (desktop) {
         if (state.session) signOutView();
         return;
       }
-      saveSession({ email: session.account.email ?? state.session?.email ?? "", accentColor: session.account.accentColor });
+      saveSession({ email: session.account.email ?? state.session?.email ?? "", accentColor: session.account.accentColor, avatarUrl: session.account.avatarUrl });
       if (!state.session) {
         localStorage.removeItem(SESSION_KEY);
         return;

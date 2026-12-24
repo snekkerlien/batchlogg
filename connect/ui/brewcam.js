@@ -1,4 +1,6 @@
 export const MAX_CAMERAS = 4;
+// Batchlogg allows no more than this; it is only shown here.
+const MAX_VIEWERS = 2;
 const NETWORK_CAMERA = "__network_camera__";
 const OFFER_POLL_MS = 1_500;
 const HEARTBEAT_MS = 15_000;
@@ -8,6 +10,7 @@ const FALLBACK_RTC_CONFIGURATION = { iceServers: [{ urls: "stun:stun.l.google.co
 const RELAY_MAX_BITRATE = 1_000_000;
 // The web viewer ends relayed views after 30 minutes; this backstop also covers older or modified viewers.
 const RELAY_VIEW_LIMIT_MS = 31 * 60_000;
+const SHARE_PROBLEMS = ["brewcamShareFailed", "brewcamShareStopFailed", "brewcamDirectFailed"];
 const CAMERA_ERRORS = {
   NotAllowedError: "brewcamPermissionDenied",
   NotFoundError: "brewcamNoCamera",
@@ -95,14 +98,28 @@ function shareEnded(error) {
     error === "requiresPro" || error === "restricted";
 }
 
-/** Each camera slot owns one local preview and at most one share session, direct or relayed. */
-export function createBrewCam({ root, t, invoke, getBatches, networkCameras = false }) {
+// Batchlogg remembers a camera's batch by this key, so it is the same every time the camera is used on
+// this PC. It does not reveal the camera's address.
+async function makeCameraKey(installId, cameraId) {
+  const bytes = new TextEncoder().encode(`${installId}|${cameraId}`);
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [hash.slice(0, 8), hash.slice(8, 12), hash.slice(12, 16), hash.slice(16, 20), hash.slice(20, 32)].join("-");
+}
+
+/** Each camera slot owns one local preview and at most one share session, with a connection to each viewer. */
+export function createBrewCam({ root, t, invoke, installId, openBatchlogg, networkCameras = false }) {
   const list = root.querySelector("#brewcam-slots");
+  const tabs = root.querySelector("#brewcam-tabs");
   const addButton = root.querySelector("#brewcam-add");
   const limitHint = root.querySelector("#brewcam-limit");
   const badge = root.querySelector("#brewcam-status");
   const slots = [];
+  // One camera is shown at a time, so the card stays the same height however many are added.
+  let selected = null;
   let cameras = [];
+  // Camera key to the name of the batch it returns to when shared. Null until Batchlogg has answered.
+  let batchNames = null;
 
   function cameraInUse(deviceId, except) {
     return Boolean(deviceId) && slots.some((slot) => slot !== except && slot.stream && slot.deviceId === deviceId);
@@ -120,13 +137,27 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
       cameras.some((camera) => camera.deviceId === value) ? value : "";
   }
 
-  function fillBatchSelect(slot) {
-    const select = slot.refs.batch;
-    const batches = getBatches();
-    select.replaceChildren(new Option(t("brewcamChooseBatch"), ""));
-    for (const batch of batches) select.add(new Option(batch.name, batch.id));
-    if (!slot.sessionId && !batches.some((batch) => batch.id === slot.batchId)) slot.batchId = "";
-    select.value = slot.batchId;
+  async function loadBatches() {
+    try {
+      const result = await invoke("brewcam_cameras");
+      batchNames = new Map(result.cameras.map((camera) => [camera.cameraKey, camera.batchName]));
+    } catch {
+      // Keep what is already known; it is asked for again regularly.
+      return;
+    }
+    for (const slot of slots) if (!slot.sessionId) renderSlot(slot);
+  }
+
+  // Who can see the video depends on the batch, so it is shown before the camera is shared too.
+  function batchText(slot) {
+    if (!slot.stream) return "";
+    if (slot.sessionId) {
+      if (slot.batchName === undefined) return "";
+      return slot.batchName ? t("brewcamOnBatch", { batch: slot.batchName }) : t("brewcamNoBatchShared");
+    }
+    if (!batchNames) return t("brewcamBatchUnknown");
+    const name = batchNames.get(slot.cameraKey);
+    return name ? t("brewcamReturnsToBatch", { batch: name }) : t("brewcamNoBatch");
   }
 
   async function refreshCameras() {
@@ -145,9 +176,36 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     badge.classList.toggle("badge-wifi", Boolean(active));
   }
 
+  // Cameras behind the other tabs keep running, so each tab shows how its camera is doing.
+  function renderTab(slot, number) {
+    const { item, tab, tabName } = slot.refs;
+    const active = slot === selected;
+    const problem = Boolean(slot.errorKey) || SHARE_PROBLEMS.includes(slot.shareKey);
+    const [state, stateKey] = problem ? ["problem", "brewcamTabProblem"]
+      : slot.sessionId ? ["sharing", "brewcamTabSharing"]
+      : slot.stream ? ["live", "brewcamLive"]
+      : ["off", "brewcamStopped"];
+    const name = t("brewcamCameraNumber", { number });
+    tabName.textContent = name;
+    tab.className = `brewcam-tab is-${state}`;
+    tab.title = t(stateKey);
+    tab.tabIndex = active ? 0 : -1;
+    tab.setAttribute("aria-label", `${name}, ${t(stateKey)}`);
+    tab.setAttribute("aria-selected", String(active));
+    item.hidden = !active;
+  }
+
+  function selectSlot(slot) {
+    selected = slot;
+    for (const [index, other] of slots.entries()) renderTab(other, index + 1);
+  }
+
   function renderSlot(slot) {
     const { refs } = slot;
     const number = slots.indexOf(slot) + 1;
+    // A removed camera can still finish stopping.
+    if (!number) return;
+    renderTab(slot, number);
     const live = Boolean(slot.stream);
     const busy = Boolean(slot.sessionId) || slot.starting;
     refs.title.textContent = t("brewcamCameraNumber", { number });
@@ -167,7 +225,9 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     refs.networkAddress.disabled = live || slot.previewStarting;
     refs.networkUser.disabled = live || slot.previewStarting;
     refs.networkPassword.disabled = live || slot.previewStarting;
-    refs.batchLabel.textContent = t("brewcamBatchLabel");
+    refs.batchStatus.textContent = batchText(slot);
+    refs.chooseBatch.textContent = t("chooseBatch");
+    refs.chooseBatch.hidden = !slot.sessionId;
     refs.video.hidden = !live;
     refs.video.setAttribute("aria-label", t("brewcamVideoLabelNumber", { number }));
     refs.start.textContent = t("brewcamStart");
@@ -179,23 +239,41 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     refs.message.textContent = slot.errorKey ? `${t(slot.errorKey)}${slot.errorDetail ? ` (${slot.errorDetail})` : ""}` : "";
     refs.share.textContent = t("brewcamShare");
     refs.stopShare.textContent = t("brewcamStopShare");
-    refs.share.disabled = !live || !slot.batchId || busy;
+    refs.share.disabled = !live || !slot.cameraKey || !batchNames || busy;
     refs.stopShare.hidden = !slot.sessionId;
     refs.camera.disabled = busy || slot.previewStarting;
-    refs.batch.disabled = busy;
-    refs.shareStatus.textContent = t(slot.shareKey);
+    // Nobody can be waiting for a camera without a batch.
+    refs.shareStatus.textContent =
+      slot.shareKey === "brewcamWaitingViewer" && !slot.batchName ? "" : shareText(slot);
   }
 
   function render() {
     for (const slot of slots) {
       fillCameraSelect(slot);
-      fillBatchSelect(slot);
       renderSlot(slot);
     }
+    tabs.hidden = slots.length < 2;
+    tabs.setAttribute("aria-label", t("brewcamTabsLabel"));
     addButton.textContent = t("brewcamAddCamera");
     addButton.disabled = slots.length >= MAX_CAMERAS;
     limitHint.textContent = t("brewcamCameraLimit", { count: MAX_CAMERAS });
     renderBadge();
+  }
+
+  function shareText(slot) {
+    const count = [...slot.viewers.values()].filter((viewer) => viewer.connected).length;
+    const text = t(slot.shareKey);
+    return count ? `${t("brewcamViewers", { count, max: MAX_VIEWERS })} ${text}` : text;
+  }
+
+  // A problem with one viewer is only shown when nobody else is watching.
+  function showViewers(slot, emptyKey) {
+    const viewers = [...slot.viewers.values()];
+    const connected = viewers.filter((viewer) => viewer.connected);
+    setShareStatus(slot, connected.some((viewer) => viewer.relayTimer) ? "brewcamConnectedRelay"
+      : connected.length ? "brewcamConnected"
+      : viewers.length ? "brewcamConnecting"
+      : emptyKey);
   }
 
   function setShareStatus(slot, key) {
@@ -221,6 +299,7 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
       for (const track of slot.stream.getTracks()) track.stop();
     }
     slot.stream = null;
+    slot.cameraKey = "";
     slot.refs.video.srcObject = null;
     if (clearError) slot.errorKey = "";
     if (clearError) slot.errorDetail = "";
@@ -228,14 +307,31 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     renderBadge();
   }
 
-  function closePeer(slot) {
-    if (slot.relayTimer) clearTimeout(slot.relayTimer);
-    slot.relayTimer = null;
-    if (!slot.peer) return;
-    slot.peer.onconnectionstatechange = null;
-    slot.peer.close();
-    slot.peer = null;
-    slot.viewerId = null;
+  function closeViewer(slot, viewer) {
+    clearTimeout(viewer.relayTimer);
+    viewer.connected = false;
+    if (viewer.peer) {
+      viewer.peer.onconnectionstatechange = null;
+      viewer.peer.close();
+    }
+    if (slot.viewers.get(viewer.id) === viewer) slot.viewers.delete(viewer.id);
+  }
+
+  function closeViewers(slot) {
+    for (const viewer of [...slot.viewers.values()]) closeViewer(slot, viewer);
+  }
+
+  // Gives the place back to Batchlogg. If that fails, the next check finds the viewer and tries again.
+  function releaseViewer(slot, viewerId) {
+    invoke("brewcam_release_viewer", { sessionId: slot.sessionId, viewerId })
+      .catch((error) => console.warn("Could not release a BrewCam viewer:", error));
+  }
+
+  function dropViewer(slot, viewer, emptyKey) {
+    if (slot.viewers.get(viewer.id) !== viewer) return;
+    closeViewer(slot, viewer);
+    if (slot.sessionId) releaseViewer(slot, viewer.id);
+    showViewers(slot, emptyKey);
   }
 
   function clearTimers(slot) {
@@ -251,16 +347,26 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     const sessionId = slot.sessionId;
     clearTimers(slot);
     slot.sessionId = null;
+    slot.batchName = undefined;
     slot.polling = false;
-    closePeer(slot);
+    closeViewers(slot);
     setShareStatus(slot, statusKey);
     if (!sessionId) return;
+    void loadBatches();
     try {
       await invoke("brewcam_stop", { sessionId });
     } catch (error) {
       console.error("Could not stop BrewCam session:", error);
       if (slot.generation === generation) setShareStatus(slot, "brewcamShareStopFailed");
     }
+  }
+
+  async function identifyCamera(slot, stream, cameraId) {
+    void loadBatches();
+    const cameraKey = await makeCameraKey(installId, cameraId);
+    if (slot.stream !== stream) return;
+    slot.cameraKey = cameraKey;
+    renderSlot(slot);
   }
 
   async function startPreview(slot) {
@@ -308,6 +414,7 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
       slot.refs.video.srcObject = stream;
       await slot.refs.video.play().catch(() => {});
       await refreshCameras();
+      await identifyCamera(slot, stream, deviceId);
     } catch (error) {
       stopStream(slot, false);
       slot.errorKey = CAMERA_ERRORS[error?.name] ?? "brewcamStartFailed";
@@ -392,6 +499,7 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
       });
       slot.refs.video.srcObject = stream;
       await slot.refs.video.play().catch(() => {});
+      await identifyCamera(slot, stream, address.trim());
     } catch (error) {
       if (slot.previewGeneration === generation && slots.includes(slot)) {
         slot.errorKey = error === "cameraInvalidAddress" ? "brewcamNetworkInvalid" : failureKey;
@@ -411,80 +519,83 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     }
   }
 
-  function watchRelay(slot, peer) {
-    usesRelay(peer)
+  function watchRelay(slot, viewer) {
+    usesRelay(viewer.peer)
       .then(async (relayed) => {
-        if (!relayed || slot.peer !== peer || slot.relayTimer) return;
-        setShareStatus(slot, "brewcamConnectedRelay");
-        slot.relayTimer = setTimeout(() => {
-          if (slot.peer !== peer) return;
-          closePeer(slot);
-          setShareStatus(slot, "brewcamRelayLimit");
-        }, RELAY_VIEW_LIMIT_MS);
-        await capRelayBitrate(peer);
+        if (!relayed || slot.viewers.get(viewer.id) !== viewer || viewer.relayTimer) return;
+        viewer.relayTimer = setTimeout(() => dropViewer(slot, viewer, "brewcamRelayLimit"), RELAY_VIEW_LIMIT_MS);
+        showViewers(slot);
+        await capRelayBitrate(viewer.peer);
       })
       .catch((error) => console.warn("Could not apply BrewCam relay limits:", error));
   }
 
-  async function connectViewer(slot, offer, sessionId, viewerId) {
-    const { configuration, relay } = await loadRtcConfiguration(invoke);
-    if (slot.sessionId !== sessionId) return;
-    const peer = new RTCPeerConnection(configuration);
-    slot.peer = peer;
-    slot.viewerId = viewerId;
-    for (const track of slot.stream.getVideoTracks()) peer.addTrack(track, slot.stream);
-    peer.onconnectionstatechange = () => {
-      if (peer.connectionState === "connected") {
-        setShareStatus(slot, slot.relayTimer ? "brewcamConnectedRelay" : "brewcamConnected");
-        watchRelay(slot, peer);
-      } else if (peer.connectionState === "failed") {
-        closePeer(slot);
-        setShareStatus(slot, "brewcamDirectFailed");
-      }
-    };
-    await peer.setRemoteDescription(offer);
-    await peer.setLocalDescription(await peer.createAnswer());
-    await waitForIceGathering(peer, relay);
-    if (slot.peer !== peer || slot.sessionId !== sessionId) return;
-    await invoke("brewcam_answer", { sessionId, answer: peer.localDescription.toJSON() });
-    if (slot.peer === peer && peer.connectionState !== "connected") setShareStatus(slot, "brewcamConnecting");
+  async function connectViewer(slot, viewerId, offer) {
+    const viewer = { id: viewerId, peer: null, connected: false, relayTimer: null };
+    const current = () => slot.viewers.get(viewerId) === viewer;
+    const { sessionId } = slot;
+    slot.viewers.set(viewerId, viewer);
+    showViewers(slot);
+    try {
+      const { configuration, relay } = await loadRtcConfiguration(invoke);
+      if (!current()) return;
+      const peer = new RTCPeerConnection(configuration);
+      viewer.peer = peer;
+      for (const track of slot.stream.getVideoTracks()) peer.addTrack(track, slot.stream);
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState === "connected") {
+          viewer.connected = true;
+          showViewers(slot);
+          watchRelay(slot, viewer);
+        } else if (peer.connectionState === "failed") {
+          dropViewer(slot, viewer, viewer.connected ? "brewcamWaitingViewer" : "brewcamDirectFailed");
+        }
+      };
+      await peer.setRemoteDescription(offer);
+      await peer.setLocalDescription(await peer.createAnswer());
+      await waitForIceGathering(peer, relay);
+      if (!current()) return;
+      await invoke("brewcam_answer", { sessionId, viewerId, answer: peer.localDescription.toJSON() });
+    } catch (error) {
+      if (!current()) return;
+      console.error("Could not negotiate BrewCam connection:", error);
+      dropViewer(slot, viewer, "brewcamDirectFailed");
+    }
   }
 
   async function pollOffer(slot) {
     const sessionId = slot.sessionId;
     if (!sessionId || slot.polling) return;
     slot.polling = true;
+    // Someone who joins while Batchlogg is answering is not in the answer yet.
+    const known = [...slot.viewers.values()];
     try {
-      let result;
-      try {
-        result = await invoke("brewcam_offer", { sessionId });
-      } catch (error) {
-        if (slot.sessionId !== sessionId) return;
-        if (shareEnded(error)) {
-          console.error("BrewCam share is no longer available:", error);
-          await stopShare(slot, "brewcamShareFailed");
-        } else if (!slot.offerPollFailed) {
-          console.warn("BrewCam offer polling interrupted; retrying:", error);
-          slot.offerPollFailed = true;
-        }
-        return;
-      }
+      const result = await invoke("brewcam_offer", { sessionId });
       if (slot.sessionId !== sessionId) return;
       slot.offerPollFailed = false;
-      if (slot.peer && result.viewerId === slot.viewerId) return;
-      if (slot.peer) {
-        // The viewer left or was replaced, for example by reloading the batch page.
-        closePeer(slot);
-        setShareStatus(slot, "brewcamWaitingViewer");
+      if (slot.batchName !== result.batchName) {
+        slot.batchName = result.batchName;
+        renderSlot(slot);
       }
-      if (!result.offer || !result.viewerId) return;
-      setShareStatus(slot, "brewcamConnecting");
-      await connectViewer(slot, result.offer, sessionId, result.viewerId);
+      const listed = new Map((result.viewers ?? []).map((viewer) => [viewer.viewerId, viewer.offer]));
+      // These viewers left, or the camera was moved to another batch.
+      const left = known.filter((viewer) => !listed.has(viewer.id) && slot.viewers.get(viewer.id) === viewer);
+      for (const viewer of left) closeViewer(slot, viewer);
+      if (left.length) showViewers(slot, "brewcamWaitingViewer");
+      for (const [viewerId, offer] of listed) {
+        if (slot.viewers.has(viewerId)) continue;
+        if (offer) void connectViewer(slot, viewerId, offer);
+        else releaseViewer(slot, viewerId);
+      }
     } catch (error) {
       if (slot.sessionId !== sessionId) return;
-      console.error("Could not negotiate BrewCam connection:", error);
-      closePeer(slot);
-      setShareStatus(slot, "brewcamDirectFailed");
+      if (shareEnded(error)) {
+        console.error("BrewCam share is no longer available:", error);
+        await stopShare(slot, "brewcamShareFailed");
+      } else if (!slot.offerPollFailed) {
+        console.warn("BrewCam offer polling interrupted; retrying:", error);
+        slot.offerPollFailed = true;
+      }
     } finally {
       if (slot.sessionId === sessionId) slot.polling = false;
     }
@@ -513,17 +624,21 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
   async function startShare(slot) {
     if (slot.starting || slot.sessionId) return;
     if (!slot.stream) return setShareStatus(slot, "brewcamCameraRequired");
-    if (!slot.batchId) return setShareStatus(slot, "brewcamBatchRequired");
+    if (!slot.cameraKey || !batchNames) return;
+    if (slots.some((other) => other !== slot && other.cameraKey === slot.cameraKey && (other.sessionId || other.starting))) {
+      return setShareStatus(slot, "brewcamCameraInUse");
+    }
     const generation = ++slot.generation;
     slot.starting = true;
     renderSlot(slot);
     try {
-      const cameraName = (slot.refs.camera.selectedOptions[0]?.textContent || t("brewcamDefaultCamera"))
+      const cameraName = (slot.deviceId === NETWORK_CAMERA
+        ? t("brewcamNetworkName", { number: slots.indexOf(slot) + 1 })
+        : slot.refs.camera.selectedOptions[0]?.textContent || t("brewcamDefaultCamera"))
         .trim().replace(/\s+/g, " ").slice(0, 80);
       const sessionId = await invoke("brewcam_start", {
-        batchId: slot.batchId,
         cameraName,
-        cameraKey: slot.id,
+        cameraKey: slot.cameraKey,
       });
       if (generation !== slot.generation || !slots.includes(slot)) {
         await invoke("brewcam_stop", { sessionId }).catch((error) => {
@@ -555,16 +670,16 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
       id: crypto.randomUUID(),
       stream: null,
       deviceId: "",
-      batchId: "",
+      cameraKey: "",
+      // The batch it is shared with: undefined until Batchlogg has answered, null when there is none.
+      batchName: undefined,
       sessionId: null,
       starting: false,
       generation: 0,
-      peer: null,
+      viewers: new Map(),
       polling: false,
-      viewerId: null,
       pollTimer: null,
       heartbeatTimer: null,
-      relayTimer: null,
       previewGeneration: 0,
       previewStarting: false,
       previewAbort: null,
@@ -574,7 +689,18 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
       errorDetail: "",
       shareKey: "brewcamNotSharing",
     };
-    const item = element("li", "brewcam-slot");
+    const item = element("div", "brewcam-slot");
+    item.id = `brewcam-panel-${slot.id}`;
+    item.setAttribute("role", "tabpanel");
+    item.setAttribute("aria-labelledby", `brewcam-tab-${slot.id}`);
+    const tab = element("button");
+    tab.type = "button";
+    tab.id = `brewcam-tab-${slot.id}`;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", item.id);
+    const tabDot = element("span", "brewcam-tab-dot");
+    const tabName = element("span", "brewcam-tab-name");
+    tab.append(tabDot, tabName);
     const head = element("div", "card-head");
     const title = element("h4");
     const headActions = element("div", "device-badges");
@@ -609,10 +735,6 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     networkPassword.autocomplete = "new-password";
     networkPasswordLabel.htmlFor = networkPassword.id;
     networkFields.append(networkNotice, networkAddressLabel, networkAddress, networkUserLabel, networkUser, networkPasswordLabel, networkPassword);
-    const batchLabel = element("label", "address-label");
-    const batch = element("select");
-    batch.id = `brewcam-batch-${slot.id}`;
-    batchLabel.htmlFor = batch.id;
 
     const video = element("video", "brewcam-video");
     video.autoplay = true;
@@ -629,18 +751,23 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     message.setAttribute("role", "status");
     message.setAttribute("aria-live", "polite");
 
+    const batchStatus = element("p", "hint");
+    batchStatus.setAttribute("role", "status");
+    batchStatus.setAttribute("aria-live", "polite");
     const shareActions = element("div", "brewcam-actions");
     const share = element("button", "button-secondary");
     const stopShareButton = element("button", "button-secondary");
     share.type = stopShareButton.type = "button";
-    shareActions.append(share, stopShareButton);
+    const chooseBatch = element("button", "text-button");
+    chooseBatch.type = "button";
+    shareActions.append(share, stopShareButton, chooseBatch);
     const shareStatus = element("p", "hint");
     shareStatus.setAttribute("role", "status");
     shareStatus.setAttribute("aria-live", "polite");
 
-    item.append(head, cameraLabel, camera, networkFields, batchLabel, batch, video, previewActions, message, shareActions, shareStatus);
+    item.append(head, cameraLabel, camera, networkFields, video, previewActions, message, batchStatus, shareActions, shareStatus);
     slot.refs = {
-      item, title, status, remove, cameraLabel, camera, batchLabel, batch, video,
+      item, tab, tabName, title, status, remove, cameraLabel, camera, batchStatus, chooseBatch, video,
       start, stop, message, share, stopShare: stopShareButton, shareStatus,
       networkFields, networkNotice, networkAddressLabel, networkAddress,
       networkUserLabel, networkUser, networkPasswordLabel, networkPassword,
@@ -658,16 +785,30 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
       } else if (slot.stream) startPreview(slot);
       else renderSlot(slot);
     });
-    batch.addEventListener("change", () => {
-      slot.batchId = batch.value;
-      renderSlot(slot);
-    });
+    chooseBatch.addEventListener("click", openBatchlogg);
     share.addEventListener("click", () => startShare(slot));
     stopShareButton.addEventListener("click", () => void stopShare(slot));
     remove.addEventListener("click", () => removeSlot(slot));
+    tab.addEventListener("click", () => selectSlot(slot));
+    tab.addEventListener("keydown", (event) => {
+      const last = slots.length - 1;
+      const index = slots.indexOf(slot);
+      const next = {
+        ArrowRight: index === last ? 0 : index + 1,
+        ArrowLeft: index === 0 ? last : index - 1,
+        Home: 0,
+        End: last,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      selectSlot(slots[next]);
+      slots[next].refs.tab.focus();
+    });
 
     slots.push(slot);
+    selected = slot;
     list.append(item);
+    tabs.append(tab);
     render();
     return slot;
   }
@@ -676,10 +817,19 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
     if (slots.length < 2) return;
     void stopShare(slot);
     stopStream(slot);
-    slots.splice(slots.indexOf(slot), 1);
+    const index = slots.indexOf(slot);
+    slots.splice(index, 1);
     slot.refs.item.remove();
+    slot.refs.tab.remove();
+    if (selected === slot) selected = slots[Math.min(index, slots.length - 1)];
     render();
     addButton.focus();
+  }
+
+  /** Batches belong to the signed-in account, so they are asked for again after the next sign-in. */
+  function forgetBatches() {
+    batchNames = null;
+    for (const slot of slots) renderSlot(slot);
   }
 
   async function stopAll() {
@@ -697,7 +847,7 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
   function releaseAll() {
     for (const slot of slots) {
       stopStream(slot);
-      closePeer(slot);
+      closeViewers(slot);
     }
   }
 
@@ -709,5 +859,5 @@ export function createBrewCam({ root, t, invoke, getBatches, networkCameras = fa
   void refreshCameras();
   navigator.mediaDevices?.addEventListener?.("devicechange", () => void refreshCameras());
 
-  return { render, renderBatches: render, stopAll, stopPreviewsOnly, releaseAll };
+  return { render, loadBatches, forgetBatches, stopAll, stopPreviewsOnly, releaseAll };
 }

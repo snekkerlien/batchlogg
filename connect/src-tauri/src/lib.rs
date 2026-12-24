@@ -6,14 +6,13 @@ pub mod devices;
 pub mod kegscale;
 pub mod onvif;
 pub mod queue;
-pub mod rapt;
 pub mod scales;
 pub mod settings;
 pub mod tilt;
 pub mod update;
 pub mod wifi;
 
-use api::{Account, ApiClient, ApiError, Batch, TaproomContainer};
+use api::{Account, ApiClient, ApiError, Batch};
 use devices::{DeviceRecord, DeviceRegistry, DeviceReport};
 use queue::{QueuedReading, UploadQueue};
 use scales::{ScaleRecord, ScaleRegistry};
@@ -31,7 +30,6 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 const UPLOAD_BATCH_SIZE: usize = 100;
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
-const RAPT_POLL_INTERVAL: Duration = Duration::from_secs(60);
 const MAX_BACKOFF_TICKS: u32 = 10;
 const MINIMIZED_ARG: &str = "--minimized";
 
@@ -49,21 +47,6 @@ struct SyncStatus {
 struct SessionInfo {
     account: Account,
     offline: bool,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RaptDashboard {
-    controllers: Vec<rapt::TemperatureController>,
-    assignments: Option<Vec<rapt::RaptAssignment>>,
-    sync_error: Option<ApiError>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct RaptRefreshEvent {
-    dashboard: Option<RaptDashboard>,
-    error: Option<rapt::RaptError>,
 }
 
 #[derive(Serialize)]
@@ -88,8 +71,6 @@ struct TrayLabels {
 
 struct AppState {
     api: ApiClient,
-    rapt: rapt::RaptApiClient,
-    rapt_refresh: tokio::sync::Mutex<()>,
     files: AppFiles,
     token: Mutex<Option<String>>,
     queue: Mutex<UploadQueue>,
@@ -124,10 +105,6 @@ impl AppState {
             eprintln!("Could not stop the camera bridge on sign-out.");
         }
         let _ = credentials::clear_token();
-        self.rapt.clear_token();
-        if let Err(error) = credentials::clear_rapt_credentials() {
-            eprintln!("{error}");
-        }
         self.files.clear_account();
         let _ = self.queue.lock().unwrap().clear();
         let _ = self.devices.lock().unwrap().clear_assignments();
@@ -160,89 +137,6 @@ fn handle_signed_out(app: &AppHandle, state: &AppState) {
     let _ = app.emit("connect://signed-out", ());
 }
 
-fn map_rapt_api_error(app: &AppHandle, state: &AppState, error: &ApiError) -> rapt::RaptError {
-    match error {
-        ApiError::SignedOut | ApiError::RequiresPro | ApiError::Restricted => {
-            handle_signed_out(app, state);
-            rapt::RaptError::SignedOut
-        }
-        ApiError::Offline => rapt::RaptError::Offline,
-        ApiError::CredentialStore => rapt::RaptError::CredentialStore,
-        ApiError::RaptControllerAssigned => rapt::RaptError::ControllerAssigned,
-        ApiError::RaptBatchInactive => rapt::RaptError::BatchInactive,
-        _ => rapt::RaptError::Server,
-    }
-}
-
-async fn rapt_dashboard(
-    app: &AppHandle,
-    state: &AppState,
-    token: &str,
-    controllers: Vec<rapt::TemperatureController>,
-) -> Result<RaptDashboard, rapt::RaptError> {
-    if state.token().as_deref() != Some(token) {
-        return Err(rapt::RaptError::SignedOut);
-    }
-    let result = state.api.rapt_assignments(token).await;
-    if state.token().as_deref() != Some(token) {
-        return Err(rapt::RaptError::SignedOut);
-    }
-    let assignments = match result {
-        Ok(assignments) => assignments,
-        Err(error) => {
-            let rapt_error = map_rapt_api_error(app, state, &error);
-            if rapt_error == rapt::RaptError::SignedOut {
-                return Err(rapt_error);
-            }
-            return Ok(RaptDashboard {
-                controllers,
-                assignments: None,
-                sync_error: Some(error),
-            });
-        }
-    };
-
-    let assigned_ids: HashSet<String> = assignments
-        .iter()
-        .map(|assignment| assignment.controller_id.to_lowercase())
-        .collect();
-    let assigned_controllers: Vec<rapt::TemperatureController> = controllers
-        .iter()
-        .filter(|controller| assigned_ids.contains(&controller.id.to_lowercase()))
-        .cloned()
-        .collect();
-    let sync_error = if assigned_controllers.is_empty() {
-        None
-    } else {
-        let result = state
-            .api
-            .upload_rapt_telemetry(token, &assigned_controllers)
-            .await;
-        if state.token().as_deref() != Some(token) {
-            return Err(rapt::RaptError::SignedOut);
-        }
-        match result {
-            Ok(_) => None,
-            Err(error) => {
-                let rapt_error = map_rapt_api_error(app, state, &error);
-                if rapt_error == rapt::RaptError::SignedOut {
-                    return Err(rapt_error);
-                }
-                Some(error)
-            }
-        }
-    };
-
-    if state.token().as_deref() != Some(token) {
-        return Err(rapt::RaptError::SignedOut);
-    }
-    Ok(RaptDashboard {
-        controllers,
-        assignments: Some(assignments),
-        sync_error,
-    })
-}
-
 async fn flush(app: &AppHandle) -> SyncStatus {
     let state = app.state::<AppState>();
     if state.flushing.swap(true, Ordering::SeqCst) {
@@ -258,6 +152,18 @@ async fn flush(app: &AppHandle) -> SyncStatus {
         }
         match state.api.upload(&token, &batch).await {
             Ok(result) => {
+                // Only accepted readings count: an older Batchlogg rejects them and never saw the batch.
+                let received: HashSet<String> = batch
+                    .iter()
+                    .filter(|reading| {
+                        reading.initial_batch_id.is_some()
+                            && result
+                                .accepted
+                                .iter()
+                                .any(|id| id.eq_ignore_ascii_case(&reading.id))
+                    })
+                    .map(|reading| reading.device.external_id.clone())
+                    .collect();
                 let done: HashSet<String> = result
                     .accepted
                     .into_iter()
@@ -270,6 +176,9 @@ async fn flush(app: &AppHandle) -> SyncStatus {
                     .map(|id| id.to_lowercase())
                     .collect();
                 let removed = !done.is_empty();
+                if let Err(error) = state.devices.lock().unwrap().batches_received(&received) {
+                    eprintln!("{error}");
+                }
                 if let Err(error) = state.queue.lock().unwrap().remove(&done) {
                     eprintln!("{error}");
                 }
@@ -321,23 +230,9 @@ async fn upload_scales(app: &AppHandle, state: &AppState, token: &str) {
         Ok(result) => {
             let mut scales = state.scales.lock().unwrap();
             for upload in &due {
-                let rejection = result
-                    .rejected
-                    .iter()
-                    .find(|rejected| {
-                        rejected
-                            .container_id
-                            .eq_ignore_ascii_case(&upload.container_id)
-                    })
-                    .map(|rejected| rejected.reason.as_str());
-                let accepted = result
-                    .accepted
-                    .iter()
-                    .any(|id| id.eq_ignore_ascii_case(&upload.container_id));
-                if accepted || rejection.is_some() {
-                    if let Err(error) = scales.finish(upload, rejection) {
-                        eprintln!("{error}");
-                    }
+                let accepted = result.accepted.contains(&upload.external_id);
+                if let Err(error) = scales.finish(upload, accepted) {
+                    eprintln!("{error}");
                 }
             }
             let list = scales.list();
@@ -392,8 +287,8 @@ fn handle_scale(app: &AppHandle, report: kegscale::ScaleReport) {
     }
 }
 
-/// Stores a report from a Wi-Fi or Bluetooth hydrometer and queues it for upload when the device
-/// is assigned to a batch. Readings are only queued while an account is signed in.
+/// Stores a report from a Wi-Fi or Bluetooth hydrometer and queues it for upload. Readings are only
+/// queued while an account is signed in.
 fn handle_report(app: &AppHandle, report: DeviceReport) -> Result<(), &'static str> {
     let state = app.state::<AppState>();
     let signed_in = state.token().is_some();
@@ -496,15 +391,6 @@ fn connect_devices(state: State<'_, AppState>) -> Vec<DeviceRecord> {
 }
 
 #[tauri::command]
-fn assign_device(
-    state: State<'_, AppState>,
-    external_id: String,
-    batch_id: Option<String>,
-) -> Result<(), String> {
-    state.devices.lock().unwrap().assign(&external_id, batch_id)
-}
-
-#[tauri::command]
 fn rename_device(
     state: State<'_, AppState>,
     external_id: String,
@@ -521,24 +407,6 @@ fn forget_device(state: State<'_, AppState>, external_id: String) -> Result<(), 
 #[tauri::command]
 fn connect_scales(state: State<'_, AppState>) -> Vec<ScaleRecord> {
     state.scales.lock().unwrap().list()
-}
-
-#[tauri::command]
-fn assign_scale(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    external_id: String,
-    container_id: Option<String>,
-) -> Result<(), String> {
-    state
-        .scales
-        .lock()
-        .unwrap()
-        .assign(&external_id, container_id)?;
-    if state.token().is_some() {
-        spawn_flush(&app);
-    }
-    Ok(())
 }
 
 #[tauri::command]
@@ -559,7 +427,7 @@ fn forget_scale(state: State<'_, AppState>, external_id: String) -> Result<(), S
 async fn connect_taproom(
     app: AppHandle,
     state: State<'_, AppState>,
-) -> Result<Vec<TaproomContainer>, ApiError> {
+) -> Result<serde_json::Value, ApiError> {
     let token = state.token().ok_or(ApiError::SignedOut)?;
     let result = state.api.taproom(&token).await;
     if result.as_ref().err() == Some(&ApiError::SignedOut) {
@@ -629,97 +497,6 @@ async fn camera_bridge_offer(
 }
 
 #[tauri::command]
-async fn connect_rapt(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    username: String,
-    api_secret: String,
-) -> Result<RaptDashboard, rapt::RaptError> {
-    let _guard = state.rapt_refresh.lock().await;
-    let token = state.token().ok_or(rapt::RaptError::SignedOut)?;
-    let credentials = credentials::RaptCredentials {
-        username: username.trim().to_string(),
-        api_secret: api_secret.trim().to_string(),
-    };
-    if credentials.username.is_empty() || credentials.api_secret.is_empty() {
-        return Err(rapt::RaptError::InvalidCredentials);
-    }
-
-    state.rapt.clear_token();
-    let controllers = state.rapt.temperature_controllers(&credentials).await?;
-    if state.token().as_deref() != Some(token.as_str()) {
-        state.rapt.clear_token();
-        return Err(rapt::RaptError::SignedOut);
-    }
-    if credentials::save_rapt_credentials(&credentials.username, &credentials.api_secret).is_err() {
-        state.rapt.clear_token();
-        return Err(rapt::RaptError::CredentialStore);
-    }
-    rapt_dashboard(&app, &state, &token, controllers).await
-}
-
-#[tauri::command]
-async fn connect_rapt_controllers(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<RaptDashboard, rapt::RaptError> {
-    let _guard = state.rapt_refresh.lock().await;
-    refresh_rapt(&app, &state).await
-}
-
-async fn refresh_rapt(app: &AppHandle, state: &AppState) -> Result<RaptDashboard, rapt::RaptError> {
-    let token = state.token().ok_or(rapt::RaptError::SignedOut)?;
-    let credentials = credentials::load_rapt_credentials()
-        .map_err(|_| rapt::RaptError::CredentialStore)?
-        .ok_or(rapt::RaptError::NotConnected)?;
-    let controllers = state.rapt.temperature_controllers(&credentials).await?;
-    rapt_dashboard(app, state, &token, controllers).await
-}
-
-#[tauri::command]
-async fn assign_rapt_controller(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    controller: rapt::TemperatureController,
-    batch_id: Option<String>,
-) -> Result<(), rapt::RaptError> {
-    let _guard = state.rapt_refresh.lock().await;
-    if uuid::Uuid::parse_str(&controller.id).is_err() {
-        return Err(rapt::RaptError::ControllerNotFound);
-    }
-    let token = state.token().ok_or(rapt::RaptError::SignedOut)?;
-    if let Err(error) = state
-        .api
-        .assign_rapt_controller(&token, &controller, batch_id.as_deref())
-        .await
-    {
-        return Err(map_rapt_api_error(&app, &state, &error));
-    }
-    Ok(())
-}
-
-#[tauri::command]
-fn rapt_connection_status(state: State<'_, AppState>) -> Result<bool, rapt::RaptError> {
-    if state.token().is_none() {
-        return Err(rapt::RaptError::SignedOut);
-    }
-    credentials::load_rapt_credentials()
-        .map(|credentials| credentials.is_some())
-        .map_err(|_| rapt::RaptError::CredentialStore)
-}
-
-#[tauri::command]
-async fn disconnect_rapt(state: State<'_, AppState>) -> Result<(), rapt::RaptError> {
-    let _guard = state.rapt_refresh.lock().await;
-    if state.token().is_none() {
-        return Err(rapt::RaptError::SignedOut);
-    }
-    credentials::clear_rapt_credentials().map_err(|_| rapt::RaptError::CredentialStore)?;
-    state.rapt.clear_token();
-    Ok(())
-}
-
-#[tauri::command]
 fn wifi_receiver(state: State<'_, AppState>) -> WifiReceiverStatus {
     let mut status = state.wifi.lock().unwrap().clone();
     // The computer may have moved to another network since the receiver started.
@@ -778,6 +555,8 @@ async fn connect_login(
         return Err(ApiError::CredentialStore);
     }
     *state.token.lock().unwrap() = Some(sign_in.token);
+    state.devices.lock().unwrap().upload_all_next();
+    state.scales.lock().unwrap().upload_all_next();
     let _ = state.files.save_account(&sign_in.account);
     tauri::async_runtime::spawn(async move {
         flush(&app).await;
@@ -812,9 +591,62 @@ async fn connect_batches(
 }
 
 #[tauri::command]
+async fn rapt_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    let result = state.api.rapt_settings(&token).await;
+    if result.as_ref().err() == Some(&ApiError::SignedOut) {
+        handle_signed_out(&app, &state);
+    }
+    result
+}
+
+#[tauri::command]
+async fn create_rapt_address(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    replace: bool,
+) -> Result<serde_json::Value, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    let result = state.api.create_rapt_address(&token, replace).await;
+    if result.as_ref().err() == Some(&ApiError::SignedOut) {
+        handle_signed_out(&app, &state);
+    }
+    result
+}
+
+#[tauri::command]
+async fn delete_rapt_address(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    let result = state.api.delete_rapt_address(&token).await;
+    if result.as_ref().err() == Some(&ApiError::SignedOut) {
+        handle_signed_out(&app, &state);
+    }
+    result
+}
+
+/// Which batch each device is connected to. It is chosen in Batchlogg.
+#[tauri::command]
+async fn device_links(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    let result = state.api.device_links(&token).await;
+    if result.as_ref().err() == Some(&ApiError::SignedOut) {
+        handle_signed_out(&app, &state);
+    }
+    result
+}
+
+#[tauri::command]
 async fn brewcam_start(
     state: State<'_, AppState>,
-    batch_id: String,
     camera_name: String,
     camera_key: String,
 ) -> Result<String, ApiError> {
@@ -822,8 +654,14 @@ async fn brewcam_start(
     let token = state.token().ok_or(ApiError::SignedOut)?;
     state
         .api
-        .start_brewcam(&token, &batch_id, &camera_name, &camera_key.to_string())
+        .start_brewcam(&token, &camera_name, &camera_key.to_string())
         .await
+}
+
+#[tauri::command]
+async fn brewcam_cameras(state: State<'_, AppState>) -> Result<serde_json::Value, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state.api.brewcam_cameras(&token).await
 }
 
 #[tauri::command]
@@ -839,10 +677,27 @@ async fn brewcam_offer(
 async fn brewcam_answer(
     state: State<'_, AppState>,
     session_id: String,
+    viewer_id: String,
     answer: serde_json::Value,
 ) -> Result<(), ApiError> {
     let token = state.token().ok_or(ApiError::SignedOut)?;
-    state.api.answer_brewcam(&token, &session_id, &answer).await
+    state
+        .api
+        .answer_brewcam(&token, &session_id, &viewer_id, &answer)
+        .await
+}
+
+#[tauri::command]
+async fn brewcam_release_viewer(
+    state: State<'_, AppState>,
+    session_id: String,
+    viewer_id: String,
+) -> Result<(), ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state
+        .api
+        .release_brewcam_viewer(&token, &session_id, &viewer_id)
+        .await
 }
 
 #[tauri::command]
@@ -974,69 +829,6 @@ fn start_background_sync(app: AppHandle) {
     });
 }
 
-fn rapt_poll_delay(failures: u32) -> Duration {
-    RAPT_POLL_INTERVAL * (1 << failures.min(4))
-}
-
-#[cfg(test)]
-mod rapt_poll_tests {
-    use super::*;
-
-    #[test]
-    fn polling_is_once_per_minute_and_backs_off_after_failures() {
-        assert_eq!(rapt_poll_delay(0), Duration::from_secs(60));
-        assert_eq!(rapt_poll_delay(1), Duration::from_secs(120));
-        assert_eq!(rapt_poll_delay(10), Duration::from_secs(960));
-    }
-}
-
-fn start_rapt_polling(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let mut failures = 0;
-        loop {
-            tokio::time::sleep(rapt_poll_delay(failures)).await;
-            let state = app.state::<AppState>();
-            if state.token().is_none() {
-                failures = 0;
-                continue;
-            }
-            let Ok(_guard) = state.rapt_refresh.try_lock() else {
-                continue;
-            };
-            let result = refresh_rapt(&app, &state).await;
-            match result {
-                Ok(dashboard) => {
-                    failures = if dashboard.sync_error.is_some() {
-                        failures.saturating_add(1)
-                    } else {
-                        0
-                    };
-                    let _ = app.emit(
-                        "connect://rapt-refresh",
-                        RaptRefreshEvent {
-                            dashboard: Some(dashboard),
-                            error: None,
-                        },
-                    );
-                }
-                Err(rapt::RaptError::NotConnected | rapt::RaptError::SignedOut) => {
-                    failures = 0;
-                }
-                Err(error) => {
-                    failures = failures.saturating_add(1);
-                    let _ = app.emit(
-                        "connect://rapt-refresh",
-                        RaptRefreshEvent {
-                            dashboard: None,
-                            error: Some(error),
-                        },
-                    );
-                }
-            }
-        }
-    });
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1061,7 +853,9 @@ pub fn run() {
             let queue = UploadQueue::load(files.queue_path()).map_err(std::io::Error::other)?;
             let devices =
                 DeviceRegistry::load(files.devices_path()).map_err(std::io::Error::other)?;
-            let scales = ScaleRegistry::load(files.scales_path()).map_err(std::io::Error::other)?;
+            let mut scales =
+                ScaleRegistry::load(files.scales_path()).map_err(std::io::Error::other)?;
+            scales.upload_all_next();
             let token = credentials::load_token().unwrap_or_else(|error| {
                 eprintln!("{error}");
                 None
@@ -1069,8 +863,6 @@ pub fn run() {
             let settings = files.load_settings();
             app.manage(AppState {
                 api: ApiClient::new(),
-                rapt: rapt::RaptApiClient::default(),
-                rapt_refresh: tokio::sync::Mutex::new(()),
                 files,
                 token: Mutex::new(token),
                 queue: Mutex::new(queue),
@@ -1097,7 +889,9 @@ pub fn run() {
                 }
             }
             start_background_sync(app.handle().clone());
-            start_rapt_polling(app.handle().clone());
+            if let Err(error) = credentials::clear_rapt_credentials() {
+                eprintln!("{error}");
+            }
             start_wifi_receiver(app.handle());
             start_bluetooth_scanner(app.handle());
             update::start_update_checks(app.handle().clone());
@@ -1122,17 +916,19 @@ pub fn run() {
             connect_login,
             connect_logout,
             connect_batches,
+            rapt_settings,
+            create_rapt_address,
+            delete_rapt_address,
+            device_links,
             sync_status,
             flush_queue,
             desktop_settings,
             set_desktop_settings,
             set_tray_language,
             connect_devices,
-            assign_device,
             rename_device,
             forget_device,
             connect_scales,
-            assign_scale,
             rename_scale,
             forget_scale,
             connect_taproom,
@@ -1140,17 +936,14 @@ pub fn run() {
             start_camera_bridge,
             stop_camera_bridge,
             camera_bridge_offer,
-            connect_rapt,
-            connect_rapt_controllers,
-            assign_rapt_controller,
-            rapt_connection_status,
-            disconnect_rapt,
             wifi_receiver,
             bluetooth_scanner,
             restart_bluetooth,
             brewcam_start,
+            brewcam_cameras,
             brewcam_offer,
             brewcam_answer,
+            brewcam_release_viewer,
             brewcam_heartbeat,
             brewcam_ice_servers,
             brewcam_stop,

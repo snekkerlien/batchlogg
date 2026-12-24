@@ -16,7 +16,8 @@ runInNewContext(compile(new URL("../../../../../lib/recipes/fromBatch.ts", impor
 const source = compile(new URL("./route.ts", import.meta.url));
 const batchId = "11111111-1111-1111-1111-111111111111";
 
-function setup({ batch, existing = null, limit = { count: 0, isPremium: false }, linkError = null, insertError = null, user = { id: "brewer" } } = {}) {
+function setup({ batch, existing = null, limit = { count: 0, isPremium: false }, linkError = null, insertError = null, labelError = null, user = { id: "brewer" } } = {}) {
+  const labelCopies = [];
   const calls = [];
   const results = {
     batches: [{ data: batch, error: null }, { data: { id: batchId }, error: linkError }],
@@ -56,11 +57,17 @@ function setup({ batch, existing = null, limit = { count: 0, isPremium: false },
         getRecipeLimitStatus: async () => limit,
         recipeLimitError: (count) => count >= 20 ? "limit" : null,
       };
+      if (name === "@/lib/labels/labelDesigns") return {
+        copyBatchLabelDesignToRecipe: async (_client, ...ids) => {
+          labelCopies.push(ids);
+          if (labelError) throw labelError;
+        },
+      };
       throw new Error(`Unexpected import: ${name}`);
     },
     console,
   });
-  return { ...exports, calls };
+  return { ...exports, calls, labelCopies };
 }
 
 const finishedBatch = {
@@ -148,4 +155,18 @@ test("enforces recipe limit and reports a saved recipe if linking fails", async 
   const response = await failedLink.POST(...request());
   assert.equal(response.status, 500);
   assert.equal((await response.json()).recipeId, "new-recipe");
+});
+
+test("copies the label design, and still saves the recipe when that fails", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const saved = setup({ batch: finishedBatch });
+  assert.equal((await (await saved.POST(...request())).json()).warning, undefined);
+  assert.deepEqual(saved.labelCopies, [[batchId, "new-recipe", "brewer"]]);
+
+  const failed = setup({ batch: finishedBatch, labelError: new Error("storage") });
+  const response = await failed.POST(...request());
+  assert.ok(response.ok);
+  const body = await response.json();
+  assert.equal(body.recipeId, "new-recipe");
+  assert.match(body.warning, /label design could not be transferred/);
 });

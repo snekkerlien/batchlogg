@@ -39,7 +39,7 @@ async function loadHostSession(
 ) {
   return serviceRole
     .from("brewcam_sessions")
-    .select("id, batch_id, viewer_id, offer, answer, expires_at")
+    .select("id, batch_id, camera_id, viewer_id, offer, answer, expires_at, batch:batches(name)")
     .eq("id", sessionId)
     .eq("user_id", userId)
     .eq("connect_session_id", connectSessionId)
@@ -48,13 +48,25 @@ async function loadHostSession(
     .maybeSingle();
 }
 
+// Returns the response to send when the camera can not go on, or "freed" when it can go on without a batch.
 async function verifyBatch(
   serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
   userId: string,
-  batchId: string
-) {
-  const access = await getAccessibleBatches(serviceRole, userId, [batchId]);
+  session: { batch_id: string | null; camera_id: string | null }
+): Promise<NextResponse | "freed" | null> {
+  if (!session.batch_id) return null;
+  const access = await getAccessibleBatches(serviceRole, userId, [session.batch_id]);
   if ("error" in access) {
+    if (session.camera_id && access.status === 404) {
+      const { error } = await serviceRole.rpc("set_brewcam_camera_batch", {
+        p_user_id: userId,
+        p_camera_id: session.camera_id,
+        p_batch_id: null,
+      });
+      if (!error) return "freed";
+      console.error("Could not free a BrewCam camera", error);
+      return json({ error: "Could not verify batch access" }, 503);
+    }
     return json(
       { error: "You cannot access this batch" },
       access.status === 500 ? 503 : 404
@@ -63,6 +75,8 @@ async function verifyBatch(
   return null;
 }
 
+// Cameras whose batch is chosen in Batchlogg can have several viewers, which are listed. An offer is gone
+// once it has been answered. Connect 0.1.4 and older get their single viewer.
 export async function GET(_request: Request, { params }: RouteContext) {
   if (!UUID_PATTERN.test(params.id)) return json({ error: "Invalid session ID" }, 400);
   const { serviceRole } = supabaseServer();
@@ -81,9 +95,24 @@ export async function GET(_request: Request, { params }: RouteContext) {
   }
   if (!session) return json({ error: "BrewCam session expired" }, 404);
 
-  const denied = await verifyBatch(serviceRole, result.auth.userId, session.batch_id);
+  const denied = await verifyBatch(serviceRole, result.auth.userId, session);
+  if (denied === "freed") return json({ viewers: [], batchName: null });
   if (denied) return denied;
-  return json({ offer: session.offer, viewerId: session.viewer_id });
+  if (!session.camera_id) return json({ offer: session.offer, viewerId: session.viewer_id });
+
+  const { data: viewers, error: viewersError } = await serviceRole
+    .from("brewcam_viewers")
+    .select("viewer_id, offer")
+    .eq("session_id", params.id);
+  if (viewersError) {
+    console.error("Could not load BrewCam viewers", viewersError);
+    return json({ error: "Could not load BrewCam session" }, 503);
+  }
+  const batch = session.batch as unknown as { name: string | null } | null;
+  return json({
+    viewers: (viewers ?? []).map((viewer) => ({ viewerId: viewer.viewer_id, offer: viewer.offer })),
+    batchName: batch ? batch.name || "Untitled batch" : null,
+  });
 }
 
 export async function POST(request: Request, { params }: RouteContext) {
@@ -120,12 +149,35 @@ export async function POST(request: Request, { params }: RouteContext) {
     console.error("Could not verify BrewCam answer target", loadError);
     return json({ error: "Could not save BrewCam answer" }, 503);
   }
-  if (!session || !session.viewer_id || !session.offer) {
+  const viewerId = (body as Record<string, unknown>).viewerId;
+  if (
+    !session?.batch_id ||
+    (session.camera_id
+      ? typeof viewerId !== "string" || !UUID_PATTERN.test(viewerId)
+      : !session.viewer_id || !session.offer)
+  ) {
     return json({ error: "No viewer is waiting for this camera" }, 409);
   }
 
-  const denied = await verifyBatch(serviceRole, result.auth.userId, session.batch_id);
+  const denied = await verifyBatch(serviceRole, result.auth.userId, session);
+  if (denied === "freed") return json({ error: "Viewer is no longer waiting" }, 409);
   if (denied) return denied;
+  if (session.camera_id) {
+    const { data: answered, error: answerError } = await serviceRole
+      .from("brewcam_viewers")
+      .update({ answer, offer: null })
+      .eq("session_id", params.id)
+      .eq("viewer_id", viewerId)
+      .not("offer", "is", null)
+      .select("viewer_id")
+      .maybeSingle();
+    if (answerError) {
+      console.error("Could not save BrewCam answer", answerError);
+      return json({ error: "Could not save BrewCam answer" }, 503);
+    }
+    if (!answered) return json({ error: "Viewer is no longer waiting" }, 409);
+    return json({ success: true });
+  }
   const { data: updated, error } = await serviceRole
     .from("brewcam_sessions")
     .update({
@@ -136,6 +188,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     .eq("id", params.id)
     .eq("connect_session_id", result.auth.sessionId)
     .eq("viewer_id", session.viewer_id)
+    .eq("batch_id", session.batch_id)
     .not("offer", "is", null)
     .select("id")
     .maybeSingle();
@@ -164,8 +217,8 @@ export async function PUT(_request: Request, { params }: RouteContext) {
     return json({ error: "Could not keep BrewCam active" }, 503);
   }
   if (!session) return json({ error: "BrewCam session expired" }, 404);
-  const denied = await verifyBatch(serviceRole, result.auth.userId, session.batch_id);
-  if (denied) return denied;
+  const denied = await verifyBatch(serviceRole, result.auth.userId, session);
+  if (denied && denied !== "freed") return denied;
 
   const { error } = await serviceRole
     .from("brewcam_sessions")
@@ -179,11 +232,34 @@ export async function PUT(_request: Request, { params }: RouteContext) {
   return json({ success: true });
 }
 
+// With ?viewerId, frees the place of a viewer who is gone. Otherwise stops sharing the camera.
 export async function DELETE(_request: Request, { params }: RouteContext) {
   if (!UUID_PATTERN.test(params.id)) return json({ error: "Invalid session ID" }, 400);
+  const viewerId = new URL(_request.url).searchParams.get("viewerId");
+  if (viewerId !== null && !UUID_PATTERN.test(viewerId)) return json({ error: "Invalid viewer ID" }, 400);
   const { serviceRole } = supabaseServer();
   const result = await authenticateConnectRequest(serviceRole, _request);
   if ("response" in result) return result.response;
+  if (viewerId) {
+    const { data: session, error: loadError } = await loadHostSession(
+      serviceRole,
+      params.id,
+      result.auth.userId,
+      result.auth.sessionId
+    );
+    const { error } = session
+      ? await serviceRole
+          .from("brewcam_viewers")
+          .delete()
+          .eq("session_id", params.id)
+          .eq("viewer_id", viewerId)
+      : { error: loadError };
+    if (error) {
+      console.error("Could not release a BrewCam viewer", error);
+      return json({ error: "Could not release the viewer" }, 503);
+    }
+    return json({ success: true });
+  }
   const { error } = await serviceRole
     .from("brewcam_sessions")
     .delete()

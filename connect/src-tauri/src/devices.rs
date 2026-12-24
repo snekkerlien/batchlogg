@@ -1,6 +1,6 @@
 use crate::queue::{QueuedDevice, QueuedReading, write_atomically};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 
@@ -60,12 +60,14 @@ pub struct DeviceRecord {
     pub kind: String,
     pub transport: String,
     pub name: String,
+    /// The batch chosen in Connect 0.1.4 or older. Kept until Batchlogg has received it; batches are
+    /// now chosen in Batchlogg.
     pub batch_id: Option<String>,
     pub gravity_unit: Option<GravityUnit>,
     pub latest: DeviceSample,
     pub history: Vec<DeviceSample>,
-    /// Set when the device is assigned to a batch, so its next reading uploads without waiting
-    /// for the sample interval.
+    /// Set when Connect starts or someone signs in, so Batchlogg hears about the device without
+    /// waiting for the sample interval.
     #[serde(default, skip_serializing)]
     pub upload_next: bool,
 }
@@ -169,15 +171,17 @@ impl DeviceRegistry {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
             Err(error) => return Err(format!("Could not read the device list: {error}")),
         };
-        Ok(Self { path, devices })
+        let mut registry = Self { path, devices };
+        registry.upload_all_next();
+        Ok(registry)
     }
 
     pub fn list(&self) -> Vec<DeviceRecord> {
         self.devices.values().cloned().collect()
     }
 
-    /// Stores a report and returns a reading to upload when the device is assigned to a batch and
-    /// its sample interval has passed.
+    /// Stores a report and returns a reading to upload when the sample interval has passed. Batchlogg
+    /// decides which batch it belongs to.
     pub fn record(
         &mut self,
         report: DeviceReport,
@@ -235,8 +239,7 @@ impl DeviceRegistry {
             device.gravity_unit = unit;
         }
         device.latest = sample.clone();
-        let upload_next = device.upload_next && device.batch_id.is_some();
-        let due = upload_next
+        let due = device.upload_next
             || device
                 .history
                 .last()
@@ -253,11 +256,14 @@ impl DeviceRegistry {
             let excess = device.history.len() - HISTORY_LEN;
             device.history.drain(..excess);
         }
-        let queued = device.batch_id.clone().map(|batch_id| QueuedReading {
+        let reading = QueuedReading {
             id: new_id(),
-            batch_id,
+            batch_id: None,
+            initial_batch_id: device.batch_id.clone(),
             sg: sample.sg,
             temperature_c: sample.temperature_c,
+            battery_v: sample.battery_v,
+            rssi: sample.rssi,
             recorded_at: iso_timestamp(now_ms),
             device: QueuedDevice {
                 external_id: device.external_id.clone(),
@@ -265,9 +271,9 @@ impl DeviceRegistry {
                 transport: device.transport.clone(),
                 name: device.name.clone(),
             },
-        });
+        };
         self.save().map_err(RecordError::Storage)?;
-        Ok(queued)
+        Ok(Some(reading))
     }
 
     fn update(
@@ -281,22 +287,6 @@ impl DeviceRegistry {
             .ok_or_else(|| "Unknown device".to_string())?;
         change(device);
         self.save()
-    }
-
-    pub fn assign(&mut self, external_id: &str, batch_id: Option<String>) -> Result<(), String> {
-        let batch_id = batch_id
-            .map(|id| id.trim().to_lowercase())
-            .filter(|id| !id.is_empty());
-        if batch_id
-            .as_deref()
-            .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
-        {
-            return Err("Invalid batch".to_string());
-        }
-        self.update(external_id, |device| {
-            device.upload_next = batch_id.is_some() && device.batch_id != batch_id;
-            device.batch_id = batch_id;
-        })
     }
 
     pub fn rename(&mut self, external_id: &str, name: &str) -> Result<(), String> {
@@ -314,7 +304,26 @@ impl DeviceRegistry {
         self.save()
     }
 
-    /// Batches belong to the signed-in account, so assignments are dropped when it signs out.
+    /// Makes the next report from every device upload right away.
+    pub fn upload_all_next(&mut self) {
+        for device in self.devices.values_mut() {
+            device.upload_next = true;
+        }
+    }
+
+    /// Forgets the batches chosen in an older version once Batchlogg has received them.
+    pub fn batches_received(&mut self, external_ids: &HashSet<String>) -> Result<(), String> {
+        let mut changed = false;
+        for device in self.devices.values_mut() {
+            if device.batch_id.is_some() && external_ids.contains(&device.external_id) {
+                device.batch_id = None;
+                changed = true;
+            }
+        }
+        if changed { self.save() } else { Ok(()) }
+    }
+
+    /// Batches belong to the signed-in account, so they are dropped when it signs out.
     pub fn clear_assignments(&mut self) -> Result<(), String> {
         if self
             .devices
@@ -404,84 +413,104 @@ mod tests {
     }
 
     #[test]
-    fn queues_readings_only_for_assigned_devices_once_per_interval() {
+    fn queues_readings_from_every_device_once_per_interval() {
         let path = temp_path();
         let mut registry = DeviceRegistry::load(path.clone()).unwrap();
-        assert_eq!(
-            registry.record(report(Gravity::Unknown(12.0), "wifi"), 1_000, || "a".into()),
-            Ok(None)
-        );
-
-        registry
-            .assign("ispindel-123", Some(BATCH.to_uppercase()))
-            .unwrap();
         let first = registry
-            .record(report(Gravity::Unknown(11.5), "wifi"), 2_000, || "b".into())
+            .record(report(Gravity::Unknown(12.0), "wifi"), 1_000, || "a".into())
             .unwrap()
             .unwrap();
-        assert_eq!(
-            first.id, "b",
-            "the first reading after assignment uploads right away"
-        );
+        assert_eq!(first.batch_id, None);
+        assert_eq!(first.initial_batch_id, None);
+        assert_eq!((first.battery_v, first.rssi), (Some(4.1), Some(-70)));
+        assert_eq!(first.device.kind, "ispindel");
         assert_eq!(
             registry.record(report(Gravity::Unknown(11.4), "wifi"), 3_000, || "x".into()),
             Ok(None)
         );
-        registry.assign("ispindel-123", Some(BATCH.into())).unwrap();
-        assert_eq!(
-            registry.record(report(Gravity::Unknown(11.4), "wifi"), 4_000, || "x".into()),
-            Ok(None)
-        );
-        let queued = registry
-            .record(report(Gravity::Unknown(1.2), "wifi"), 62_000, || "c".into())
+        let second = registry
+            .record(report(Gravity::Unknown(1.2), "wifi"), 61_000, || "b".into())
             .unwrap()
             .unwrap();
-        assert_eq!(queued.id, "c");
-        assert_eq!(queued.batch_id, BATCH);
         assert!(
-            (queued.sg - 1.0047).abs() < 0.0005,
+            (second.sg - 1.0047).abs() < 0.0005,
             "remembered Plato: {}",
-            queued.sg
+            second.sg
         );
-        assert_eq!(queued.recorded_at, "1970-01-01T00:01:02.000Z");
-        assert_eq!(queued.device.kind, "ispindel");
+        assert_eq!(second.recorded_at, "1970-01-01T00:01:01.000Z");
 
-        let reloaded = DeviceRegistry::load(path.clone()).unwrap().list();
-        assert_eq!(reloaded.len(), 1);
-        assert_eq!(reloaded[0].history.len(), 3);
-        assert_eq!(reloaded[0].gravity_unit, Some(GravityUnit::Plato));
+        registry.upload_all_next();
+        let after_sign_in = registry
+            .record(report(Gravity::Unknown(1.2), "wifi"), 62_000, || "c".into())
+            .unwrap();
+        assert!(after_sign_in.is_some(), "a sign-in uploads right away");
+        assert_eq!(
+            registry.record(report(Gravity::Unknown(1.2), "wifi"), 63_000, || "x".into()),
+            Ok(None)
+        );
+
+        let mut reloaded = DeviceRegistry::load(path.clone()).unwrap();
+        assert_eq!(reloaded.list()[0].history.len(), 3);
+        assert_eq!(reloaded.list()[0].gravity_unit, Some(GravityUnit::Plato));
+        assert!(
+            reloaded
+                .record(report(Gravity::Unknown(1.2), "wifi"), 64_000, || "d".into())
+                .unwrap()
+                .is_some(),
+            "a restart uploads right away"
+        );
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     #[test]
-    fn brewfather_readings_are_limited_to_one_per_fifteen_minutes() {
+    fn passes_on_the_batch_from_an_older_version_until_it_is_received() {
         let path = temp_path();
         let mut registry = DeviceRegistry::load(path.clone()).unwrap();
-        let mut brewfather = report(Gravity::Sg(1.05), "wifi");
-        brewfather.kind = "brewfather";
-        assert_eq!(
-            registry.record(brewfather.clone(), 1_000, || "a".into()),
-            Ok(None)
-        );
+        registry
+            .record(report(Gravity::Sg(1.05), "wifi"), 0, || "a".into())
+            .unwrap();
+        registry
+            .update("ispindel-123", |device| {
+                device.batch_id = Some(BATCH.into())
+            })
+            .unwrap();
 
-        registry.assign("ispindel-123", Some(BATCH.into())).unwrap();
-        assert!(
-            registry
-                .record(brewfather.clone(), 2_000, || "b".into())
-                .unwrap()
-                .is_some()
-        );
+        let mut registry = DeviceRegistry::load(path.clone()).unwrap();
+        let reading = registry
+            .record(report(Gravity::Sg(1.05), "wifi"), 1_000, || "b".into())
+            .unwrap()
+            .unwrap();
+        assert_eq!(reading.batch_id, None);
+        assert_eq!(reading.initial_batch_id.as_deref(), Some(BATCH));
+
+        registry
+            .batches_received(&HashSet::from(["ispindel-123".to_string()]))
+            .unwrap();
         assert_eq!(
-            registry.record(brewfather.clone(), 899_999, || "c".into()),
-            Ok(None)
-        );
-        assert!(
-            registry
-                .record(brewfather, 902_000, || "d".into())
-                .unwrap()
-                .is_some()
+            DeviceRegistry::load(path.clone()).unwrap().list()[0].batch_id,
+            None
         );
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn slow_devices_are_limited_to_one_reading_per_fifteen_minutes() {
+        let mut brewfather = report(Gravity::Sg(1.05), "wifi");
+        brewfather.kind = "brewfather";
+        for device in [brewfather, report(Gravity::Sg(1.05), "bluetooth")] {
+            let path = temp_path();
+            let mut registry = DeviceRegistry::load(path.clone()).unwrap();
+            let mut uploads = |at_ms| {
+                registry
+                    .record(device.clone(), at_ms, || "a".into())
+                    .unwrap()
+                    .is_some()
+            };
+            assert!(uploads(1_000));
+            assert!(!uploads(900_999));
+            assert!(uploads(901_000));
+            fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        }
     }
 
     #[test]
@@ -512,15 +541,18 @@ mod tests {
     }
 
     #[test]
-    fn validates_assignments_and_clears_them_on_sign_out() {
+    fn renames_devices_and_forgets_old_batches_on_sign_out() {
         let path = temp_path();
         let mut registry = DeviceRegistry::load(path.clone()).unwrap();
         registry
             .record(report(Gravity::Sg(1.05), "bluetooth"), 0, || "x".into())
             .unwrap();
-        assert!(registry.assign("ispindel-123", Some("b12".into())).is_err());
-        assert!(registry.assign("missing", Some(BATCH.into())).is_err());
-        registry.assign("ispindel-123", Some(BATCH.into())).unwrap();
+        registry
+            .update("ispindel-123", |device| {
+                device.batch_id = Some(BATCH.into())
+            })
+            .unwrap();
+        assert!(registry.rename("missing", "Name").is_err());
         registry.rename("ispindel-123", "  Fermenter   2 ").unwrap();
         registry.clear_assignments().unwrap();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { hopAdditionsDue, type BrewDayQuest } from "@/lib/brewing/brewDayChecklist";
+import { hopAdditionsDue, stepAdditions, type BrewDayQuest } from "@/lib/brewing/brewDayChecklist";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { formatClock, type BrewDayEvent, type CompletedStep, type SessionAction } from "./brewDayRoomShared";
 import { hopTitle } from "./QuestPath";
@@ -31,12 +31,12 @@ export default function MobileBrewBar({
   const timerActive = Boolean(event.timer_step_id && startedAt !== null && endsAt !== null);
   const remainingMs = timerActive ? Math.max(0, endsAt! - now) : 0;
   const timerDone = timerActive && remainingMs === 0;
-  const dueHop = timerActive && event.timer_step_id === "boil"
-    ? hopAdditionsDue(quest.hopAdditions, remainingMs).due.find((hop) => !completed.has(hop.id)) ?? null
+  const dueHop = timerActive
+    ? hopAdditionsDue(stepAdditions(quest, event.timer_step_id), remainingMs).due.find((hop) => !completed.has(hop.id)) ?? null
     : null;
   const nextStep = quest.steps.find((step) => !completed.has(step.id)) ?? null;
   const next = dueHop
-    ? { id: dueHop.id, title: hopTitle(dueHop, t), anchor: "step-boil" }
+    ? { id: dueHop.id, title: hopTitle(dueHop, t), anchor: `step-${event.timer_step_id}` }
     : nextStep
       ? { id: nextStep.id, title: t(nextStep.title), anchor: `step-${nextStep.id}` }
       : null;

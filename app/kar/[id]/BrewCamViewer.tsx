@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BatchCameras } from "@/app/components/BrewingDevices";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 type CameraSession = {
@@ -202,7 +203,12 @@ function BrewCamFeed({
       if (offerResponse.status === 409) {
         // This viewer never claimed the camera, so there is nothing to release on the server.
         if (viewerIdRef.current === viewerId) viewerIdRef.current = null;
-        fail(tr("Someone else is viewing this camera right now."));
+        const { limit } = await offerResponse.json().catch(() => ({ limit: 1 }));
+        fail(
+          limit === 2
+            ? tr("Two viewers are already watching this camera. One of them may be another tab or browser of yours.")
+            : tr("This camera is already being watched. It may be open in another tab or browser of yours.")
+        );
         return;
       }
       await readJson(offerResponse);
@@ -227,9 +233,21 @@ function BrewCamFeed({
   }, [onSkip, release, session.id]);
 
   useEffect(() => {
-    if (!isSkipped(session.id)) void start();
+    const resume = () => {
+      if (!isSkipped(session.id)) void start();
+    };
+    // Closing or reloading the page does not unmount this, so the place is given back here.
+    const leave = () => void release(true);
+    const comeBack = (event: PageTransitionEvent) => {
+      if (event.persisted) resume();
+    };
+    resume();
+    window.addEventListener("pagehide", leave);
+    window.addEventListener("pageshow", comeBack);
     return () => {
-      void release(true);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("pageshow", comeBack);
+      leave();
     };
   }, [isSkipped, release, session.id, start]);
 
@@ -244,7 +262,7 @@ function BrewCamFeed({
 
   return (
     <li className="grid content-start gap-3 rounded-lg border border-white/10 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-3">
         <h3 className="font-semibold">{session.cameraName}</h3>
         {mode === "idle" ? (
           <button
@@ -284,8 +302,9 @@ function BrewCamFeed({
   );
 }
 
-export default function BrewCamViewer({ batchId }: { batchId: string }) {
+export default function BrewCamViewer({ batchId, canChoose }: { batchId: string; canChoose: boolean }) {
   const { t } = useTranslation();
+  const [choosing, setChoosing] = useState(false);
   const [sessions, setSessions] = useState<CameraSession[]>([]);
   const [error, setError] = useState("");
   const translateRef = useRef(t);
@@ -325,7 +344,7 @@ export default function BrewCamViewer({ batchId }: { batchId: string }) {
   }, [batchId]);
 
   return (
-    <section className="mb-6 rounded-xl border border-white/10 bg-black/50 p-4" aria-labelledby="brewcam-title">
+    <section className="mb-6 rounded-xl border border-white/10 bg-black/50 p-4 text-center" aria-labelledby="brewcam-title">
       <h2 id="brewcam-title" className="mb-3 text-lg font-semibold">{t("BrewCam")}</h2>
       <p className="mb-4 text-sm text-white/70">
         {t("Camera video connects directly to the Batchlogg Connect PC when possible. If a network blocks that, it passes through an encrypted relay that cannot see the video. Batchlogg never records the video.")}
@@ -339,6 +358,24 @@ export default function BrewCamViewer({ batchId }: { batchId: string }) {
             <BrewCamFeed key={session.id} session={session} isSkipped={isSkipped} onSkip={skip} />
           ))}
         </ul>
+      )}
+      {canChoose && (
+        <div className="mt-4">
+          <button
+            type="button"
+            aria-expanded={choosing}
+            aria-controls="batch-cameras"
+            onClick={() => setChoosing((open) => !open)}
+            className="min-h-11 rounded-lg border border-white/20 px-4 py-2 text-sm hover:bg-white/10"
+          >
+            {choosing ? t("Close") : t("Choose a camera")}
+          </button>
+          {choosing && (
+            <div id="batch-cameras" className="mt-3">
+              <BatchCameras batchId={batchId} />
+            </div>
+          )}
+        </div>
       )}
     </section>
   );

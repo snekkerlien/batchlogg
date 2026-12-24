@@ -28,26 +28,24 @@ pub struct ScaleSample {
 pub struct ScaleRecord {
     pub external_id: String,
     pub name: String,
-    /// The taproom keg or gas cylinder standing on the scale.
+    /// The container chosen on this PC by an older version, until Batchlogg has received it.
     pub container_id: Option<String>,
     pub latest: ScaleSample,
-    /// When the last uploaded weight was measured. Cleared when the scale is moved to another
-    /// container so the next weight is sent right away.
+    /// When the last uploaded weight was measured. Cleared when the next weight should be sent
+    /// right away.
     pub uploaded_at_ms: Option<u64>,
-    /// Set when Batchlogg needs the container's empty weight before it can use this scale.
-    #[serde(default)]
-    pub needs_tare: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScaleUpload {
     #[serde(skip)]
-    pub external_id: String,
-    #[serde(skip)]
     pub at_ms: u64,
-    pub container_id: String,
+    pub external_id: String,
+    pub name: String,
+    pub initial_container_id: Option<String>,
     pub gross_weight_kg: f64,
+    pub battery_v: Option<f64>,
     pub recorded_at: String,
 }
 
@@ -67,15 +65,17 @@ impl ScaleRegistry {
     /// Loads saved scales. An unreadable file is moved aside instead of being overwritten.
     pub fn load(path: PathBuf) -> Result<Self, String> {
         let scales = match fs::read_to_string(&path) {
-            Ok(text) => match parse_scales(&text) {
-                Some(scales) => scales,
-                None => {
-                    fs::rename(&path, path.with_extension("corrupt.json")).map_err(|error| {
+            Ok(text) => {
+                match parse_scales(&text) {
+                    Some(scales) => scales,
+                    None => {
+                        fs::rename(&path, path.with_extension("corrupt.json")).map_err(|error| {
                         format!("The scale list is unreadable and could not be moved aside: {error}")
                     })?;
-                    BTreeMap::new()
+                        BTreeMap::new()
+                    }
                 }
-            },
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
             Err(error) => return Err(format!("Could not read the scale list: {error}")),
         };
@@ -111,18 +111,16 @@ impl ScaleRegistry {
                 container_id: None,
                 latest: sample,
                 uploaded_at_ms: None,
-                needs_tare: false,
             },
         );
         self.save()
     }
 
-    /// Weights to send: one per assigned scale whose weight is new and whose interval has passed.
+    /// Weights to send: one per scale whose weight is new and whose interval has passed.
     pub fn due(&self) -> Vec<ScaleUpload> {
         self.scales
             .values()
             .filter_map(|scale| {
-                let container_id = scale.container_id.clone()?;
                 let due = match scale.uploaded_at_ms {
                     None => true,
                     Some(uploaded) => {
@@ -132,59 +130,34 @@ impl ScaleRegistry {
                 due.then(|| ScaleUpload {
                     external_id: scale.external_id.clone(),
                     at_ms: scale.latest.at_ms,
-                    container_id,
+                    name: scale.name.clone(),
+                    initial_container_id: scale.container_id.clone(),
                     gross_weight_kg: scale.latest.weight_kg,
+                    battery_v: scale.latest.battery_v,
                     recorded_at: iso_timestamp(scale.latest.at_ms),
                 })
             })
             .collect()
     }
 
-    /// Records the server's answer for a sent weight. A container that no longer exists is
-    /// unassigned; one without an empty weight is retried after the next interval.
-    pub fn finish(&mut self, upload: &ScaleUpload, rejection: Option<&str>) -> Result<(), String> {
+    /// Records that a weight was sent. Batchlogg remembers the container once it accepts the weight, so
+    /// a choice made in an older version is only forgotten then.
+    pub fn finish(&mut self, upload: &ScaleUpload, accepted: bool) -> Result<(), String> {
         let Some(scale) = self.scales.get_mut(&upload.external_id) else {
             return Ok(());
         };
-        if scale.container_id.as_deref() != Some(upload.container_id.as_str()) {
-            return Ok(());
-        }
         scale.uploaded_at_ms = Some(upload.at_ms);
-        scale.needs_tare = rejection == Some("missing_tare");
-        if rejection == Some("container_not_found") {
+        if accepted {
             scale.container_id = None;
         }
         self.save()
     }
 
-    /// Puts a scale under a taproom container. A container can only stand on one scale, so any
-    /// other scale under it is unassigned.
-    pub fn assign(&mut self, external_id: &str, container_id: Option<String>) -> Result<(), String> {
-        let container_id = container_id
-            .map(|id| id.trim().to_lowercase())
-            .filter(|id| !id.is_empty());
-        if container_id
-            .as_deref()
-            .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
-        {
-            return Err("Invalid keg".to_string());
-        }
-        if !self.scales.contains_key(external_id) {
-            return Err("Unknown scale".to_string());
-        }
+    /// Sends every scale's next weight right away, after the app starts or an account signs in.
+    pub fn upload_all_next(&mut self) {
         for scale in self.scales.values_mut() {
-            if scale.external_id == external_id {
-                if scale.container_id != container_id {
-                    scale.uploaded_at_ms = None;
-                    scale.needs_tare = false;
-                }
-                scale.container_id = container_id.clone();
-            } else if container_id.is_some() && scale.container_id == container_id {
-                scale.container_id = None;
-                scale.needs_tare = false;
-            }
+            scale.uploaded_at_ms = None;
         }
-        self.save()
     }
 
     pub fn rename(&mut self, external_id: &str, name: &str) -> Result<(), String> {
@@ -207,15 +180,17 @@ impl ScaleRegistry {
         self.save()
     }
 
-    /// Taproom containers belong to the signed-in account, so assignments are dropped on sign-out.
+    /// Taproom containers belong to the signed-in account, so a remaining choice is dropped on sign-out.
     pub fn clear_assignments(&mut self) -> Result<(), String> {
-        if self.scales.values().all(|scale| scale.container_id.is_none()) {
+        if self
+            .scales
+            .values()
+            .all(|scale| scale.container_id.is_none())
+        {
             return Ok(());
         }
         for scale in self.scales.values_mut() {
             scale.container_id = None;
-            scale.uploaded_at_ms = None;
-            scale.needs_tare = false;
         }
         self.save()
     }
@@ -271,51 +246,50 @@ mod tests {
     }
 
     #[test]
-    fn sends_assigned_weights_once_per_interval() {
+    fn sends_every_scale_once_per_interval() {
         let path = temp_path();
         let mut registry = ScaleRegistry::load(path.clone()).unwrap();
         registry.record(report("a", 20.0), 1_000).unwrap();
-        assert!(registry.due().is_empty(), "unassigned scales are not sent");
-
-        registry.assign("a", Some(KEG.to_uppercase())).unwrap();
+        registry.rename("a", "  CO2   scale ").unwrap();
         let first = registry.due();
-        assert_eq!(first.len(), 1, "the first weight after assignment is sent right away");
-        assert_eq!(first[0].container_id, KEG);
-        registry.finish(&first[0], None).unwrap();
+        assert_eq!(first.len(), 1, "a new scale is sent right away");
+        assert_eq!(first[0].name, "CO2 scale");
+        registry.finish(&first[0], true).unwrap();
 
-        registry.record(report("a", 19.5), 1_000 + UPLOAD_INTERVAL_MS - 1).unwrap();
+        registry
+            .record(report("a", 19.5), 1_000 + UPLOAD_INTERVAL_MS - 1)
+            .unwrap();
         assert!(registry.due().is_empty());
-        registry.record(report("a", 19.0), 1_000 + UPLOAD_INTERVAL_MS).unwrap();
-        let next = registry.due();
-        assert_eq!(next[0].gross_weight_kg, 19.0);
-
-        registry.finish(&next[0], Some("missing_tare")).unwrap();
-        assert!(registry.list()[0].needs_tare);
-        registry.record(report("a", 19.0), 1_000 + 3 * UPLOAD_INTERVAL_MS).unwrap();
-        let retry = registry.due();
-        registry.finish(&retry[0], Some("container_not_found")).unwrap();
-        assert_eq!(registry.list()[0].container_id, None);
+        registry.upload_all_next();
+        assert_eq!(registry.due().len(), 1);
+        registry.finish(&first[0], true).unwrap();
+        registry
+            .record(report("a", 19.0), 1_000 + UPLOAD_INTERVAL_MS)
+            .unwrap();
+        assert_eq!(registry.due()[0].gross_weight_kg, 19.0);
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     #[test]
-    fn a_container_stands_on_one_scale_and_sign_out_clears_assignments() {
+    fn a_choice_from_an_older_version_is_kept_until_batchlogg_accepts_it() {
         let path = temp_path();
+        let saved = format!(
+            r#"{{"format":"{SCALES_FORMAT}","version":1,"scales":[{{"externalId":"a","name":"KegScale","containerId":"{KEG}","latest":{{"weightKg":20.0,"temperatureC":null,"batteryV":null,"rssi":null,"atMs":1000}},"uploadedAtMs":null,"needsTare":true}}]}}"#
+        );
+        fs::write(&path, &saved).unwrap();
         let mut registry = ScaleRegistry::load(path.clone()).unwrap();
-        registry.record(report("a", 20.0), 0).unwrap();
-        registry.record(report("b", 5.0), 0).unwrap();
-        assert!(registry.assign("a", Some("keg-1".into())).is_err());
-        registry.assign("a", Some(KEG.into())).unwrap();
-        registry.assign("b", Some(KEG.into())).unwrap();
-        let scales = registry.list();
-        assert_eq!(scales[0].container_id, None);
-        assert_eq!(scales[1].container_id.as_deref(), Some(KEG));
-
-        registry.rename("b", "  CO2   scale ").unwrap();
-        registry.clear_assignments().unwrap();
+        let upload = registry.due().remove(0);
+        assert_eq!(upload.initial_container_id.as_deref(), Some(KEG));
+        registry.finish(&upload, false).unwrap();
+        assert_eq!(registry.list()[0].container_id.as_deref(), Some(KEG));
+        registry.finish(&upload, true).unwrap();
         let reloaded = ScaleRegistry::load(path.clone()).unwrap().list();
-        assert_eq!(reloaded[1].container_id, None);
-        assert_eq!(reloaded[1].name, "CO2 scale");
+        assert_eq!(reloaded[0].container_id, None);
+
+        fs::write(&path, &saved).unwrap();
+        let mut registry = ScaleRegistry::load(path.clone()).unwrap();
+        registry.clear_assignments().unwrap();
+        assert_eq!(registry.list()[0].container_id, None);
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
@@ -324,7 +298,9 @@ mod tests {
         let path = temp_path();
         let mut registry = ScaleRegistry::load(path.clone()).unwrap();
         for index in 0..MAX_SCALES {
-            registry.record(report(&format!("s{index}"), 1.0), 0).unwrap();
+            registry
+                .record(report(&format!("s{index}"), 1.0), 0)
+                .unwrap();
         }
         assert!(registry.record(report("extra", 1.0), 0).is_err());
         registry.record(report("s0", 2.0), 1).unwrap();

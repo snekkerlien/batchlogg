@@ -67,6 +67,8 @@ export default function ConnectPage() {
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-white/85">
                 <li><TranslatedText text="Tilt and Tilt Pro (Bluetooth)" /></li>
                 <li><TranslatedText text="iSpindel and GravityMon (Wi-Fi)" /></li>
+                <li><TranslatedText text="RAPT Pill and RAPT temperature controllers (RAPT Data Streams)" /></li>
+                <li><TranslatedText text="KegMaster KegScale KS-1 (Bluetooth)" /></li>
                 <li><TranslatedText text="Up to four USB or compatible RTSP cameras (BrewCam; RTSP is experimental)" /></li>
               </ul>
               <p className="mt-2 text-sm leading-6 text-white/70">
@@ -75,6 +77,9 @@ export default function ConnectPage() {
               <p className="mt-2 text-sm leading-6 text-white/70">
                 <TranslatedText text="Connect queues readings while offline and uploads them when it reconnects." />
               </p>
+              <Link href="/connect/guides" className="mt-3 inline-block text-sm font-semibold text-green-300 underline underline-offset-2 hover:text-green-200">
+                <TranslatedText text="Setup guides" />
+              </Link>
             </div>
             <div className={cardClassName}>
               <h3 className="text-lg font-semibold text-green-200">
@@ -126,12 +131,12 @@ export default function ConnectPage() {
             </li>
             <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
               <span className="mb-2 block font-semibold text-white">
-                <TranslatedText text="3. Assign each device to a batch." />
+                <TranslatedText text="3. Open a batch in Batchlogg and connect its devices." />
               </span>
             </li>
           </ol>
           <p className="mt-4 text-sm leading-6 text-white/60">
-            <TranslatedText text="Connect uploads readings only from devices assigned to a batch. Sample readings in the preview are never uploaded." />
+            <TranslatedText text="Connect sends the latest reading from every device it finds. Readings are added to a batch only after you connect the device to it in Batchlogg." />
           </p>
         </section>
 

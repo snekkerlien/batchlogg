@@ -1,0 +1,259 @@
+// Setup guides shown in Connect. The same text is on batchlogg.com/connect/guides; guides.test.mjs keeps them in step.
+export const GUIDES = {
+  "en": [
+    {
+      "id": "tilt",
+      "title": "Tilt and Tilt Pro",
+      "connection": "Bluetooth",
+      "intro": "Connect listens for the readings a Tilt broadcasts. You do not need to pair it with Windows.",
+      "steps": [
+        "Turn on Bluetooth on the PC and check that the Bluetooth card in Connect says Scanning.",
+        "Place the Tilt in the fermenter. It turns on when it floats at an angle and sleeps when it stands upright or lies on its side.",
+        "Wait about a minute. The Tilt appears under Devices, named after its color.",
+        "Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "Not showing up? Move the PC closer to the fermenter. Stainless steel shortens the Bluetooth range."
+    },
+    {
+      "id": "rapt",
+      "title": "RAPT temperature controllers",
+      "connection": "RAPT Data Stream",
+      "intro": "RAPT sends the temperature straight to Batchlogg, so the PC does not need to be on after setup. The batch graph shows the temperature over time. Batchlogg cannot change the temperature or other settings on the controller.",
+      "steps": [
+        "Check that the controller is online in RAPT Brew.",
+        "Find the RAPT card in Connect. Select Create RAPT address, then Copy RAPT address.",
+        "Sign in at brew.rapt.io. Select your profile picture, then Manage Account and My Integrations.",
+        "Under RAPT Brew Data Stream, select Create Stream and then Custom. Choose the device and paste the address from Connect.",
+        "Wait for the first reading. The device then appears on the RAPT card in Connect.",
+        "Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "Create one Data Stream for each device, all with the same address. RAPT allows only one per device, so a device that already streams to another service cannot also send to Batchlogg."
+    },
+    {
+      "id": "rapt-pill",
+      "title": "RAPT Pill",
+      "connection": "RAPT Data Stream",
+      "intro": "RAPT sends gravity and temperature straight to Batchlogg, so the PC does not need to be on after setup.",
+      "steps": [
+        "Check that RAPT Brew shows recent readings from the Pill.",
+        "Find the RAPT card in Connect. Select Create RAPT address, then Copy RAPT address.",
+        "Sign in at brew.rapt.io. Select your profile picture, then Manage Account and My Integrations.",
+        "Under RAPT Brew Data Stream, select Create Stream and then Custom. Choose the device and paste the address from Connect.",
+        "Wait for the first reading. The device then appears on the RAPT card in Connect.",
+        "Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "A Pill on Wi-Fi sends a reading every 60 minutes unless you change the interval in RAPT Brew. RAPT allows only one Data Stream per device, so a Pill that already streams to another service cannot also send to Batchlogg."
+    },
+    {
+      "id": "ispindel",
+      "title": "iSpindel",
+      "connection": "Wi-Fi",
+      "intro": "An iSpindel sends its readings straight to the PC over your local network. The field names below are from the original iSpindel firmware.",
+      "steps": [
+        "Connect the PC to the same network as the iSpindel will use. If Windows asks, allow Connect on private networks.",
+        "Find the address under Send readings to on the Wi-Fi card in Connect. It looks like http://192.168.1.20:8085/readings.",
+        "Press the reset button on the iSpindel to start its configuration portal. Join the iSpindel’s own Wi-Fi network with a phone or PC and open the configuration page.",
+        "Select your Wi-Fi network and enter its password. Then choose HTTP as Service Type.",
+        "In Server Address, enter only the numbers from the address in Connect, for example 192.168.1.20. Enter 8085 as Server Port and /readings as Path / URI.",
+        "Set Update Interval, for example 900 seconds for a reading every 15 minutes, and save.",
+        "After the first reading, the iSpindel appears under Devices. Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "If readings stop, check whether the PC has a new IP address. Reserving a fixed address for the PC in your router prevents this."
+    },
+    {
+      "id": "gravitymon",
+      "title": "GravityMon",
+      "connection": "Wi-Fi",
+      "intro": "GravityMon sends its readings straight to the PC over your local network.",
+      "steps": [
+        "Connect the PC to the same network as the GravityMon device. If Windows asks, allow Connect on private networks.",
+        "Select Copy receiver address on the Wi-Fi card in Connect.",
+        "Place the GravityMon device flat and press its reset button once to enter configuration mode. Then open its web page in a browser.",
+        "Open the HTTP Post settings under Push targets and paste the whole address as HTTP URL. Keep the default iSpindel data format.",
+        "Save the settings and return the device to normal use.",
+        "After the first reading, the device appears under Devices. Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "If readings stop, check whether the PC has a new IP address. Reserving a fixed address for the PC in your router prevents this."
+    },
+    {
+      "id": "brewfather-stream",
+      "title": "Devices with Brewfather Custom Stream",
+      "connection": "Wi-Fi",
+      "intro": "Some other hydrometers and bridges can send Brewfather Custom Stream data. They work with Connect if you can change the address they send to.",
+      "steps": [
+        "Copy the Brewfather Custom Stream URL from the Wi-Fi card in Connect.",
+        "In the device settings, replace the Brewfather address with the URL from Connect.",
+        "Save and wait for the next reading. Then open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "The device must send gravity. Temperature is optional. Connect keeps at most one reading every 15 minutes from each device."
+    },
+    {
+      "id": "kegscale",
+      "title": "KegMaster KegScale KS-1",
+      "connection": "Bluetooth",
+      "intro": "The scale updates the level of a keg or gas cylinder in your Taproom. It does not need to be paired with Windows.",
+      "steps": [
+        "Add the keg or gas cylinder in the Taproom and fill in Empty weight (kg). The weight is often stamped on the container.",
+        "Hold the power button on the scale until it plays a tune. Then place the keg or gas cylinder on it.",
+        "Wait up to a minute for the scale to appear under Keg scales in Connect.",
+        "Open the keg or gas cylinder in the Taproom and choose the scale under Keg scale."
+      ],
+      "help": "Not showing up? Press the function button on the scale briefly. It then broadcasts every second, which makes it easier to find."
+    },
+    {
+      "id": "usb-camera",
+      "title": "USB camera",
+      "connection": "BrewCam",
+      "intro": "Show live video from the brewery on the batch page. Connect can use up to four cameras at the same time.",
+      "steps": [
+        "Plug the camera into the PC and close other apps that use it.",
+        "Choose the camera on the BrewCam card in Connect and select Start camera. Allow camera access if Windows asks.",
+        "Select Share with Batchlogg.",
+        "Open the batch in Batchlogg, select Choose a camera and choose it there."
+      ],
+      "help": "Two people can watch each camera at the same time. Video is never stored or recorded."
+    },
+    {
+      "id": "wifi-camera",
+      "title": "Wi-Fi camera (experimental)",
+      "connection": "BrewCam",
+      "intro": "Connect can open cameras that offer an RTSP stream with H.264 video on your local network. Not all cameras work.",
+      "steps": [
+        "Turn on RTSP in the camera’s own app and find its RTSP address in the camera’s manual or settings. Choose H.264 video if you can.",
+        "On the BrewCam card in Connect, choose Wi-Fi camera (RTSP, experimental) as the camera.",
+        "Enter the RTSP address without a username or password. It must start with the camera’s local IP address, for example rtsp://192.168.1.50:554/stream.",
+        "Enter the camera’s username and password in their own fields if it uses them. Then select Start camera.",
+        "Select Share with Batchlogg. Then open the batch in Batchlogg, select Choose a camera and choose it there."
+      ],
+      "help": "Find ONVIF devices can help you find the camera’s IP address, but it does not show the RTSP address."
+    }
+  ],
+  "nb": [
+    {
+      "id": "tilt",
+      "title": "Tilt og Tilt Pro",
+      "connection": "Bluetooth",
+      "intro": "Connect lytter etter målingene som Tilt sender ut. Du trenger ikke å pare den med Windows.",
+      "steps": [
+        "Slå på Bluetooth på PC-en, og sjekk at det står Skanner på Bluetooth-kortet i Connect.",
+        "Legg Tilt i gjæringskaret. Den slår seg på når den flyter på skrå, og går i dvale når den står rett opp eller ligger på siden.",
+        "Vent omtrent ett minutt. Tilt vises under Enheter med navn etter fargen sin.",
+        "Åpne batchen i Batchlogg, velg Koble til en enhet, og velg enheten der."
+      ],
+      "help": "Vises den ikke? Flytt PC-en nærmere gjæringskaret. Rustfritt stål gir kortere Bluetooth-rekkevidde."
+    },
+    {
+      "id": "rapt",
+      "title": "RAPT-temperaturkontrollere",
+      "connection": "RAPT Data Stream",
+      "intro": "RAPT sender temperaturen rett til Batchlogg, så PC-en trenger ikke å stå på etter oppsettet. Grafen på batchen viser temperaturen over tid. Batchlogg kan ikke endre temperaturen eller andre innstillinger på kontrolleren.",
+      "steps": [
+        "Sjekk at kontrolleren er tilkoblet i RAPT Brew.",
+        "Finn RAPT-kortet i Connect. Velg Opprett RAPT-adresse, og deretter Kopier RAPT-adressen.",
+        "Logg inn på brew.rapt.io. Velg profilbildet ditt, deretter Manage Account og My Integrations.",
+        "Velg Create Stream under RAPT Brew Data Stream, og deretter Custom. Velg enheten, og lim inn adressen fra Connect.",
+        "Vent på den første målingen. Enheten vises deretter på RAPT-kortet i Connect.",
+        "Åpne batchen i Batchlogg, velg Koble til en enhet, og velg enheten der."
+      ],
+      "help": "Opprett én Data Stream for hver enhet, alle med samme adresse. RAPT tillater bare én per enhet, så en enhet som allerede sender til en annen tjeneste, kan ikke også sende til Batchlogg."
+    },
+    {
+      "id": "rapt-pill",
+      "title": "RAPT Pill",
+      "connection": "RAPT Data Stream",
+      "intro": "RAPT sender SG og temperatur rett til Batchlogg, så PC-en trenger ikke å stå på etter oppsettet.",
+      "steps": [
+        "Sjekk at RAPT Brew viser nye målinger fra Pill-en.",
+        "Finn RAPT-kortet i Connect. Velg Opprett RAPT-adresse, og deretter Kopier RAPT-adressen.",
+        "Logg inn på brew.rapt.io. Velg profilbildet ditt, deretter Manage Account og My Integrations.",
+        "Velg Create Stream under RAPT Brew Data Stream, og deretter Custom. Velg enheten, og lim inn adressen fra Connect.",
+        "Vent på den første målingen. Enheten vises deretter på RAPT-kortet i Connect.",
+        "Åpne batchen i Batchlogg, velg Koble til en enhet, og velg enheten der."
+      ],
+      "help": "En Pill på Wi-Fi sender en måling hvert 60. minutt, med mindre du endrer intervallet i RAPT Brew. RAPT tillater bare én Data Stream per enhet, så en Pill som allerede sender til en annen tjeneste, kan ikke også sende til Batchlogg."
+    },
+    {
+      "id": "ispindel",
+      "title": "iSpindel",
+      "connection": "Wi-Fi",
+      "intro": "En iSpindel sender målingene rett til PC-en over lokalnettverket. Feltnavnene nedenfor er fra den originale iSpindel-fastvaren.",
+      "steps": [
+        "Koble PC-en til det samme nettverket som iSpindel skal bruke. Hvis Windows spør, må du tillate Connect på private nettverk.",
+        "Finn adressen under Send målinger til på Wi-Fi-kortet i Connect. Den ser slik ut: http://192.168.1.20:8085/readings.",
+        "Trykk på reset-knappen på iSpindel for å starte oppsettsportalen. Koble en telefon eller PC til iSpindel sitt eget Wi-Fi-nettverk, og åpne oppsettssiden.",
+        "Velg Wi-Fi-nettverket ditt, og skriv inn passordet. Velg deretter HTTP som Service Type.",
+        "Skriv bare inn tallene fra adressen i Connect i Server Address, for eksempel 192.168.1.20. Skriv 8085 i Server Port og /readings i Path / URI.",
+        "Angi Update Interval, for eksempel 900 sekunder for en måling hvert 15. minutt, og lagre.",
+        "Etter den første målingen vises iSpindel under Enheter. Åpne batchen i Batchlogg, velg Koble til en enhet, og velg den der."
+      ],
+      "help": "Hvis målingene stopper, bør du sjekke om PC-en har fått en ny IP-adresse. Du unngår dette ved å reservere en fast adresse til PC-en i ruteren."
+    },
+    {
+      "id": "gravitymon",
+      "title": "GravityMon",
+      "connection": "Wi-Fi",
+      "intro": "GravityMon sender målingene rett til PC-en over lokalnettverket.",
+      "steps": [
+        "Koble PC-en til det samme nettverket som GravityMon-enheten. Hvis Windows spør, må du tillate Connect på private nettverk.",
+        "Velg Kopier mottakeradressen på Wi-Fi-kortet i Connect.",
+        "Legg GravityMon-enheten flatt, og trykk én gang på reset-knappen for å starte oppsettsmodus. Åpne deretter nettsiden dens i en nettleser.",
+        "Åpne HTTP Post-innstillingene under Push targets, og lim inn hele adressen i HTTP URL. Behold standardformatet for iSpindel-data.",
+        "Lagre innstillingene, og ta enheten i vanlig bruk igjen.",
+        "Etter den første målingen vises enheten under Enheter. Åpne batchen i Batchlogg, velg Koble til en enhet, og velg den der."
+      ],
+      "help": "Hvis målingene stopper, bør du sjekke om PC-en har fått en ny IP-adresse. Du unngår dette ved å reservere en fast adresse til PC-en i ruteren."
+    },
+    {
+      "id": "brewfather-stream",
+      "title": "Enheter med Brewfather Custom Stream",
+      "connection": "Wi-Fi",
+      "intro": "Noen andre hydrometre og broer kan sende data i formatet Brewfather Custom Stream. De fungerer med Connect hvis du kan endre adressen de sender til.",
+      "steps": [
+        "Kopier URL for Brewfather Custom Stream fra Wi-Fi-kortet i Connect.",
+        "Bytt ut Brewfather-adressen med adressen fra Connect i innstillingene på enheten.",
+        "Lagre, og vent på neste måling. Åpne deretter batchen i Batchlogg, velg Koble til en enhet, og velg den der."
+      ],
+      "help": "Enheten må sende SG. Temperatur er valgfritt. Connect beholder høyst én måling hvert 15. minutt fra hver enhet."
+    },
+    {
+      "id": "kegscale",
+      "title": "KegMaster KegScale KS-1",
+      "connection": "Bluetooth",
+      "intro": "Vekten oppdaterer nivået på et fat eller en gassflaske i Taproom. Den trenger ikke å pares med Windows.",
+      "steps": [
+        "Legg til fatet eller gassflasken i Taproom, og fyll inn Egenvekt (kg). Vekten er ofte stemplet på beholderen.",
+        "Hold inne av/på-knappen på vekten til den spiller en melodi. Sett deretter fatet eller gassflasken på den.",
+        "Vent opptil ett minutt til vekten vises under Fatvekter i Connect.",
+        "Åpne fatet eller gassflasken i Taproom, og velg vekten under Fatvekt."
+      ],
+      "help": "Vises den ikke? Trykk kort på funksjonsknappen på vekten. Da sender den hvert sekund og er lettere å finne."
+    },
+    {
+      "id": "usb-camera",
+      "title": "USB-kamera",
+      "connection": "BrewCam",
+      "intro": "Vis direktevideo fra bryggeriet på batchsiden. Connect kan bruke opptil fire kameraer samtidig.",
+      "steps": [
+        "Koble kameraet til PC-en, og lukk andre apper som bruker det.",
+        "Velg kameraet på BrewCam-kortet i Connect, og velg Start kamera. Gi tilgang til kameraet hvis Windows spør.",
+        "Velg Del med Batchlogg.",
+        "Åpne batchen i Batchlogg, velg Velg et kamera, og velg kameraet der."
+      ],
+      "help": "To personer kan se på hvert kamera samtidig. Video blir aldri lagret eller tatt opp."
+    },
+    {
+      "id": "wifi-camera",
+      "title": "Wi-Fi-kamera (eksperimentelt)",
+      "connection": "BrewCam",
+      "intro": "Connect kan åpne kameraer som tilbyr en RTSP-strøm med H.264-video på lokalnettverket. Ikke alle kameraer fungerer.",
+      "steps": [
+        "Slå på RTSP i kameraets egen app, og finn RTSP-adressen i bruksanvisningen eller innstillingene til kameraet. Velg H.264-video hvis du kan.",
+        "Velg Wi-Fi-kamera (RTSP, eksperimentelt) som kamera på BrewCam-kortet i Connect.",
+        "Skriv inn RTSP-adressen uten brukernavn eller passord. Den må bruke kameraets lokale IP-adresse, for eksempel rtsp://192.168.1.50:554/stream.",
+        "Skriv inn brukernavnet og passordet til kameraet i egne felt hvis det bruker det. Velg deretter Start kamera.",
+        "Velg Del med Batchlogg. Åpne deretter batchen i Batchlogg, velg Velg et kamera, og velg kameraet der."
+      ],
+      "help": "Finn ONVIF-enheter kan hjelpe deg med å finne IP-adressen til kameraet, men viser ikke RTSP-adressen."
+    }
+  ]
+};

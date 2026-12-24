@@ -80,32 +80,79 @@
       <header class="topbar">
         <div class="brand">
           <img src="./assets/batchlogg-logo.png" alt="" class="logo" />
-          <p class="brand-name" data-i18n="appTitle"></p>
-          <span class="badge badge-preview" data-i18n="previewBadge"></span>
+          <p class="brand-title">
+            <span class="brand-name" data-i18n="appTitle"></span>
+            <span id="app-version" class="app-version" hidden></span>
+          </p>
         </div>
-        <div class="topbar-actions">
-          <span id="signed-in-as" class="muted account"></span>
-          <label class="language">
-            <span data-i18n="languageLabel"></span>
-            <select id="language">
-              <option value="en">English</option>
-              <option value="nb">Norsk</option>
-            </select>
-          </label>
-          <button id="open-settings" type="button" class="button-secondary" data-i18n="settingsTitle"></button>
-          <button id="logout" type="button" class="button-secondary" data-i18n="logout"></button>
+        <div id="account" class="account">
+          <button id="account-toggle" type="button" class="account-toggle" aria-expanded="false" aria-controls="account-menu" data-i18n-aria-label="accountMenu">
+            <img id="account-avatar" class="account-avatar" alt="" width="44" height="44" />
+            <svg class="account-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+          </button>
+          <div id="account-menu" class="account-menu" hidden>
+            <p id="signed-in-as" class="account-email"></p>
+            <label class="language">
+              <span data-i18n="languageLabel"></span>
+              <select id="language">
+                <option value="en">English</option>
+                <option value="nb">Norsk</option>
+              </select>
+            </label>
+            <button id="open-settings" type="button" class="account-menu-item" data-i18n="settingsTitle"></button>
+            <button id="logout" type="button" class="account-menu-item" data-i18n="logout"></button>
+          </div>
         </div>
       </header>
 
       <main class="dashboard">
-        <p id="dashboard-notice" class="notice" role="note" data-i18n="previewNotice"></p>
+        <p id="dashboard-notice" class="notice" role="note" data-preview-only data-i18n="previewNotice"></p>
         <div id="update-banner" class="notice update-notice" hidden>
           <p id="update-message" role="status" aria-live="polite"></p>
           <button id="install-update" type="button" class="button-secondary"></button>
         </div>
 
+        <div id="connection-alert" class="notice connection-alert" hidden>
+          <p id="connection-alert-message" role="status" aria-live="polite"></p>
+          <button id="show-connections" type="button" class="button-secondary" data-i18n="showConnections"></button>
+        </div>
+
+        <section aria-labelledby="devices-title">
+          <div class="section-head">
+            <h2 id="devices-title" class="section-title" tabindex="-1" data-i18n="devicesTitle"></h2>
+            <div class="section-actions">
+              <span id="devices-count" class="muted"></span>
+              <button id="toggle-sample-data" class="text-button" type="button" data-preview-only></button>
+            </div>
+          </div>
+          <div id="filters" class="filters" role="group" aria-labelledby="devices-title"></div>
+          <article id="empty-devices" class="card empty-state" hidden>
+            <h3 data-i18n="emptyDevicesTitle"></h3>
+            <p class="muted" data-i18n="emptyDevicesBody"></p>
+            <p class="muted" data-i18n="emptyDevicesHelp"></p>
+            <button type="button" class="button-secondary" data-guide="" data-i18n="guidesTitle"></button>
+          </article>
+          <ul id="devices" class="devices"></ul>
+        </section>
+
+        <section id="keg-scales-section" aria-labelledby="keg-scales-title" hidden>
+          <div class="section-head">
+            <h2 id="keg-scales-title" class="section-title" data-i18n="kegScalesTitle"></h2>
+            <div class="section-actions">
+              <span id="keg-scales-count" class="muted"></span>
+            </div>
+          </div>
+          <article id="keg-scales-empty" class="card empty-state" hidden>
+            <p class="muted" data-i18n="kegScalesEmpty"></p>
+          </article>
+          <ul id="keg-scales" class="devices"></ul>
+        </section>
+
         <section aria-labelledby="connections-title">
-          <h2 id="connections-title" class="section-title" tabindex="-1" data-i18n="connectionsTitle"></h2>
+          <div class="section-head connections-head">
+            <h2 id="connections-title" tabindex="-1" data-i18n="connectionsTitle"></h2>
+            <button id="open-guides" type="button" class="button-secondary" data-guide="" data-i18n="guidesTitle"></button>
+          </div>
           <div class="connections">
             <article class="card">
               <div class="card-head">
@@ -116,21 +163,36 @@
               <p id="bluetooth-error" class="hint sync-error" role="status" aria-live="polite"></p>
               <button id="restart-bluetooth" class="button-secondary" type="button" hidden data-i18n="bluetoothRetry"></button>
             </article>
-            <article id="rapt-card" class="card" hidden>
+            <article id="rapt-card" class="card">
               <div class="card-head">
                 <h3 data-i18n="raptTitle"></h3>
-                <span id="rapt-status" class="badge badge-idle"></span>
               </div>
               <p class="muted" data-i18n="raptDescription"></p>
-              <p class="hint" data-i18n="raptFreshnessNote"></p>
-              <p id="rapt-error" class="hint sync-error" role="status" aria-live="polite" hidden></p>
-              <p id="rapt-sync-error" class="hint sync-error" role="status" aria-live="polite" hidden></p>
-              <ul id="rapt-controllers" class="devices"></ul>
-              <div class="modal-actions">
-                <button id="rapt-open-settings" class="button-secondary" type="button" data-i18n="raptManage"></button>
-                <button id="rapt-refresh" class="button-secondary" type="button" data-i18n="raptRefresh" hidden></button>
-                <button id="rapt-disconnect" class="text-button" type="button" data-i18n="raptDisconnect" hidden></button>
+              <button type="button" class="text-button" data-guide="rapt-pill" data-i18n="raptGuide"></button>
+              <p id="rapt-error" class="hint sync-error" role="alert"></p>
+              <button id="rapt-create" class="button-secondary" type="button" data-i18n="raptCreate"></button>
+              <div id="rapt-setup" class="rapt-setup" hidden>
+                <p class="address-label" data-i18n="raptAddressLabel"></p>
+                <code id="rapt-address" class="address"></code>
+                <p class="hint" data-i18n="raptAddressHint"></p>
+                <button id="rapt-copy" class="button-secondary" type="button" data-i18n="raptCopy"></button>
+                <p id="rapt-problem" class="hint sync-error" hidden></p>
+                <p id="rapt-last" class="hint"></p>
+                <ul id="rapt-devices" class="brewcam-slots"></ul>
+                <div id="rapt-manage" class="modal-actions">
+                  <button id="rapt-replace" class="text-button" type="button" data-i18n="raptReplace"></button>
+                  <button id="rapt-delete" class="text-button" type="button" data-i18n="raptDelete"></button>
+                </div>
+                <div id="rapt-confirm" class="rapt-setup" hidden>
+                  <p id="rapt-confirm-text" class="hint" role="status"></p>
+                  <div class="modal-actions">
+                    <button id="rapt-confirm-cancel" class="button-secondary" type="button" data-i18n="cancel"></button>
+                    <button id="rapt-confirm-ok" class="button-secondary" type="button"></button>
+                  </div>
+                </div>
               </div>
+              <button id="rapt-refresh" class="button-secondary" type="button" data-i18n="raptRefresh" hidden></button>
+              <p id="rapt-status" class="hint" role="status" aria-live="polite"></p>
             </article>
             <article id="brewcam-card" class="card">
               <div class="card-head">
@@ -139,7 +201,8 @@
               </div>
               <p class="muted" data-i18n="brewcamDescription"></p>
               <p class="hint" data-i18n="brewcamPrivacy"></p>
-              <ul id="brewcam-slots" class="brewcam-slots"></ul>
+              <div id="brewcam-tabs" class="brewcam-tabs" role="tablist" hidden></div>
+              <div id="brewcam-slots" class="brewcam-slots"></div>
               <button id="brewcam-add" class="button-secondary" type="button" aria-describedby="brewcam-limit"></button>
               <p id="brewcam-limit" class="hint"></p>
               <div data-desktop-only hidden>
@@ -164,31 +227,11 @@
               <p class="address-label" data-i18n="brewfatherAddressLabel"></p>
               <code id="brewfather-address" class="address">http://192.168.1.20:8085/stream?id=local</code>
               <p class="hint" data-i18n="brewfatherAddressHint"></p>
-              <button id="open-wifi-guide" class="text-button" type="button" aria-expanded="false" aria-controls="wifi-guide" data-i18n="wifiGuideButton"></button>
+              <button type="button" class="text-button" data-guide="" data-i18n="wifiGuideButton"></button>
               <button id="simulate-wifi-reading" class="button-secondary" type="button" data-preview-only data-i18n="simulateWifiReading"></button>
               <p id="simulation-status" class="hint" role="status" aria-live="polite"></p>
             </article>
           </div>
-          <article id="wifi-guide" class="card wifi-guide" hidden>
-            <h3 data-i18n="wifiGuideTitle"></h3>
-            <ol>
-              <li data-i18n="wifiStepOne"></li>
-              <li data-i18n="wifiStepTwo"></li>
-              <li data-i18n="wifiStepThree"></li>
-              <li data-i18n="wifiStepFour"></li>
-            </ol>
-            <p id="wifi-guide-note" class="hint" data-i18n="wifiGuideNote"></p>
-          </article>
-        </section>
-
-        <section class="card" aria-labelledby="supported-devices-title">
-          <h2 id="supported-devices-title" data-i18n="supportedDevicesTitle"></h2>
-          <ul class="supported-devices">
-            <li data-i18n="supportedBluetoothDevices"></li>
-            <li data-i18n="supportedWifiDevices"></li>
-            <li data-i18n="supportedCameras"></li>
-          </ul>
-          <p class="hint" data-i18n="supportedStreamFormat"></p>
         </section>
 
         <section class="card sync-card" aria-labelledby="sync-title">
@@ -203,36 +246,6 @@
           <p id="sync-note" class="hint" data-i18n="syncPreviewNote"></p>
           <p id="sync-error" class="hint sync-error" role="status" aria-live="polite"></p>
           <button id="toggle-sync" class="button-secondary sync-toggle" type="button"></button>
-        </section>
-
-        <section aria-labelledby="devices-title">
-          <div class="section-head">
-            <h2 id="devices-title" class="section-title" data-i18n="devicesTitle"></h2>
-            <div class="section-actions">
-              <span id="devices-count" class="muted"></span>
-              <button id="toggle-sample-data" class="text-button" type="button" data-preview-only></button>
-            </div>
-          </div>
-          <div id="filters" class="filters" role="group" aria-labelledby="devices-title"></div>
-          <article id="empty-devices" class="card empty-state" hidden>
-            <h3 data-i18n="emptyDevicesTitle"></h3>
-            <p class="muted" data-i18n="emptyDevicesBody"></p>
-            <p class="muted" data-i18n="emptyDevicesHelp"></p>
-          </article>
-          <ul id="devices" class="devices"></ul>
-        </section>
-
-        <section id="keg-scales-section" aria-labelledby="keg-scales-title" hidden>
-          <div class="section-head">
-            <h2 id="keg-scales-title" class="section-title" data-i18n="kegScalesTitle"></h2>
-            <div class="section-actions">
-              <span id="keg-scales-count" class="muted"></span>
-            </div>
-          </div>
-          <article id="keg-scales-empty" class="card empty-state" hidden>
-            <p class="muted" data-i18n="kegScalesEmpty"></p>
-          </article>
-          <ul id="keg-scales" class="devices"></ul>
         </section>
 
         <p class="footer muted" data-i18n="footer"></p>
@@ -261,6 +274,16 @@
         </div>
       </form>
     </dialog>
+    <dialog id="guides-dialog" class="modal" aria-labelledby="guides-title">
+      <div class="modal-content">
+        <div class="card-head">
+          <h2 id="guides-title" tabindex="-1"></h2>
+          <button id="close-guides" class="button-secondary" type="button" data-i18n-aria-label="closeDialog" aria-label="Close">×</button>
+        </div>
+        <button id="guides-back" class="text-button" type="button" data-i18n="guidesBack"></button>
+        <div id="guides-body" class="guide"></div>
+      </div>
+    </dialog>
     <dialog id="settings-dialog" class="modal">
       <form id="settings-form" class="modal-content">
         <div class="card-head">
@@ -283,20 +306,6 @@
         </label>
         <label class="setting-toggle"><input id="start-with-windows" type="checkbox" /><span data-i18n="startWithWindows"></span></label>
         <label class="setting-toggle"><input id="minimize-to-tray" type="checkbox" /><span data-i18n="minimizeToTray"></span></label>
-        <div class="rapt-settings" data-desktop-only hidden>
-          <h3 data-i18n="raptAccountTitle"></h3>
-          <p class="hint" data-i18n="raptCredentialPrivacy"></p>
-          <label class="assign">
-            <span data-i18n="raptUsername"></span>
-            <input id="rapt-username" type="text" autocomplete="username" maxlength="160" />
-          </label>
-          <label class="assign">
-            <span data-i18n="raptApiSecret"></span>
-            <input id="rapt-api-secret" type="password" autocomplete="new-password" maxlength="500" />
-          </label>
-          <p id="rapt-settings-error" class="auth-error" role="alert" hidden></p>
-          <button id="rapt-connect" class="button-secondary" type="button" data-i18n="raptConnect"></button>
-        </div>
         <p class="hint" data-preview-only data-i18n="settingsPreviewNote"></p>
         <p id="settings-error" class="auth-error" role="alert" hidden></p>
         <div class="modal-actions">

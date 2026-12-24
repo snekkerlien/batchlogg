@@ -18,12 +18,13 @@ async function loadAccount(
 ) {
   const { data, error } = await serviceRole
     .from("profiles")
-    .select("username, theme_accent_color")
+    .select("username, avatar_url, theme_accent_color")
     .eq("id", userId)
     .maybeSingle();
   if (error) console.error("Could not load Connect account profile", error);
   return {
     username: typeof data?.username === "string" ? data.username : null,
+    avatarUrl: typeof data?.avatar_url === "string" ? data.avatar_url : null,
     accentColor: isAccentColor(data?.theme_accent_color)
       ? data.theme_accent_color.toLowerCase()
       : DEFAULT_ACCENT_COLOR,

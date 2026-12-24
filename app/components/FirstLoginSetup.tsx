@@ -422,7 +422,7 @@ export default function FirstLoginSetup() {
                 <span>
                   <span className="block font-medium">{t("Enable Brewing Academy")}</span>
                   <span className="text-sm text-white/60">
-                    {t("Add brewing learning challenges under More tools in the navigation menu.")}
+                    {t("Add brewing learning challenges under Community in the navigation menu.")}
                   </span>
                 </span>
               </label>

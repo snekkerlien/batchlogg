@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { premiumGateResponse } from "@/lib/auth/plan";
+import { loadColdCrashEntries } from "@/lib/calendar/coldCrash";
+import { loadDryHopEntries } from "@/lib/calendar/dryHops";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -142,16 +144,19 @@ export async function GET() {
     { rows: batches, error: batchesError },
     { rows: reminders, error: remindersError },
     { rows: customEvents, error: customEventsError },
+    { entries: dryHops, error: dryHopsError },
+    { entries: coldCrashes, error: coldCrashesError },
   ] = await Promise.all([
       loadAllBatches(serviceRole, user.id),
       loadUpcomingReminders(serviceRole, user.id, new Date().toISOString()),
       loadAllCalendarEvents(serviceRole, user.id),
+      loadDryHopEntries(serviceRole, user.id),
+      loadColdCrashEntries(serviceRole, user.id),
   ]);
-  if (batchesError || remindersError || customEventsError) {
-    console.error(
-      "Could not load calendar export data",
-      batchesError || remindersError || customEventsError
-    );
+  const loadError =
+    batchesError || remindersError || customEventsError || dryHopsError || coldCrashesError;
+  if (loadError) {
+    console.error("Could not load calendar export data", loadError);
     return NextResponse.json({ error: "Could not export calendar" }, { status: 500 });
   }
 
@@ -184,6 +189,41 @@ export async function GET() {
         start,
         false,
         `${appUrl}/calendar`
+      )
+    );
+  }
+  for (const entry of dryHops) {
+    const start = formatAllDay(entry.date);
+    if (!start) continue;
+    lines.push(
+      ...eventLines(
+        `dryhop-${entry.id.replaceAll(":", "-")}`,
+        `${entry.batch_name}: ${entry.kind === "done" ? "Dry hopping done" : entry.added ? "Dry hops added" : "Add dry hops"}`,
+        start,
+        true,
+        entry.kar_id ? `${appUrl}/kar/${encodeURIComponent(entry.kar_id)}` : `${appUrl}/calendar`,
+        entry.hops
+          .map((hop) => (hop.amount === null ? hop.name : `${hop.name} ${hop.amount} g`))
+          .join("\n")
+      )
+    );
+  }
+  for (const entry of coldCrashes) {
+    const start = formatAllDay(entry.date);
+    if (!start) continue;
+    lines.push(
+      ...eventLines(
+        `coldcrash-${entry.id.replaceAll(":", "-")}`,
+        `${entry.batch_name}: ${entry.kind === "done" ? "Cold crash done" : entry.completed ? "Cold crash started" : "Start cold crash"}`,
+        start,
+        true,
+        entry.kar_id ? `${appUrl}/kar/${encodeURIComponent(entry.kar_id)}` : `${appUrl}/calendar`,
+        [
+          entry.temperature === null ? null : `${entry.temperature} °C`,
+          entry.kind === "start" && !entry.completed ? "Check that the gravity is stable first." : null,
+        ]
+          .filter(Boolean)
+          .join("\n")
       )
     );
   }

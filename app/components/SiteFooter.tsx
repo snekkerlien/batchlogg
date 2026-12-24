@@ -11,6 +11,9 @@ export default function SiteFooter() {
         <Link href="/connect" className="underline hover:text-white">
           <TranslatedText text="Batchlogg Connect" />
         </Link>
+        <Link href="/download-app" className="underline hover:text-white">
+          <TranslatedText text="Download desktop app" />
+        </Link>
         <Link href="/faq" className="underline hover:text-white">
           <TranslatedText text="FAQ" />
         </Link>

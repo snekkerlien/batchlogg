@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { createPortal } from "react-dom";
 
 const COLORS = ["#4ade80", "#facc15", "#fb923c", "#38bdf8", "#f472b6", "#a3e635"];
 
@@ -17,8 +18,9 @@ export function Confetti({ burstId, pieces = 60 }: { burstId: number; pieces?: n
     })),
     [burstId, pieces]
   );
-  return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-50 overflow-hidden">
+  // The page card is blurred, which makes "fixed" children fill the card instead of the screen.
+  return createPortal(
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[80] overflow-hidden">
       {items.map((item) => (
         <span
           key={item.key}
@@ -33,14 +35,15 @@ export function Confetti({ burstId, pieces = 60 }: { burstId: number; pieces?: n
           }}
         />
       ))}
-    </div>
+    </div>,
+    document.body
   );
 }
 
 export type Toast = { id: string; icon: string; text: string };
 
 export function ToastStack({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: string) => void }) {
-  return (
+  return createPortal(
     <div className="pointer-events-none fixed bottom-28 right-4 z-50 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2 lg:bottom-4" role="status" aria-live="polite">
       {toasts.map((toast) => (
         <button
@@ -53,6 +56,7 @@ export function ToastStack({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: 
           <span className="flex-1">{toast.text}</span>
         </button>
       ))}
-    </div>
+    </div>,
+    document.body
   );
 }

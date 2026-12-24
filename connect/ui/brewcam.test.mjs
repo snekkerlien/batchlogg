@@ -21,7 +21,7 @@ class Element {
 async function setup(t, respond) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const elements = new Map(
-    ["#brewcam-slots", "#brewcam-add", "#brewcam-limit", "#brewcam-status"]
+    ["#brewcam-slots", "#brewcam-tabs", "#brewcam-add", "#brewcam-limit", "#brewcam-status"]
       .map((selector) => [selector, new Element()])
   );
   const track = new Element();
@@ -74,27 +74,28 @@ async function setup(t, respond) {
   createBrewCam({
     root: { querySelector: (selector) => elements.get(selector) },
     t: (key) => key,
-    getBatches: () => [{ id: "batch", name: "Batch" }],
-    invoke: async (command) => {
+    installId: "install",
+    invoke: async (command, args) => {
+      if (command === "brewcam_cameras") return { cameras: [] };
       calls.push(command);
       if (command === "brewcam_start") return "share";
-      return respond(command);
+      const result = await respond(command, args);
+      return command === "brewcam_offer" ? { batchName: "Batch", ...result } : result;
     },
   });
-  const [, , , , , batch, , previewActions, , shareActions, status] =
+  const [, , , , , previewActions, , batchStatus, shareActions, status] =
     elements.get("#brewcam-slots").children[0].children;
   await previewActions.children[0].events.click();
-  batch.value = "batch";
-  batch.events.change();
+  await settle();
   await shareActions.children[0].events.click();
-  return { calls, peers, status };
+  return { batchStatus, calls, peers, status };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-function setupNetwork(t, startBridge) {
+function setupNetwork(t, startBridge, cameras = () => ({ cameras: [] })) {
   const elements = new Map(
-    ["#brewcam-slots", "#brewcam-add", "#brewcam-limit", "#brewcam-status"]
+    ["#brewcam-slots", "#brewcam-tabs", "#brewcam-add", "#brewcam-limit", "#brewcam-status"]
       .map((selector) => [selector, new Element()])
   );
   const track = new Element();
@@ -125,9 +126,10 @@ function setupNetwork(t, startBridge) {
   createBrewCam({
     root: { querySelector: (selector) => elements.get(selector) },
     t: (key) => key,
-    getBatches: () => [{ id: "batch", name: "Batch" }],
+    installId: "install",
     networkCameras: true,
     invoke: async (command, args) => {
+      if (command === "brewcam_cameras") return cameras();
       calls.push({ command, args });
       if (command === "start_camera_bridge") return startBridge();
       if (command === "camera_bridge_offer") return "test-answer";
@@ -135,7 +137,7 @@ function setupNetwork(t, startBridge) {
       if (command === "brewcam_offer") return {};
     },
   });
-  const [, , camera, fields, , batch, video, buttons, , shareButtons] =
+  const [, , camera, fields, video, buttons, , batchStatus, shareButtons] =
     elements.get("#brewcam-slots").children[0].children;
   const [, , address, , username, , password] = fields.children;
   camera.value = "__network_camera__";
@@ -143,7 +145,7 @@ function setupNetwork(t, startBridge) {
   address.value = "rtsp://192.168.1.5/live";
   username.value = "camera-user";
   password.value = "camera-password";
-  return { batch, buttons, calls, password, peers, shareButtons, track, video };
+  return { batchStatus, buttons, calls, password, peers, shareButtons, track, video };
 }
 
 test("network camera preview negotiates locally and stops its bridge", async (t) => {
@@ -174,14 +176,93 @@ test("cancelling while a bridge starts stops the eventual bridge", async (t) => 
   assert.equal(calls[1].args.id, "late-bridge");
 });
 
-test("a network camera can be shared with a batch and stopped", async (t) => {
-  const { batch, buttons, calls, shareButtons } =
-    setupNetwork(t, async () => ({ id: "bridge" }));
+test("a network camera can be shared and stopped, and keeps the same key without revealing its address", async (t) => {
+  const keys = [];
+  for (let run = 0; run < 2; run += 1) {
+    const { buttons, calls, shareButtons } = setupNetwork(t, async () => ({ id: "bridge" }));
+    await buttons.children[0].events.click();
+    await settle();
+    await shareButtons.children[0].events.click();
+    const { args } = calls.find((call) => call.command === "brewcam_start");
+    assert.match(args.cameraKey, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    assert.deepEqual(Object.keys(args), ["cameraName", "cameraKey"]);
+    assert.doesNotMatch(JSON.stringify(args), /192\.168/);
+    keys.push(args.cameraKey);
+    shareButtons.children[1].events.click();
+  }
+  assert.equal(keys[0], keys[1]);
+});
+
+test("a camera is not shared before it is known which batch would show it", async (t) => {
+  let answer = () => { throw "offline"; };
+  const { batchStatus, buttons, calls, shareButtons } =
+    setupNetwork(t, async () => ({ id: "bridge" }), () => answer());
   await buttons.children[0].events.click();
-  batch.value = "batch";
-  batch.events.change();
+  await settle();
+  assert.equal(shareButtons.children[0].disabled, true);
+  assert.equal(batchStatus.textContent, "brewcamBatchUnknown");
   await shareButtons.children[0].events.click();
-  assert.ok(calls.some((call) => call.command === "brewcam_start" && call.args.batchId === "batch"));
+  assert.equal(calls.some((call) => call.command === "brewcam_start"), false);
+});
+
+test("two viewers have their own connections, and a lost one gives its place back", async (t) => {
+  const released = [];
+  let viewers = [{ viewerId: "first", offer: {} }];
+  const { calls, peers, status } = await setup(t, (command, args) => {
+    if (command === "brewcam_offer") return { viewers };
+    if (command === "brewcam_release_viewer") released.push(args.viewerId);
+  });
+  const connect = (peer) => {
+    peer.connectionState = "connected";
+    peer.onconnectionstatechange();
+  };
+  await settle();
+  connect(peers[0]);
+  viewers = [{ viewerId: "first", offer: null }, { viewerId: "second", offer: {} }];
+  t.mock.timers.tick(1_500);
+  await settle();
+  assert.equal(peers.length, 2);
+  assert.equal(status.textContent, "brewcamViewers brewcamConnected", "a second viewer does not disturb the first");
+  connect(peers[1]);
+  peers[0].connectionState = "failed";
+  peers[0].onconnectionstatechange();
+  assert.deepEqual(released, ["first"]);
+  assert.equal(peers[1].connectionState, "connected");
+  assert.equal(status.textContent, "brewcamViewers brewcamConnected");
+
+  // The place was not given back, for example while offline, so it is tried again.
+  t.mock.timers.tick(1_500);
+  await settle();
+  assert.deepEqual(released, ["first", "first"]);
+  viewers = [];
+  t.mock.timers.tick(1_500);
+  await settle();
+  assert.equal(peers[1].connectionState, "closed");
+  assert.equal(status.textContent, "brewcamWaitingViewer");
+  assert.equal(calls.filter((command) => command === "brewcam_answer").length, 2);
+});
+
+test("the viewer is disconnected when the camera is moved off its batch", async (t) => {
+  let offer = { viewers: [{ viewerId: "first", offer: {} }] };
+  const { batchStatus, calls, peers, status } = await setup(t, (command) => {
+    if (command === "brewcam_offer") return offer;
+  });
+  await settle();
+  assert.equal(batchStatus.textContent, "brewcamOnBatch");
+  offer = { viewers: [], batchName: null };
+  t.mock.timers.tick(1_500);
+  await settle();
+  assert.equal(peers[0].connectionState, "closed");
+  assert.equal(batchStatus.textContent, "brewcamNoBatchShared");
+  assert.equal(status.textContent, "");
+  assert.equal(calls.includes("brewcam_stop"), false);
+});
+
+test("a shared network camera stops its bridge", async (t) => {
+  const { buttons, calls, shareButtons } = setupNetwork(t, async () => ({ id: "bridge" }));
+  await buttons.children[0].events.click();
+  await settle();
+  await shareButtons.children[0].events.click();
   shareButtons.children[1].events.click();
   buttons.children[1].events.click();
   await settle();
@@ -224,7 +305,7 @@ test("an expired session stops sharing and does not retry the heartbeat", async 
 });
 
 test("after a peer fails, another viewer can connect to the same camera share", async (t) => {
-  let offer = { viewerId: "first", offer: {} };
+  let offer = { viewers: [{ viewerId: "first", offer: {} }] };
   const { calls, peers, status } = await setup(t, (command) => {
     if (command === "brewcam_offer") return offer;
   });
@@ -234,7 +315,7 @@ test("after a peer fails, another viewer can connect to the same camera share", 
   peers[0].onconnectionstatechange();
   assert.equal(peers[0].connectionState, "closed");
   assert.equal(status.textContent, "brewcamDirectFailed");
-  offer = { viewerId: "second", offer: {} };
+  offer = { viewers: [{ viewerId: "second", offer: {} }] };
   t.mock.timers.tick(1_500);
   await settle();
   assert.equal(calls.filter((command) => command === "brewcam_answer").length, 2);
@@ -244,7 +325,7 @@ test("after a peer fails, another viewer can connect to the same camera share", 
 test("a relayed viewer uses the TURN servers, is capped at 1 Mbps and ends after 31 minutes", async (t) => {
   const iceServers = [{ urls: "turn:turn.example.com:3478", username: "u", credential: "c" }];
   const { calls, peers, status } = await setup(t, (command) => {
-    if (command === "brewcam_offer") return { viewerId: "viewer", offer: {} };
+    if (command === "brewcam_offer") return { viewers: [{ viewerId: "viewer", offer: {} }] };
     if (command === "brewcam_ice_servers") return { iceServers, relay: true };
   });
   await settle();
@@ -253,7 +334,7 @@ test("a relayed viewer uses the TURN servers, is capped at 1 Mbps and ends after
   peers[0].connectionState = "connected";
   peers[0].onconnectionstatechange();
   await settle();
-  assert.equal(status.textContent, "brewcamConnectedRelay");
+  assert.equal(status.textContent, "brewcamViewers brewcamConnectedRelay");
   assert.deepEqual(peers[0].encodings, [{ maxBitrate: 1_000_000 }]);
   t.mock.timers.tick(31 * 60_000);
   assert.equal(peers[0].connectionState, "closed");
@@ -263,14 +344,14 @@ test("a relayed viewer uses the TURN servers, is capped at 1 Mbps and ends after
 
 test("a direct viewer keeps the default bitrate and has no time limit", async (t) => {
   const { peers, status } = await setup(t, (command) => {
-    if (command === "brewcam_offer") return { viewerId: "viewer", offer: {} };
+    if (command === "brewcam_offer") return { viewers: [{ viewerId: "viewer", offer: {} }] };
   });
   await settle();
   assert.deepEqual(peers[0].configuration.iceServers, [{ urls: "stun:stun.l.google.com:19302" }]);
   peers[0].connectionState = "connected";
   peers[0].onconnectionstatechange();
   await settle();
-  assert.equal(status.textContent, "brewcamConnected");
+  assert.equal(status.textContent, "brewcamViewers brewcamConnected");
   assert.deepEqual(peers[0].encodings, [{}]);
   t.mock.timers.tick(31 * 60_000);
   assert.equal(peers[0].connectionState, "connected");

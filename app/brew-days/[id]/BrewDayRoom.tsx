@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import RecipePresentation, { type RecipePresentationData } from "@/app/components/RecipePresentation";
 import { isBrewDayLive } from "@/lib/brewDays";
-import { getBrewDayQuest } from "@/lib/brewing/brewDayChecklist";
+import { getBrewDayQuest, questItemIds, withoutSkippedWhirlpool } from "@/lib/brewing/brewDayChecklist";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import ActivityComposer from "./ActivityComposer";
 import ActivityFeed, { describeActivity } from "./ActivityFeed";
@@ -90,15 +90,22 @@ export default function BrewDayRoom({
   const seenActivityIds = useRef<Set<string> | null>(null);
   const questWasComplete = useRef<boolean | null>(null);
 
-  const quest = useMemo(() => getBrewDayQuest(event?.recipe_snapshot), [event?.recipe_snapshot]);
+  const syncedNow = now + clockOffset;
+  const live = event ? isBrewDayLive(event.starts_at, event.ends_at, syncedNow) : false;
+  const ended = event ? event.ends_at !== null && !live : false;
   const completed = useMemo(
     () => new Map(completedSteps.map((step) => [step.step_id, step])),
     [completedSteps]
   );
+  const skippedWhirlpool = ended && !completed.has("whirlpool");
+  const quest = useMemo(() => {
+    const full = getBrewDayQuest(event?.recipe_snapshot);
+    return skippedWhirlpool ? withoutSkippedWhirlpool(full) : full;
+  }, [event?.recipe_snapshot, skippedWhirlpool]);
   const stepTitle = useCallback((stepId: string) => {
     const step = quest.steps.find((item) => item.id === stepId);
     if (step) return t(step.title);
-    const hop = quest.hopAdditions.find((item) => item.id === stepId);
+    const hop = [...quest.hopAdditions, ...quest.whirlpoolAdditions].find((item) => item.id === stepId);
     return hop ? hopTitle(hop, t) : t("a step");
   }, [quest, t]);
 
@@ -109,8 +116,10 @@ export default function BrewDayRoom({
   }, []);
 
   const celebrate = useCallback((pieces: number) => {
-    setConfetti({ id: Date.now(), pieces });
-    window.setTimeout(() => setConfetti(null), 4200);
+    const id = Date.now();
+    setConfetti({ id, pieces });
+    // A newer burst is left to finish.
+    window.setTimeout(() => setConfetti((current) => (current?.id === id ? null : current)), 4200);
   }, []);
 
   const loadRoom = useCallback(async () => {
@@ -206,22 +215,20 @@ export default function BrewDayRoom({
     if (stepCompleted) celebrate(36);
   }, [activities, celebrate, loading, pushToast, stepTitle, t]);
 
-  const totalItems = quest.steps.length + quest.hopAdditions.length;
-  const doneItems = [...quest.steps, ...quest.hopAdditions].filter((item) => completed.has(item.id)).length;
+  const itemIds = questItemIds(quest);
+  const totalItems = itemIds.length;
+  const doneItems = itemIds.filter((id) => completed.has(id)).length;
   const questComplete = totalItems > 0 && doneItems === totalItems;
 
   useEffect(() => {
     if (loading || !event) return;
-    if (questWasComplete.current === false && questComplete) {
+    if (questWasComplete.current === false && questComplete && !ended) {
       celebrate(140);
       pushToast("🏆", t("Quest complete! Great brewing, crew!"));
     }
     questWasComplete.current = questComplete;
-  }, [celebrate, event, loading, pushToast, questComplete, t]);
+  }, [celebrate, ended, event, loading, pushToast, questComplete, t]);
 
-  const syncedNow = now + clockOffset;
-  const live = event ? isBrewDayLive(event.starts_at, event.ends_at, syncedNow) : false;
-  const ended = event ? event.ends_at !== null && !live : false;
   const canWrite = (myStatus === "host" || myStatus === "accepted") && live;
   const wasEnded = useRef<boolean | null>(null);
 

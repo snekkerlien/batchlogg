@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { premiumGateResponse } from "@/lib/auth/plan";
-import { shoppingListItemKey } from "@/lib/inventory/shoppingList";
+import { canCombineShoppingItems, roundAmount } from "@/lib/inventory/shoppingList";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -132,19 +132,13 @@ export async function POST(request: NextRequest) {
   const deletedIds: string[] = [];
 
   for (const item of validItems) {
-    const matchingItems =
-      item.amount > 0
-        ? workingItems.filter(
-            (existing) =>
-              existing.amount > 0 &&
-              shoppingListItemKey(existing.name, existing.unit) === shoppingListItemKey(item.name, item.unit)
-          )
-        : [];
+    const matchingItems = workingItems.filter((existing) => canCombineShoppingItems(existing, item));
 
     if (matchingItems.length > 0) {
       const primary = matchingItems[0];
-      const amount =
-        matchingItems.reduce((total, existing) => total + Number(existing.amount), item.amount);
+      const amount = roundAmount(
+        matchingItems.reduce((total, existing) => total + Number(existing.amount), item.amount)
+      );
       if (!Number.isFinite(amount) || amount > 1_000_000) {
         return NextResponse.json(
           { error: "Combined shopping-list quantity cannot exceed 1,000,000" },

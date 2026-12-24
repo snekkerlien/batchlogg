@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import Link from "next/link";
 import {
@@ -145,6 +145,7 @@ export default function PublicMentionTextarea({
   id,
   name,
   required = false,
+  autoGrow = false,
   onKeyDown,
 }: {
   value?: string;
@@ -164,6 +165,8 @@ export default function PublicMentionTextarea({
   id?: string;
   name?: string;
   required?: boolean;
+  // Grows with the text so the field never scrolls. `rows` is then the smallest height.
+  autoGrow?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
 }) {
   const { t } = useTranslation();
@@ -230,6 +233,30 @@ export default function PublicMentionTextarea({
       controller.abort();
     };
   }, [trigger, t, includePrivateRecipes, referenceScope]);
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    const container = textarea?.parentElement;
+    if (!autoGrow || !textarea || !container) return;
+    const fit = () => {
+      // Keeps the page from jumping while the field is measured.
+      container.style.minHeight = `${container.offsetHeight}px`;
+      textarea.style.height = "auto";
+      const borders = textarea.offsetHeight - textarea.clientHeight;
+      textarea.style.height = `${textarea.scrollHeight + borders}px`;
+      container.style.minHeight = "";
+    };
+    fit();
+    // The text wraps differently when the width changes.
+    let width = textarea.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (textarea.offsetWidth === width) return;
+      width = textarea.offsetWidth;
+      fit();
+    });
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [autoGrow, displayedValue]);
 
   function updateTrigger(value: string, caret: number) {
     setTrigger(findTrigger(value, caret));
@@ -326,7 +353,7 @@ export default function PublicMentionTextarea({
         rows={rows}
         placeholder={placeholder}
         disabled={disabled}
-        className={className}
+        className={`${className}${autoGrow ? " resize-none overflow-hidden" : ""}`}
       />
       {selectedMentions.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">

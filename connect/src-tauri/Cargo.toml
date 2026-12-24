@@ -1,6 +1,6 @@
 [package]
 name = "batchlogg-connect"
-version = "0.1.4"
+version = "0.1.5"
 description = "Batchlogg Connect, a local bridge for Bluetooth and Wi-Fi hydrometers"
 edition = "2024"
 rust-version = "1.90"
@@ -14,7 +14,6 @@ tauri-build = { version = "2.7.3", features = [] }
 
 [dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-httpdate = "1"
 quick-xml = "0.42"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1.0.230", features = ["derive"] }

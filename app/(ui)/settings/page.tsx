@@ -67,6 +67,7 @@ const backupContentLabels: Record<string, string> = {
   water_chemistry_profiles: "Water chemistry profiles",
   batch_notes: "Batch notes and note images",
   sg_readings: "Gravity readings",
+  batch_temperatures: "Temperature history",
   batch_reminders: "Brew reminders",
   vessel_contributors: "Vessel contributor records (sharing access is not recreated)",
   shopping_list: "Shopping list",
@@ -831,7 +832,7 @@ export default function SettingsPage() {
               <span>
                 <span className="block font-medium">{t("Enable Brewing Academy")}</span>
                 <span className="text-sm text-white/60">
-                  {t("Show the brewing learning challenges under More tools in the navigation menu.")}
+                  {t("Show the brewing learning challenges under Community in the navigation menu.")}
                 </span>
               </span>
             </label>
@@ -959,7 +960,7 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <ConnectSettings />
+        {hasProAccess && <ConnectSettings />}
 
         <section id="account-recovery" className="mb-8 scroll-mt-6 border-b border-white/10 pb-10">
           <h2 className="text-lg font-semibold text-center mb-4 text-green-300">

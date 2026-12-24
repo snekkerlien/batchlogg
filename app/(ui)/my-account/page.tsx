@@ -359,7 +359,6 @@ export default function AccountPage() {
         <MembershipStatus
           status={profile.membership_status}
           tier={profile.account_tier}
-          hasPremiumAccess={profile.has_premium_access}
         />
         <div className="mb-8 text-center">
           <Link
@@ -568,6 +567,7 @@ export default function AccountPage() {
       try {
         await deleteAvatar();
         setProfile((prev: any) => ({ ...prev, avatar_url: null }));
+        window.dispatchEvent(new Event("batchlogg-preferences-saved"));
         setAvatarFile(null);
         setShowAvatarModal(false);
         return true;
@@ -596,6 +596,7 @@ export default function AccountPage() {
 
     // 4. Oppdater UI
     setProfile((prev: any) => ({ ...prev, avatar_url: bustedUrl }));
+    window.dispatchEvent(new Event("batchlogg-preferences-saved"));
     setAvatarFile(null);
     setPendingAvatar(null);
     setShowAvatarModal(false);

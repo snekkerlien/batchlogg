@@ -18,7 +18,7 @@ import {
   getSavedRecipeShoppingRequirements,
   type InventoryItem,
 } from "@/lib/inventory/recipeInventory";
-import { shoppingListItemKey } from "@/lib/inventory/shoppingList";
+import { canCombineShoppingItems, roundAmount, subtractInventory } from "@/lib/inventory/shoppingList";
 
 type Recipe = Record<string, unknown> & {
   id: string;
@@ -34,6 +34,10 @@ type ShoppingItem = {
   unit: string;
   is_checked: boolean;
 };
+
+type StockSplit = { inStock: number; toBuy: number };
+
+const SUBTRACT_STORAGE_KEY = "batchlogg.shopping-subtract-inventory";
 
 type ShoppingItemInput = Omit<ShoppingItem, "id" | "is_checked">;
 
@@ -108,6 +112,7 @@ export default function ShoppingListPage() {
   const [premiumRequired, setPremiumRequired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [subtractStock, setSubtractStock] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -141,16 +146,13 @@ export default function ShoppingListPage() {
 
     let next = [...previewItems];
     for (const item of Array.isArray(input) ? input : [input]) {
-      const key = shoppingListItemKey(item.name, item.unit);
-      const matches = item.amount > 0
-        ? next.filter((entry) => !entry.is_checked && entry.amount > 0 && shoppingListItemKey(entry.name, entry.unit) === key)
-        : [];
+      const matches = next.filter((entry) => !entry.is_checked && canCombineShoppingItems(entry, item));
       const [primary, ...duplicates] = matches;
       if (!primary) {
         next.push({ ...item, id: crypto.randomUUID(), is_checked: false });
         continue;
       }
-      const amount = matches.reduce((total, entry) => total + entry.amount, item.amount);
+      const amount = roundAmount(matches.reduce((total, entry) => total + entry.amount, item.amount));
       if (amount > 1_000_000) throw new Error(t("Combined shopping-list quantity cannot exceed 1,000,000"));
       next = next
         .filter((entry) => !duplicates.includes(entry))
@@ -223,6 +225,23 @@ export default function ShoppingListPage() {
     };
   }, [load, t]);
 
+  useEffect(() => {
+    try {
+      setSubtractStock(localStorage.getItem(SUBTRACT_STORAGE_KEY) === "true");
+    } catch {
+      // Storage can be blocked; the choice then lasts until the page is closed.
+    }
+  }, []);
+
+  function changeSubtractStock(subtract: boolean) {
+    setSubtractStock(subtract);
+    try {
+      localStorage.setItem(SUBTRACT_STORAGE_KEY, String(subtract));
+    } catch {
+      // See above.
+    }
+  }
+
   async function addRecipeIngredients() {
     const recipe = recipes.find((item) => item.id === recipeId);
     if (!recipe) return;
@@ -231,20 +250,18 @@ export default function ShoppingListPage() {
     setMessage("");
     try {
       const requirements = getSavedRecipeShoppingRequirements(recipe, inventory);
-      const missing = requirements
-        .filter((item) => item.amount === null || item.amount > 0)
-        .map((item) => ({
-          recipe_id: recipe.id,
-          name: item.name,
-          amount: item.amount ?? 0,
-          unit: item.unit,
-        }));
-      if (!missing.length) {
-        setMessage(t("Your inventory covers every measured ingredient in this recipe."));
+      const ingredients = requirements.map((item) => ({
+        recipe_id: recipe.id,
+        name: item.name,
+        amount: item.amount ?? 0,
+        unit: item.unit,
+      }));
+      if (!ingredients.length) {
+        setMessage(t("This recipe has no ingredients to add."));
         return;
       }
-      await addItems(missing);
-      setMessage(`${t("Added")} ${missing.length} ${missing.length === 1 ? t("ingredient") : t("ingredients")} ${t("from")} ${recipe.name}.`);
+      await addItems(ingredients);
+      setMessage(`${t("Added")} ${ingredients.length} ${ingredients.length === 1 ? t("ingredient") : t("ingredients")} ${t("from")} ${recipe.name}.`);
     } catch (addError) {
       console.error("Could not add recipe ingredients to shopping list", addError);
       setError(addError instanceof Error ? addError.message : t("Could not add recipe ingredients."));
@@ -330,7 +347,10 @@ export default function ShoppingListPage() {
     }
   }
 
-  const uncheckedItems = items.filter((item) => !item.is_checked);
+  const stock = subtractStock ? subtractInventory(items, inventory) : null;
+  const isCovered = (item: ShoppingItem) => item.amount > 0 && stock?.get(item.id)?.toBuy === 0;
+  const uncheckedItems = items.filter((item) => !item.is_checked && !isCovered(item));
+  const coveredItems = items.filter((item) => !item.is_checked && isCovered(item));
   const checkedItems = items.filter((item) => item.is_checked);
   const Frame = premiumRequired ? PremiumPreview : Fragment;
   const SectionHeading = premiumRequired ? "h3" : "h2";
@@ -368,7 +388,7 @@ export default function ShoppingListPage() {
             sections={[
               {
                 title: t("Add recipe ingredients"),
-                description: t("Choose a recipe to add measured ingredients you are short on. Matching inventory is taken into account, and repeated ingredients are combined."),
+                description: t("Choose a recipe to add everything it needs. Repeated ingredients are combined."),
               },
               {
                 title: t("Add items manually"),
@@ -380,7 +400,7 @@ export default function ShoppingListPage() {
               },
             ]}
             illustration="shopping"
-            footer={t("Recipe quantities are compared with matching inventory items when adding missing ingredients.")}
+            footer={t("Select Subtract what I have in inventory to see only what you need to buy.")}
           />
         )}
 
@@ -399,7 +419,7 @@ export default function ShoppingListPage() {
             <section id="add-recipe-ingredients" className={`mb-8 rounded-xl border p-4 ${premiumRequired ? "border-green-400/25 bg-gradient-to-b from-green-500/10 to-white/5" : "border-white/10 bg-white/5"}`}>
               <SectionHeading className="mb-3 text-lg font-semibold text-green-300">{t("Add ingredients from a recipe")}</SectionHeading>
               <p className="mb-3 text-sm text-white/60">
-                {t("Repeated ingredients are combined, and quantities are compared with matching inventory items. Ingredients with no recorded amount are added with an empty quantity for you to fill in.")}
+                {t("Every ingredient in the recipe is added, and repeated ingredients are combined. Ingredients with no recorded amount are added without one.")}
               </p>
               {premiumRequired && (
                 <div className="mb-4 rounded-lg border border-white/10 bg-black/20 p-3 text-sm text-white/75">
@@ -435,7 +455,7 @@ export default function ShoppingListPage() {
                   disabled={!recipeId || busy}
                   className="rounded-lg border border-green-500/50 bg-green-700/70 px-4 py-3 font-semibold hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {busy ? t("Adding…") : t("Add missing ingredients")}
+                  {busy ? t("Adding…") : t("Add all ingredients")}
                 </button>
               </div>
               {recipes.length === 0 && (
@@ -492,7 +512,7 @@ export default function ShoppingListPage() {
               <section className="rounded-xl border border-white/10 bg-white/5 p-6 text-center">
                 <SectionHeading className="font-semibold text-white">{premiumRequired ? t("The sample shopping list is empty.") : t("Your shopping list is empty.")}</SectionHeading>
                 <p className="mt-2 text-sm text-white/60">
-                  {t("Add missing ingredients from a recipe or create a list item manually.")}
+                  {t("Add ingredients from a recipe or create a list item manually.")}
                 </p>
                 <Link
                   href="#add-recipe-ingredients"
@@ -503,7 +523,12 @@ export default function ShoppingListPage() {
               </section>
             ) : (
               <div className="space-y-6">
-                <div className="flex justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-white/85">
+                    <input type="checkbox" checked={subtractStock} onChange={(event) => changeSubtractStock(event.target.checked)}
+                      className="h-5 w-5 shrink-0 accent-green-500" />
+                    {t("Subtract what I have in inventory")}
+                  </label>
                   <button
                     type="button"
                     onClick={() => setConfirmClearOpen(true)}
@@ -514,9 +539,12 @@ export default function ShoppingListPage() {
                   </button>
                 </div>
                 <div className={`grid gap-6 ${premiumRequired && checkedItems.length > 0 ? "md:grid-cols-2" : ""}`}>
-                  <ShoppingItems title={t("To buy")} items={uncheckedItems} heading={SectionHeading} onToggle={toggleItem} onRemove={removeItem} />
+                  <ShoppingItems title={t("To buy")} items={uncheckedItems} stock={stock} heading={SectionHeading} onToggle={toggleItem} onRemove={removeItem} />
+                  {coveredItems.length > 0 && (
+                    <ShoppingItems title={t("Already in stock")} items={coveredItems} stock={stock} heading={SectionHeading} onToggle={toggleItem} onRemove={removeItem} />
+                  )}
                   {checkedItems.length > 0 && (
-                    <ShoppingItems title={t("In your basket")} items={checkedItems} heading={SectionHeading} onToggle={toggleItem} onRemove={removeItem} />
+                    <ShoppingItems title={t("In your basket")} items={checkedItems} stock={stock} heading={SectionHeading} onToggle={toggleItem} onRemove={removeItem} />
                   )}
                 </div>
               </div>
@@ -536,14 +564,24 @@ export default function ShoppingListPage() {
   );
 }
 
-function ShoppingItems({ title, items, heading: Heading, onToggle, onRemove }: {
+function ShoppingItems({ title, items, stock, heading: Heading, onToggle, onRemove }: {
   title: string;
   items: ShoppingItem[];
+  stock: Map<string, StockSplit> | null;
   heading: "h2" | "h3";
   onToggle: (item: ShoppingItem) => void;
   onRemove: (item: ShoppingItem) => void;
 }) {
   const { t } = useTranslation();
+
+  function amountText(item: ShoppingItem) {
+    if (!(item.amount > 0)) return t("Amount not specified");
+    const withUnit = (amount: number) => `${roundAmount(amount)} ${item.unit}`.trim();
+    const split = stock?.get(item.id);
+    if (!split?.inStock) return withUnit(item.amount);
+    const inStock = t("{amount} in stock").replace("{amount}", withUnit(split.inStock));
+    return split.toBuy > 0 ? `${withUnit(split.toBuy)} · ${inStock}` : inStock;
+  }
 
   return (
     <section>
@@ -561,7 +599,7 @@ function ShoppingItems({ title, items, heading: Heading, onToggle, onRemove }: {
             <div className={`min-w-0 flex-1 ${item.is_checked ? "text-white/45 line-through" : ""}`}>
               <p className="break-words font-medium">{item.name}</p>
               <p className="text-sm text-white/55">
-                {item.amount > 0 ? `${item.amount} ${item.unit}`.trim() : t("Amount not specified")}
+                {amountText(item)}
               </p>
             </div>
             <button

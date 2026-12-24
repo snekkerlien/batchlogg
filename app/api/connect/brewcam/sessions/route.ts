@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateConnectRequest } from "@/lib/connect/auth";
+import { listActiveBatches } from "@/lib/connect/batches";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
@@ -30,6 +31,8 @@ async function readJson(request: Request): Promise<unknown | null> {
   }
 }
 
+// Connect sends the batch only in version 0.1.4 and older. Newer versions share the camera with Batchlogg,
+// where the user chooses the batch.
 export async function POST(request: Request) {
   const { serviceRole } = supabaseServer();
   const result = await authenticateConnectRequest(serviceRole, request);
@@ -41,6 +44,7 @@ export async function POST(request: Request) {
   }
 
   const values = body as Record<string, unknown>;
+  const choosesBatch = "batchId" in values;
   const batchId = typeof values.batchId === "string" ? values.batchId : "";
   const cameraKey = typeof values.cameraKey === "string" ? values.cameraKey.toLowerCase() : "";
   const cameraName =
@@ -48,7 +52,7 @@ export async function POST(request: Request) {
       ? values.cameraName.trim().replace(/\s+/g, " ")
       : "";
   if (
-    !UUID_PATTERN.test(batchId) ||
+    (choosesBatch && !UUID_PATTERN.test(batchId)) ||
     !UUID_PATTERN.test(cameraKey) ||
     !cameraName ||
     cameraName.length > 80
@@ -56,9 +60,11 @@ export async function POST(request: Request) {
     return json({ error: "Choose a batch and camera name" }, 400);
   }
 
-  const access = await getAccessibleBatches(serviceRole, result.auth.userId, [batchId]);
-  if ("error" in access) {
-    return json({ error: "You cannot stream to this batch" }, access.status === 500 ? 503 : 404);
+  if (choosesBatch) {
+    const access = await getAccessibleBatches(serviceRole, result.auth.userId, [batchId]);
+    if ("error" in access) {
+      return json({ error: "You cannot stream to this batch" }, access.status === 500 ? 503 : 404);
+    }
   }
 
   const now = new Date();
@@ -95,6 +101,45 @@ export async function POST(request: Request) {
     return json({ error: "Stop sharing another camera first" }, 409);
   }
 
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  if (!choosesBatch) {
+    const { data: camera, error: cameraError } = await serviceRole
+      .from("brewcam_cameras")
+      .select("id, batch_id")
+      .eq("user_id", result.auth.userId)
+      .eq("camera_key", cameraKey)
+      .maybeSingle();
+    const batches = camera?.batch_id ? await listActiveBatches(serviceRole, result.auth.userId) : [];
+    if (cameraError || !batches) {
+      if (cameraError) console.error("Could not load the BrewCam camera", cameraError);
+      return json({ error: "Could not start BrewCam" }, 503);
+    }
+    if (camera?.batch_id && !batches.some((batch) => batch.id === camera.batch_id)) {
+      const { error } = await serviceRole.rpc("set_brewcam_camera_batch", {
+        p_user_id: result.auth.userId,
+        p_camera_id: camera.id,
+        p_batch_id: null,
+      });
+      if (error) {
+        console.error("Could not free a BrewCam camera", error);
+        return json({ error: "Could not start BrewCam" }, 503);
+      }
+    }
+    const { data: sessionId, error: startError } = await serviceRole.rpc("start_brewcam_camera", {
+      p_user_id: result.auth.userId,
+      p_connect_session_id: result.auth.sessionId,
+      p_camera_key: cameraKey,
+      p_name: cameraName,
+      p_computer_name: result.auth.computerName,
+      p_expires_at: expiresAt,
+    });
+    if (startError || !sessionId) {
+      console.error("Could not create BrewCam session", startError);
+      return json({ error: "Could not start BrewCam" }, 503);
+    }
+    return json({ sessionId }, 201);
+  }
+
   const { data: session, error: insertError } = await serviceRole
     .from("brewcam_sessions")
     .insert({
@@ -103,7 +148,7 @@ export async function POST(request: Request) {
       connect_session_id: result.auth.sessionId,
       camera_key: cameraKey,
       camera_name: cameraName,
-      expires_at: new Date(now.getTime() + SESSION_TTL_MS).toISOString(),
+      expires_at: expiresAt,
     })
     .select("id")
     .single();
