@@ -84,7 +84,7 @@ async function setup(t, respond, { getUserMedia, ...options } = {}) {
     },
     ...options,
   });
-  const [, , , , , previewActions, , batchStatus, shareActions, status, timelapse] =
+  const [, , , , , , previewActions, , batchStatus, shareActions, status, timelapse] =
     elements.get("#brewcam-slots").children[0].children;
   await previewActions.children[0].events.click();
   await settle();
@@ -94,7 +94,10 @@ async function setup(t, respond, { getUserMedia, ...options } = {}) {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-function setupNetwork(t, startBridge, cameras = () => ({ cameras: [] })) {
+function setupNetwork(t, startBridge, cameras = () => ({ cameras: [] }), respond = () => undefined) {
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  t.mock.method(console, "error", () => {});
   const elements = new Map(
     ["#brewcam-slots", "#brewcam-tabs", "#brewcam-add", "#brewcam-limit", "#brewcam-status"]
       .map((selector) => [selector, new Element()])
@@ -110,12 +113,16 @@ function setupNetwork(t, startBridge, cameras = () => ({ cameras: [] })) {
     navigator: { mediaDevices: { enumerateDevices: async () => [] } },
     RTCPeerConnection: class {
       iceGatheringState = "complete";
-      localDescription = { sdp: "test-offer" };
+      localDescription = { sdp: "test-offer", toJSON: () => ({ type: "answer" }) };
       constructor() { peers.push(this); }
       addTransceiver() {}
       async createOffer() { return {}; }
       async setLocalDescription() {}
-      async setRemoteDescription() { this.ontrack({ track, streams: [stream] }); }
+      async setRemoteDescription() { this.ontrack?.({ track, streams: [stream] }); }
+      addTrack() {}
+      async createAnswer() {}
+      async getStats() { return [{ type: "inbound-rtp", kind: "video", framesReceived: this.frames ?? 0 }]; }
+      getSenders() { return [{ replaceTrack: async (next) => { this.replaced = next; } }]; }
       close() { this.closed = true; }
     },
   })) {
@@ -124,7 +131,7 @@ function setupNetwork(t, startBridge, cameras = () => ({ cameras: [] })) {
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
   }
   const calls = [];
-  createBrewCam({
+  const brewcam = createBrewCam({
     root: { querySelector: (selector) => elements.get(selector) },
     t: (key) => key,
     installId: "install",
@@ -132,30 +139,38 @@ function setupNetwork(t, startBridge, cameras = () => ({ cameras: [] })) {
     invoke: async (command, args) => {
       if (command === "brewcam_cameras") return cameras();
       calls.push({ command, args });
-      if (command === "start_camera_bridge") return startBridge();
+      const answer = respond(command, args);
+      if (answer !== undefined) return answer;
+      if (command === "open_camera" || command === "reopen_camera") return startBridge(command);
       if (command === "camera_bridge_offer") return "test-answer";
       if (command === "brewcam_start") return "share";
       if (command === "brewcam_offer") return {};
     },
   });
-  const [, , camera, fields, video, buttons, , batchStatus, shareButtons] =
+  const [, , camera, wifi, saved, video, buttons, message, batchStatus, shareButtons] =
     elements.get("#brewcam-slots").children[0].children;
-  const [, , address, , username, , password] = fields.children;
+  const [, find, , , choose, , address, , , username, , password, rememberToggle] = wifi.children;
   camera.value = "__network_camera__";
-  camera.events.change();
+  choose.value = "other";
   address.value = "rtsp://192.168.1.5/live";
   username.value = "camera-user";
   password.value = "camera-password";
-  return { batchStatus, buttons, calls, password, peers, shareButtons, track, video };
+  const remember = rememberToggle.children[0];
+  return {
+    address, batchStatus, brewcam, buttons, calls, camera, choose, find, message, password, peers, remember, saved,
+    shareButtons, track, video,
+  };
 }
+
+const opened = (id = "bridge", codec = "H264") => ({ id, codec, identity: "rtsp://192.168.1.5/live" });
 
 test("network camera preview negotiates locally and stops its bridge", async (t) => {
   const { buttons, calls, password, peers, track, video } =
-    setupNetwork(t, async () => ({ id: "bridge" }));
+    setupNetwork(t, async () => opened());
   await buttons.children[0].events.click();
   assert.equal(password.value, "");
   assert.equal(video.srcObject.getVideoTracks()[0], track);
-  assert.deepEqual(calls.map((call) => call.command), ["start_camera_bridge", "camera_bridge_offer"]);
+  assert.deepEqual(calls.map((call) => call.command), ["open_camera", "camera_bridge_offer"]);
   assert.deepEqual(calls[1].args, { id: "bridge", offer: "test-offer" });
   buttons.children[1].events.click();
   await settle();
@@ -171,16 +186,16 @@ test("cancelling while a bridge starts stops the eventual bridge", async (t) => 
   const starting = buttons.children[0].events.click();
   assert.equal(password.value, "");
   buttons.children[1].events.click();
-  resolveBridge({ id: "late-bridge" });
+  resolveBridge(opened("late-bridge"));
   await starting;
-  assert.deepEqual(calls.map((call) => call.command), ["start_camera_bridge", "stop_camera_bridge"]);
+  assert.deepEqual(calls.map((call) => call.command), ["open_camera", "stop_camera_bridge"]);
   assert.equal(calls[1].args.id, "late-bridge");
 });
 
 test("a network camera can be shared and stopped, and keeps the same key without revealing its address", async (t) => {
   const keys = [];
   for (let run = 0; run < 2; run += 1) {
-    const { buttons, calls, shareButtons } = setupNetwork(t, async () => ({ id: "bridge" }));
+    const { buttons, calls, shareButtons } = setupNetwork(t, async () => opened());
     await buttons.children[0].events.click();
     await settle();
     await shareButtons.children[0].events.click();
@@ -197,7 +212,7 @@ test("a network camera can be shared and stopped, and keeps the same key without
 test("a camera is not shared before it is known which batch would show it", async (t) => {
   let answer = () => { throw "offline"; };
   const { batchStatus, buttons, calls, shareButtons } =
-    setupNetwork(t, async () => ({ id: "bridge" }), () => answer());
+    setupNetwork(t, async () => opened(), () => answer());
   await buttons.children[0].events.click();
   await settle();
   assert.equal(shareButtons.children[0].disabled, true);
@@ -372,7 +387,7 @@ test("pictures stop without a batch and when sharing stops, also while one is be
 });
 
 test("a shared network camera stops its bridge", async (t) => {
-  const { buttons, calls, shareButtons } = setupNetwork(t, async () => ({ id: "bridge" }));
+  const { buttons, calls, shareButtons } = setupNetwork(t, async () => opened());
   await buttons.children[0].events.click();
   await settle();
   await shareButtons.children[0].events.click();
@@ -468,4 +483,149 @@ test("a direct viewer keeps the default bitrate and has no time limit", async (t
   assert.deepEqual(peers[0].encodings, [{}]);
   t.mock.timers.tick(31 * 60_000);
   assert.equal(peers[0].connectionState, "connected");
+});
+
+// The camera key is made on another thread, so this waits for the same kind of work.
+const flush = async () => {
+  for (let turn = 0; turn < 12; turn += 1) {
+    await crypto.subtle.digest("SHA-256", new Uint8Array(1));
+    await settle();
+  }
+};
+
+test("a camera is found on the network, or opened by its brand", async (t) => {
+  const { address, buttons, calls, camera, choose, find, remember } = setupNetwork(t, async () => opened(), undefined, (command) => {
+    if (command === "find_cameras") return [{ id: "urn:1", name: "Tapo C100", ip: "192.168.1.5", service: "http://192.168.1.5:2020/onvif" }];
+    if (command === "remember_camera") return { id: "saved-1", name: "Tapo C100", autoShare: false };
+    if (command === "saved_cameras") return [{ id: "saved-1", name: "Tapo C100", autoShare: false }];
+  });
+  choose.value = "";
+  await find.events.click();
+  assert.equal(choose.value, "found:urn:1");
+  remember.checked = true;
+  await buttons.children[0].events.click();
+  const { source, password } = calls.find((call) => call.command === "open_camera").args.camera;
+  assert.deepEqual(source, { kind: "found", id: "urn:1", service: "http://192.168.1.5:2020/onvif" });
+  assert.equal(password, "camera-password");
+  assert.deepEqual(calls.find((call) => call.command === "remember_camera").args, { id: "bridge", name: "Tapo C100" });
+  assert.equal(camera.value, "saved:saved-1");
+
+  buttons.children[1].events.click();
+  camera.value = "__network_camera__";
+  choose.value = "tapo";
+  address.value = " 192.168.1.7 ";
+  await buttons.children[0].events.click();
+  assert.deepEqual(calls.findLast((call) => call.command === "open_camera").args.camera.source,
+    { kind: "address", address: "rtsp://192.168.1.7:554/stream1" });
+});
+
+test("problems with a network camera are explained", async (t) => {
+  let answer = async () => { throw "cameraLoginFailed"; };
+  const { buttons, choose, message } = setupNetwork(t, () => answer());
+  await buttons.children[0].events.click();
+  assert.equal(message.textContent, "brewcamWifiLoginFailed");
+  choose.value = "";
+  await buttons.children[0].events.click();
+  assert.equal(message.textContent, "brewcamWifiChooseFirst");
+  choose.value = "other";
+  answer = async () => opened("bridge", "H265");
+  t.mock.method(globalThis.RTCPeerConnection.prototype, "setRemoteDescription", async () => { throw new Error("no video"); });
+  await buttons.children[0].events.click();
+  assert.equal(message.textContent, "brewcamWifiWrongFormat");
+});
+
+test("a lost network camera is opened again without ending the share", async (t) => {
+  let reopen = async () => { throw "cameraNoAnswer"; };
+  const { brewcam, buttons, calls, message, peers, shareButtons } =
+    setupNetwork(t, async (command) => command === "reopen_camera" ? reopen() : opened(), undefined, (command) =>
+      command === "brewcam_offer" ? { batchName: "Batch", viewers: [{ viewerId: "v1", offer: { type: "offer" } }] } : undefined);
+  await buttons.children[0].events.click();
+  await flush();
+  await shareButtons.children[0].events.click();
+  await flush();
+  assert.equal(peers.length, 2);
+  // It goes quiet without the connection being closed.
+  for (let check = 0; check < 4; check += 1) {
+    t.mock.timers.tick(10_000);
+    await flush();
+  }
+  assert.equal(message.textContent, "brewcamReconnecting");
+  t.mock.timers.tick(3_000);
+  await flush();
+  assert.equal(message.textContent, "brewcamReconnecting");
+  brewcam.stopPreviewsOnly();
+  reopen = async () => opened();
+  t.mock.timers.tick(5_000);
+  await flush();
+  assert.equal(message.textContent, "");
+  assert.ok(peers[1].replaced);
+  assert.equal(calls.filter((call) => call.command === "reopen_camera").length, 2);
+  assert.equal(calls.some((call) => call.command === "brewcam_stop"), false);
+});
+
+test("a lost network camera is not tried again after three wrong logins or when it is stopped", async (t) => {
+  const { buttons, calls, message, peers } = setupNetwork(t, async (command) => {
+    if (command === "reopen_camera") throw "cameraLoginFailed";
+    return opened();
+  });
+  const reopened = () => calls.filter((call) => call.command === "reopen_camera").length;
+  const lose = () => {
+    peers.at(-1).connectionState = "failed";
+    peers.at(-1).onconnectionstatechange();
+  };
+  await buttons.children[0].events.click();
+  lose();
+  for (let minute = 0; minute < 5; minute += 1) {
+    t.mock.timers.tick(60_000);
+    await flush();
+  }
+  assert.equal(reopened(), 3);
+  assert.equal(message.textContent, "brewcamWifiLoginFailed");
+  await buttons.children[0].events.click();
+  lose();
+  buttons.children[1].events.click();
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(reopened(), 3);
+  assert.equal(message.textContent, "");
+});
+
+test("a saved camera starts and shares by itself, also when it or Batchlogg is not ready yet", async (t) => {
+  let ready = false;
+  let online = false;
+  const { brewcam, calls, camera, message } = setupNetwork(t, async () => {
+    if (!ready) throw "cameraNoAnswer";
+    return opened();
+  }, () => {
+    if (!online) throw "offline";
+    return { cameras: [] };
+  }, (command) => {
+    if (command === "saved_cameras") return [{ id: "a", name: "Cellar", autoShare: true }, { id: "b", name: "Other", autoShare: false }];
+  });
+  camera.value = "";
+  await brewcam.startSaved();
+  await flush();
+  assert.equal(camera.value, "saved:a");
+  assert.equal(message.textContent, "brewcamReconnecting");
+  // Connect starts hidden in the tray.
+  brewcam.stopPreviewsOnly();
+  ready = true;
+  t.mock.timers.tick(3_000);
+  await flush();
+  assert.equal(message.textContent, "");
+  assert.equal(calls.some((call) => call.command === "brewcam_start"), false);
+  brewcam.stopPreviewsOnly();
+  online = true;
+  t.mock.timers.tick(30_000);
+  await flush();
+  const shares = () => calls.filter((call) => call.command === "brewcam_start");
+  assert.equal(shares()[0].args.cameraName, "Cellar");
+  t.mock.timers.tick(60_000);
+  await flush();
+  await brewcam.startSaved();
+  await flush();
+  assert.equal(shares().length, 1);
+  assert.deepEqual(calls.filter((call) => call.command === "open_camera").map((call) => call.args.camera), [
+    { kind: "saved", id: "a" }, { kind: "saved", id: "a" },
+  ]);
 });

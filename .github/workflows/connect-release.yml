@@ -85,7 +85,7 @@ jobs:
             - Set up RAPT Pill and RAPT temperature controllers with RAPT Data Streams.
             - Read KegMaster KegScale KS-1 weights over Bluetooth. Choose the keg or gas cylinder on each scale in the Taproom, when Taproom is available to your account.
             - Choose the batch for each device and camera in Batchlogg, on any network, to log readings automatically. Connect queues readings while offline and uploads them when it reconnects.
-            - Watch up to four USB cameras or compatible RTSP cameras with BrewCam. RTSP support is experimental and requires manual setup. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections; it is never stored or recorded.
+            - Watch up to four USB or Wi-Fi cameras with BrewCam. Connect finds Wi-Fi cameras that support ONVIF, can remember them, and opens them again if the connection is lost. Others can be added by address. Support for Wi-Fi cameras is experimental. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections; it is never stored or recorded.
             - Turn on timelapse for a camera to save a small picture to its batch about once an hour. It is off by default, and only people with access to the batch can see the pictures.
             - Connect checks for updates and offers to install them from the dashboard.
 

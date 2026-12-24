@@ -128,15 +128,15 @@ const guides = [
     id: "wifi-camera",
     title: "Wi-Fi camera (experimental)",
     connection: "BrewCam",
-    intro: "Connect can open cameras that offer an RTSP stream with H.264 video on your local network. Not all cameras work.",
+    intro: "Connect can find and open cameras on your local network that support ONVIF or RTSP and send H.264 video. Not all cameras work.",
     steps: [
-      "Turn on RTSP in the camera’s own app and find its RTSP address in the camera’s manual or settings. Choose H.264 video if you can.",
-      "On the BrewCam card in Connect, choose Wi-Fi camera (RTSP, experimental) as the camera.",
-      "Enter the RTSP address without a username or password. It must start with the camera’s local IP address, for example rtsp://192.168.1.50:554/stream.",
-      "Enter the camera’s username and password in their own fields if it uses them. Then select Start camera.",
+      "Connect the camera to the same network as the PC, and turn on ONVIF or RTSP in the camera’s own app. For a Tapo camera, create a Camera Account under Advanced Settings in the Tapo app.",
+      "On the BrewCam card in Connect, choose Add a Wi-Fi camera (experimental) as the camera. Connect searches the network. Select Find cameras to search again.",
+      "Choose the camera and enter its username and password. For Tapo, use the Camera Account and not your TP-Link account.",
+      "Tick Remember this camera if you want Connect to save the login. Then select Start camera. A saved camera can also start and share by itself when Connect opens.",
       "Select Share with Batchlogg. Then open the batch in Batchlogg, select Choose a camera and choose it there.",
     ],
-    help: "Find ONVIF devices can help you find the camera’s IP address, but it does not show the RTSP address.",
+    help: "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras.",
   },
 ];
 

@@ -46,3 +46,30 @@ pub fn clear_rapt_credentials() -> Result<(), String> {
         )),
     }
 }
+
+fn camera_entry(id: &str) -> Result<Entry, String> {
+    Entry::new(SERVICE, &format!("camera-{id}"))
+        .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))
+}
+
+/// The username and password of a Wi-Fi camera that the user asked Connect to remember.
+pub fn load_camera_login(id: &str) -> Result<(String, String), String> {
+    let text = camera_entry(id)?
+        .get_password()
+        .map_err(|error| format!("Could not read the saved camera login: {error}"))?;
+    serde_json::from_str(&text).map_err(|_| "The saved camera login is damaged".to_owned())
+}
+
+pub fn save_camera_login(id: &str, username: &str, password: &str) -> Result<(), String> {
+    let text = serde_json::to_string(&(username, password)).map_err(|error| error.to_string())?;
+    camera_entry(id)?
+        .set_password(&text)
+        .map_err(|error| format!("Could not save the camera login: {error}"))
+}
+
+pub fn clear_camera_login(id: &str) -> Result<(), String> {
+    match camera_entry(id)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(format!("Could not remove the saved camera login: {error}")),
+    }
+}

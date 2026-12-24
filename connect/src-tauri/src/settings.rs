@@ -56,6 +56,10 @@ impl AppFiles {
         self.dir.join("scales.json")
     }
 
+    pub fn cameras_path(&self) -> PathBuf {
+        self.dir.join("cameras.json")
+    }
+
     pub fn load_settings(&self) -> Settings {
         read(&self.dir.join("settings.json"), SETTINGS_FORMAT).unwrap_or_default()
     }

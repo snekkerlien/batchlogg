@@ -763,8 +763,22 @@ h3 {
   width: 100%;
 }
 
-#onvif-devices {
-  padding-inline-start: 1.25rem;
+.wifi-camera {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.wifi-camera > :is(p, label) {
+  margin: 0;
+}
+
+.wifi-camera > button {
+  justify-self: start;
+}
+
+.wifi-camera[hidden],
+.wifi-camera [hidden] {
+  display: none;
 }
 
 .brewcam-slot h4 {

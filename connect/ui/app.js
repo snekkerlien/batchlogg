@@ -173,27 +173,6 @@ const brewcam = createBrewCam({
   timelapseCameras: savedTimelapseCameras(),
   formatTime: (value) => new Date(value).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }),
 });
-const onvifDiscover = document.getElementById("onvif-discover");
-onvifDiscover.addEventListener("click", async () => {
-  const session = state.session;
-  if (!session) return;
-  const status = document.getElementById("onvif-status");
-  const list = document.getElementById("onvif-devices");
-  onvifDiscover.disabled = true;
-  status.textContent = t("onvifSearching");
-  list.replaceChildren();
-  try {
-    const addresses = await invoke("discover_onvif_cameras");
-    if (state.session !== session) return;
-    status.textContent = t(addresses.length ? "onvifFound" : "onvifNone");
-    for (const address of addresses) list.append(element("li", "", address));
-  } catch (error) {
-    if (state.session !== session) return;
-    status.textContent = t(error === "signedOut" ? "errorSignedOut" : "onvifFailed");
-  } finally {
-    onvifDiscover.disabled = false;
-  }
-});
 const kegScales = createKegScales({
   root: document.getElementById("keg-scales-section"),
   t,
@@ -254,8 +233,6 @@ function signOutView(errorKey = "") {
   localStorage.removeItem(SESSION_KEY);
   state.session = null;
   state.loginErrorKey = errorKey;
-  document.getElementById("onvif-status").textContent = "";
-  document.getElementById("onvif-devices").replaceChildren();
   rapt.reset();
   state.links = null;
   state.batches = desktop ? [] : SAMPLE_BATCHES;
@@ -271,6 +248,7 @@ async function loadBatches() {
     state.batches = [];
   }
   void brewcam.loadBatches();
+  void brewcam.startSaved();
   await loadDevices();
   await loadLinks();
   if (state.session) renderDevices();

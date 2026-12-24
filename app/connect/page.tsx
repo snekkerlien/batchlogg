@@ -69,7 +69,7 @@ export default function ConnectPage() {
                 <li><TranslatedText text="iSpindel and GravityMon (Wi-Fi)" /></li>
                 <li><TranslatedText text="RAPT Pill and RAPT temperature controllers (RAPT Data Streams)" /></li>
                 <li><TranslatedText text="KegMaster KegScale KS-1 (Bluetooth)" /></li>
-                <li><TranslatedText text="Up to four USB or compatible RTSP cameras (BrewCam; RTSP is experimental)" /></li>
+                <li><TranslatedText text="Up to four USB or Wi-Fi cameras (BrewCam; Wi-Fi cameras are experimental)" /></li>
               </ul>
               <p className="mt-2 text-sm leading-6 text-white/70">
                 <TranslatedText text="Connect also accepts gravity readings from devices that send Brewfather Custom Stream data over Wi-Fi." />
@@ -86,7 +86,7 @@ export default function ConnectPage() {
                 <TranslatedText text="Live BrewCam video" />
               </h3>
               <p className="mt-2 text-sm leading-6 text-white/70">
-                <TranslatedText text="Share live video from up to four USB or compatible RTSP cameras across your batches. RTSP support is experimental and requires manual setup. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections. It is never stored or recorded." />
+                <TranslatedText text="Share live video from up to four USB or Wi-Fi cameras across your batches. Connect finds many Wi-Fi cameras by itself, but support for them is experimental. Video goes directly to your browser when possible, or through an encrypted relay when a network blocks direct connections. It is never stored or recorded." />
               </p>
             </div>
             <div className={cardClassName}>

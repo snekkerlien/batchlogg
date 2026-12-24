@@ -1,7 +1,10 @@
+import { createWifiFields } from "./wificamera.js";
+
 export const MAX_CAMERAS = 4;
 // Batchlogg allows no more than this; it is only shown here.
 const MAX_VIEWERS = 2;
 const NETWORK_CAMERA = "__network_camera__";
+const SAVED_CAMERA = "saved:";
 const OFFER_POLL_MS = 1_500;
 const HEARTBEAT_MS = 15_000;
 const HEARTBEAT_RETRY_MS = 5_000;
@@ -24,6 +27,24 @@ const CAMERA_FORMAT = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRa
 // Average brightness from 0 to 255. Below this the picture shows nothing, such as in a closed fridge.
 const DARK_PICTURE = 12;
 const SHARE_PROBLEMS = ["brewcamShareFailed", "brewcamShareStopFailed", "brewcamDirectFailed"];
+// A Wi-Fi camera that is lost is tried again after these waits, and then at the last one until it is stopped.
+const RECONNECT_MS = [3_000, 5_000, 10_000, 20_000, 30_000, 60_000];
+// Cameras can block an account after too many wrong logins.
+const MAX_LOGIN_FAILURES = 3;
+const WATCH_MS = 10_000;
+const MAX_SILENT_CHECKS = 3;
+const AUTO_SHARE_RETRY_MS = 30_000;
+const NETWORK_ERRORS = {
+  cameraInvalidAddress: "brewcamNetworkInvalid",
+  cameraLoginFailed: "brewcamWifiLoginFailed",
+  cameraNoAnswer: "brewcamWifiNoAnswer",
+  cameraNoStream: "brewcamWifiNoStream",
+  cameraNotSaved: "brewcamWifiSavedProblem",
+  cameraBridgeLimit: "brewcamNetworkBridgeFailed",
+  signedOut: "errorSignedOut",
+};
+// Trying again does not help with these.
+const FINAL_NETWORK_ERRORS = ["cameraInvalidAddress", "cameraNotSaved", "signedOut"];
 const CAMERA_ERRORS = {
   NotAllowedError: "brewcamPermissionDenied",
   NotFoundError: "brewcamNoCamera",
@@ -176,22 +197,30 @@ export function createBrewCam({
   // One camera is shown at a time, so the card stays the same height however many are added.
   let selected = null;
   let cameras = [];
+  // Wi-Fi cameras Connect remembers for this account.
+  let savedCameras = [];
+  let savedStarted = false;
   // Camera key to the name of the batch it returns to when shared. Null until Batchlogg has answered.
   let batchNames = null;
 
+  const isOn = (slot) => Boolean(slot.stream) || slot.reconnecting;
+  const savedCamera = (slot) => savedCameras.find((camera) => SAVED_CAMERA + camera.id === slot.refs.camera.value);
+
   function cameraInUse(deviceId, except) {
-    return Boolean(deviceId) && slots.some((slot) => slot !== except && slot.stream && slot.deviceId === deviceId);
+    return Boolean(deviceId) && slots.some((slot) => slot !== except && isOn(slot) && slot.deviceId === deviceId);
   }
 
   function fillCameraSelect(slot) {
     const select = slot.refs.camera;
-    const value = slot.stream ? slot.deviceId : select.value;
+    const value = isOn(slot) ? slot.deviceId : select.value;
     select.replaceChildren(new Option(t("brewcamDefaultCamera"), ""));
-    if (networkCameras) select.add(new Option(t("brewcamNetworkCamera"), NETWORK_CAMERA));
+    for (const camera of savedCameras) select.add(new Option(camera.name || t("brewcamWifiUnnamed"), SAVED_CAMERA + camera.id));
     for (const [index, camera] of cameras.entries()) {
       select.add(new Option(camera.label || t("brewcamCameraNumber", { number: index + 1 }), camera.deviceId));
     }
+    if (networkCameras) select.add(new Option(t("brewcamNetworkCamera"), NETWORK_CAMERA));
     select.value = (networkCameras && value === NETWORK_CAMERA) ||
+      savedCameras.some((camera) => SAVED_CAMERA + camera.id === value) ||
       cameras.some((camera) => camera.deviceId === value) ? value : "";
   }
 
@@ -228,7 +257,7 @@ export function createBrewCam({
   }
 
   function renderBadge() {
-    const active = slots.filter((slot) => slot.stream).length;
+    const active = slots.filter(isOn).length;
     badge.textContent = active ? t("brewcamActiveCount", { count: active }) : t("brewcamStopped");
     badge.classList.toggle("badge-idle", !active);
     badge.classList.toggle("badge-wifi", Boolean(active));
@@ -264,25 +293,26 @@ export function createBrewCam({
     // A removed camera can still finish stopping.
     if (!number) return;
     renderTab(slot, number);
-    const live = Boolean(slot.stream);
+    const on = isOn(slot);
+    const live = on && !slot.reconnecting;
     const busy = Boolean(slot.sessionId) || slot.starting;
     refs.title.textContent = t("brewcamCameraNumber", { number });
-    refs.status.textContent = t(live ? "brewcamLive" : "brewcamStopped");
+    refs.status.textContent = t(live ? "brewcamLive" : on ? "brewcamTabProblem" : "brewcamStopped");
     refs.status.classList.toggle("badge-idle", !live);
     refs.status.classList.toggle("badge-wifi", live);
     refs.remove.textContent = t("brewcamRemoveCamera");
     refs.remove.setAttribute("aria-label", t("brewcamRemoveCameraLabel", { number }));
     refs.remove.hidden = slots.length < 2;
     refs.cameraLabel.textContent = t("brewcamCameraLabel");
-    const network = refs.camera.value === NETWORK_CAMERA;
-    refs.networkFields.hidden = !network;
-    refs.networkAddressLabel.textContent = t("brewcamNetworkAddress");
-    refs.networkUserLabel.textContent = t("brewcamNetworkUsername");
-    refs.networkPasswordLabel.textContent = t("brewcamNetworkPassword");
-    refs.networkNotice.textContent = t("brewcamNetworkNotice");
-    refs.networkAddress.disabled = live || slot.previewStarting;
-    refs.networkUser.disabled = live || slot.previewStarting;
-    refs.networkPassword.disabled = live || slot.previewStarting;
+    slot.wifi.root.hidden = refs.camera.value !== NETWORK_CAMERA;
+    slot.wifi.render(on || slot.previewStarting);
+    const saved = savedCamera(slot);
+    refs.savedFields.hidden = !saved;
+    refs.autoShare.checked = saved?.autoShare ?? false;
+    refs.autoShareLabel.textContent = t("brewcamWifiAutoShare");
+    refs.autoShareHint.textContent = t("brewcamWifiAutoShareHint");
+    refs.forget.textContent = t("brewcamWifiForget");
+    refs.forget.disabled = slot.previewStarting;
     refs.batchStatus.textContent = batchText(slot);
     refs.chooseBatch.textContent = t("chooseBatch");
     refs.chooseBatch.hidden = !slot.sessionId;
@@ -291,15 +321,16 @@ export function createBrewCam({
     refs.start.textContent = t("brewcamStart");
     refs.start.disabled = slot.previewStarting;
     refs.stop.textContent = t("brewcamStop");
-    refs.start.hidden = live;
-    refs.stop.hidden = !live && !slot.previewStarting;
+    refs.start.hidden = on;
+    refs.stop.hidden = !on && !slot.previewStarting;
     refs.stop.disabled = slot.starting;
-    refs.message.textContent = slot.errorKey ? `${t(slot.errorKey)}${slot.errorDetail ? ` (${slot.errorDetail})` : ""}` : "";
+    refs.message.textContent = slot.errorKey ? `${t(slot.errorKey)}${slot.errorDetail ? ` (${slot.errorDetail})` : ""}`
+      : slot.previewStarting ? t("brewcamWifiConnecting") : "";
     refs.share.textContent = t("brewcamShare");
     refs.stopShare.textContent = t("brewcamStopShare");
     refs.share.disabled = !live || !slot.cameraKey || !batchNames || busy;
     refs.stopShare.hidden = !slot.sessionId;
-    refs.camera.disabled = busy || slot.previewStarting;
+    refs.camera.disabled = busy || slot.previewStarting || slot.reconnecting;
     // Nobody can be waiting for a camera without a batch.
     refs.shareStatus.textContent =
       slot.shareKey === "brewcamWaitingViewer" && !slot.batchName ? "" : shareText(slot);
@@ -387,14 +418,25 @@ export function createBrewCam({
     renderSlot(slot);
   }
 
-  function stopStream(slot, clearError = true) {
-    slot.refs.networkPassword.value = "";
-    slot.previewGeneration++;
-    slot.previewStarting = false;
+  function closeNetworkPeer(slot) {
+    clearInterval(slot.watchTimer);
     slot.previewAbort?.abort();
     slot.previewAbort = null;
-    if (slot.networkPeer) slot.networkPeer.close();
+    if (slot.networkPeer) {
+      slot.networkPeer.onconnectionstatechange = null;
+      slot.networkPeer.close();
+    }
     slot.networkPeer = null;
+  }
+
+  function stopStream(slot, clearError = true) {
+    slot.wifi.clearPassword();
+    slot.previewGeneration++;
+    slot.previewStarting = false;
+    slot.reconnecting = false;
+    stopAutoShare(slot);
+    clearTimeout(slot.reconnectTimer);
+    closeNetworkPeer(slot);
     const bridgeId = slot.bridgeId;
     slot.bridgeId = null;
     if (bridgeId) {
@@ -405,6 +447,7 @@ export function createBrewCam({
       for (const track of slot.stream.getTracks()) track.stop();
     }
     slot.stream = null;
+    slot.cameraName = "";
     slot.cameraKey = "";
     slot.refs.video.srcObject = null;
     if (clearError) slot.errorKey = "";
@@ -450,6 +493,7 @@ export function createBrewCam({
   async function stopShare(slot, statusKey = "brewcamNotSharing") {
     const generation = ++slot.generation;
     slot.starting = false;
+    stopAutoShare(slot);
     const sessionId = slot.sessionId;
     clearTimers(slot);
     slot.sessionId = null;
@@ -468,6 +512,33 @@ export function createBrewCam({
     }
   }
 
+  // A share also ends when the PC has been asleep. A camera that shares by itself does so again.
+  async function endShare(slot, error) {
+    const again = error === "brewcamUnavailable" && savedCamera(slot)?.autoShare;
+    await stopShare(slot, "brewcamShareFailed");
+    if (!again || !slot.stream || slot.sessionId) return;
+    slot.autoSharing = true;
+    planAutoShare(slot, AUTO_SHARE_RETRY_MS);
+  }
+
+  function stopAutoShare(slot) {
+    slot.autoSharing = false;
+    clearTimeout(slot.autoShareTimer);
+  }
+
+  function planAutoShare(slot, delay) {
+    clearTimeout(slot.autoShareTimer);
+    if (slot.autoSharing) slot.autoShareTimer = setTimeout(() => void shareAutomatically(slot), delay);
+  }
+
+  // The PC may just have started, so Batchlogg cannot always be reached yet.
+  async function shareAutomatically(slot) {
+    if (!slot.autoSharing) return;
+    if (!batchNames) await loadBatches();
+    if (slot.autoSharing && !slot.reconnecting) await startShare(slot);
+    planAutoShare(slot, AUTO_SHARE_RETRY_MS);
+  }
+
   async function identifyCamera(slot, stream, cameraId) {
     void loadBatches();
     const cameraKey = await makeCameraKey(installId, cameraId);
@@ -478,7 +549,7 @@ export function createBrewCam({
 
   async function startPreview(slot) {
     if (slot.previewStarting) return;
-    if (slot.refs.camera.value === NETWORK_CAMERA) return startNetworkPreview(slot);
+    if (slot.refs.camera.value === NETWORK_CAMERA || savedCamera(slot)) return startNetworkPreview(slot);
     slot.errorDetail = "";
     if (!navigator.mediaDevices?.getUserMedia) {
       slot.errorKey = "brewcamUnavailable";
@@ -528,98 +599,269 @@ export function createBrewCam({
     renderBadge();
   }
 
-  async function startNetworkPreview(slot) {
-    const address = slot.refs.networkAddress.value;
-    const username = slot.refs.networkUser.value;
-    const password = slot.refs.networkPassword.value;
-    slot.refs.networkPassword.value = "";
-    const previousGeneration = slot.previewGeneration;
-    if (slot.sessionId) await stopShare(slot);
-    if (slot.previewGeneration !== previousGeneration || !slots.includes(slot)) return;
-    stopStream(slot, false);
-    const generation = slot.previewGeneration;
-    slot.previewStarting = true;
-    slot.errorKey = "";
-    slot.errorDetail = "";
-    renderSlot(slot);
-    let access;
-    let peer;
-    let abort;
-    let timer;
-    let failureKey = "brewcamNetworkBridgeFailed";
+  /** Shows the video of an open camera. Resolves to null when the camera was stopped in the meantime. */
+  async function showNetworkCamera(slot, opened, generation) {
+    const current = () => slot.previewGeneration === generation && slots.includes(slot);
+    const peer = new RTCPeerConnection({ iceServers: [] });
+    slot.networkPeer = peer;
+    peer.addTransceiver("video", { direction: "recvonly" });
+    const received = new Promise((resolve, reject) => {
+      peer.ontrack = (event) => {
+        if (event.track.kind === "video") resolve(event.streams[0] ?? new MediaStream([event.track]));
+      };
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState !== "failed" && peer.connectionState !== "closed") return;
+        reject(new Error("Local camera connection failed."));
+        networkCameraLost(slot, peer);
+      };
+    });
+    void received.catch(() => {});
+    await peer.setLocalDescription(await peer.createOffer());
+    await waitForIceGathering(peer, false);
+    if (!current()) return null;
+    const abort = new AbortController();
+    slot.previewAbort = abort;
+    const timer = setTimeout(() => abort.abort(), 20_000);
+    const aborted = new Promise((_, reject) => {
+      abort.signal.addEventListener("abort", () => reject(new Error("Local camera connection timed out.")), { once: true });
+    });
+    void aborted.catch(() => {});
+    let stream;
     try {
-      access = await invoke("start_camera_bridge", {
-        address,
-        username,
-        password,
-      });
-      if (slot.previewGeneration !== generation || !slots.includes(slot)) {
-        await invoke("stop_camera_bridge", { id: access.id });
-        return;
-      }
-      slot.bridgeId = access.id;
-      failureKey = "brewcamNetworkHandshakeFailed";
-      peer = new RTCPeerConnection({ iceServers: [] });
-      slot.networkPeer = peer;
-      peer.addTransceiver("video", { direction: "recvonly" });
-      const received = new Promise((resolve, reject) => {
-        peer.ontrack = (event) => {
-          if (event.track.kind === "video") resolve(event.streams[0] ?? new MediaStream([event.track]));
-        };
-        peer.onconnectionstatechange = () => {
-          if (peer.connectionState !== "failed") return;
-          if (slot.stream) {
-            slot.errorKey = "brewcamNetworkFailed";
-            void stopShare(slot);
-            stopStream(slot, false);
-          } else reject(new Error("Local camera connection failed."));
-        };
-      });
-      void received.catch(() => {});
-      await peer.setLocalDescription(await peer.createOffer());
-      await waitForIceGathering(peer, false);
-      if (slot.previewGeneration !== generation || !slots.includes(slot)) return;
-      abort = new AbortController();
-      slot.previewAbort = abort;
-      timer = setTimeout(() => abort.abort(), 20_000);
-      const aborted = new Promise((_, reject) => {
-        abort.signal.addEventListener("abort", () => reject(new Error("Local camera connection timed out.")), { once: true });
-      });
-      failureKey = "brewcamNetworkFailed";
       const answer = await Promise.race([
-        invoke("camera_bridge_offer", { id: access.id, offer: peer.localDescription.sdp }),
+        invoke("camera_bridge_offer", { id: opened.id, offer: peer.localDescription.sdp }),
         aborted,
       ]);
       await peer.setRemoteDescription({ type: "answer", sdp: answer });
-      const stream = await Promise.race([received, aborted]);
-      if (slot.previewGeneration !== generation || !slots.includes(slot)) return;
-      slot.stream = stream;
-      slot.deviceId = NETWORK_CAMERA;
-      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
-        if (slot.stream !== stream) return;
-        slot.errorKey = "brewcamNetworkFailed";
-        void stopShare(slot);
-        stopStream(slot, false);
-      });
-      slot.refs.video.srcObject = stream;
-      await slot.refs.video.play().catch(() => {});
-      await identifyCamera(slot, stream, address.trim());
-    } catch (error) {
-      if (slot.previewGeneration === generation && slots.includes(slot)) {
-        slot.errorKey = error === "cameraInvalidAddress" ? "brewcamNetworkInvalid" : failureKey;
-        if (["TypeError", "NotSupportedError", "InvalidStateError", "OperationError", "NotAllowedError"].includes(error?.name)) {
-          slot.errorDetail = error.name;
-        }
-        stopStream(slot, false);
-      }
+      stream = await Promise.race([received, aborted]);
     } finally {
       clearTimeout(timer);
-      if (slot.previewGeneration === generation) {
-        slot.previewStarting = false;
-        slot.previewAbort = null;
-        renderSlot(slot);
-        renderBadge();
+    }
+    if (!current()) return null;
+    slot.previewAbort = null;
+    slot.stream = stream;
+    const [track] = stream.getVideoTracks();
+    track?.addEventListener("ended", () => networkCameraLost(slot, peer));
+    slot.refs.video.srcObject = stream;
+    await slot.refs.video.play().catch(() => {});
+    watchNetworkCamera(slot, peer);
+    await identifyCamera(slot, stream, opened.identity);
+    return stream;
+  }
+
+  // A camera that loses its power or network can go quiet without the connection being closed.
+  function watchNetworkCamera(slot, peer) {
+    clearInterval(slot.watchTimer);
+    let frames = -1;
+    let silent = 0;
+    slot.watchTimer = setInterval(async () => {
+      let received = 0;
+      try {
+        (await peer.getStats()).forEach((report) => {
+          if (report.type === "inbound-rtp" && report.kind === "video") received += report.framesReceived ?? 0;
+        });
+      } catch {
+        return;
       }
+      silent = received === frames ? silent + 1 : 0;
+      frames = received;
+      if (silent >= MAX_SILENT_CHECKS) networkCameraLost(slot, peer);
+    }, WATCH_MS);
+  }
+
+  // The share stays open while the camera is tried again, so its viewers and batch are kept.
+  function networkCameraLost(slot, peer) {
+    if (slot.networkPeer !== peer || !slot.stream || slot.reconnecting) return;
+    slot.reconnects = 0;
+    slot.loginFailures = 0;
+    planReconnect(slot);
+  }
+
+  function planReconnect(slot) {
+    closeNetworkPeer(slot);
+    slot.reconnecting = true;
+    slot.errorKey = "brewcamReconnecting";
+    slot.errorDetail = "";
+    const delay = RECONNECT_MS[Math.min(slot.reconnects++, RECONNECT_MS.length - 1)];
+    clearTimeout(slot.reconnectTimer);
+    slot.reconnectTimer = setTimeout(() => void reconnect(slot), delay);
+    renderSlot(slot);
+    renderBadge();
+  }
+
+  async function reconnect(slot) {
+    const generation = slot.previewGeneration;
+    const current = () => slot.previewGeneration === generation && slots.includes(slot);
+    try {
+      const opened = slot.bridgeId
+        ? await invoke("reopen_camera", { id: slot.bridgeId })
+        : await invoke("open_camera", { camera: { kind: "saved", id: slot.deviceId.slice(SAVED_CAMERA.length) } });
+      if (!current()) return void closeBridge(opened.id);
+      slot.bridgeId = opened.id;
+      slot.loginFailures = 0;
+      const stream = await showNetworkCamera(slot, opened, generation);
+      if (!stream) return;
+      slot.reconnecting = false;
+      slot.errorKey = "";
+      for (const viewer of slot.viewers.values()) {
+        for (const sender of viewer.peer?.getSenders() ?? []) {
+          sender.replaceTrack(stream.getVideoTracks()[0])
+            .catch((error) => console.warn("Could not give a viewer the new video:", error));
+        }
+      }
+      if (slot.pictureKey === "brewcamTimelapseFailed") planPicture(slot, FIRST_PICTURE_MS);
+      planAutoShare(slot, 0);
+      renderSlot(slot);
+      renderBadge();
+    } catch (error) {
+      if (!current()) return;
+      if (error === "cameraLoginFailed") slot.loginFailures++;
+      if (slot.loginFailures >= MAX_LOGIN_FAILURES || FINAL_NETWORK_ERRORS.includes(error)) {
+        slot.errorKey = NETWORK_ERRORS[error] ?? "brewcamNetworkFailed";
+        if (slot.sessionId) void stopShare(slot);
+        stopStream(slot, false);
+      } else planReconnect(slot);
+    }
+  }
+
+  function closeBridge(id) {
+    return invoke("stop_camera_bridge", { id }).catch(() => console.error("Could not stop the local camera bridge."));
+  }
+
+  async function startNetworkPreview(slot) {
+    const { value } = slot.refs.camera;
+    const saved = savedCamera(slot);
+    const choice = saved
+      ? { camera: { kind: "saved", id: saved.id }, name: saved.name, remember: false }
+      : slot.wifi.choice();
+    slot.wifi.clearPassword();
+    slot.errorDetail = "";
+    if (!choice || (saved && cameraInUse(value, slot))) {
+      slot.errorKey = choice ? "brewcamCameraInUse" : "brewcamWifiChooseFirst";
+      stopAutoShare(slot);
+      renderSlot(slot);
+      return;
+    }
+    const { autoSharing } = slot;
+    const previousGeneration = slot.previewGeneration;
+    if (slot.sessionId) await stopShare(slot);
+    if (slot.previewGeneration !== previousGeneration || !slots.includes(slot)) return;
+    stopStream(slot);
+    slot.autoSharing = autoSharing;
+    const generation = slot.previewGeneration;
+    const current = () => slot.previewGeneration === generation && slots.includes(slot);
+    slot.previewStarting = true;
+    slot.deviceId = value;
+    renderSlot(slot);
+    let opened;
+    try {
+      opened = await invoke("open_camera", { camera: choice.camera });
+      if (!current()) return void closeBridge(opened.id);
+      slot.bridgeId = opened.id;
+      if (!await showNetworkCamera(slot, opened, generation)) return;
+      slot.previewStarting = false;
+      slot.cameraName = choice.name;
+      if (choice.remember) await rememberCamera(slot, choice.name, current);
+      if (!current()) return;
+      renderSlot(slot);
+      renderBadge();
+      planAutoShare(slot, 0);
+    } catch (error) {
+      if (!current()) return;
+      slot.previewStarting = false;
+      // The PC may just have started, before the camera or the network was ready.
+      if (slot.autoSharing && !FINAL_NETWORK_ERRORS.includes(error) && error !== "cameraLoginFailed") {
+        slot.reconnects = 0;
+        slot.loginFailures = 0;
+        slot.cameraName = choice.name;
+        planReconnect(slot);
+        return;
+      }
+      slot.errorKey = NETWORK_ERRORS[error] ??
+        (!opened ? "brewcamNetworkBridgeFailed"
+          : opened.codec !== null && opened.codec !== "H264" ? "brewcamWifiWrongFormat"
+          : "brewcamNetworkFailed");
+      if (["TypeError", "NotSupportedError", "InvalidStateError", "OperationError", "NotAllowedError"].includes(error?.name)) {
+        slot.errorDetail = error.name;
+      }
+      stopStream(slot, false);
+    }
+  }
+
+  async function loadSaved() {
+    try {
+      savedCameras = await invoke("saved_cameras");
+    } catch (error) {
+      console.error("Could not load the saved cameras:", error);
+    }
+    for (const slot of slots) {
+      fillCameraSelect(slot);
+      renderSlot(slot);
+    }
+  }
+
+  async function rememberCamera(slot, name, current) {
+    try {
+      const { id } = await invoke("remember_camera", {
+        id: slot.bridgeId,
+        name: name || t("brewcamNetworkName", { number: slots.indexOf(slot) + 1 }),
+      });
+      if (current()) {
+        slot.deviceId = SAVED_CAMERA + id;
+        slot.wifi.reset();
+      }
+      await loadSaved();
+    } catch (error) {
+      console.error("Could not save the camera:", error);
+      if (current()) slot.errorKey = "brewcamWifiNotRemembered";
+    }
+  }
+
+  async function setAutoShare(slot, autoShare) {
+    const saved = savedCamera(slot);
+    if (!saved) return;
+    try {
+      await invoke("set_camera_auto_share", { id: saved.id, autoShare });
+      if (!autoShare) stopAutoShare(slot);
+    } catch (error) {
+      console.error("Could not change the saved camera:", error);
+      slot.errorKey = "brewcamWifiSavedProblem";
+    }
+    await loadSaved();
+  }
+
+  // The video goes on until it is stopped.
+  async function forgetCamera(slot) {
+    const saved = savedCamera(slot);
+    if (!saved) return;
+    try {
+      await invoke("forget_camera", { id: saved.id });
+      for (const other of slots) {
+        if (other.deviceId !== SAVED_CAMERA + saved.id) continue;
+        if (other.stream) {
+          stopAutoShare(other);
+          other.deviceId = NETWORK_CAMERA;
+        } else if (other.reconnecting) stopStream(other);
+      }
+    } catch (error) {
+      console.error("Could not forget the camera:", error);
+      slot.errorKey = "brewcamWifiSavedProblem";
+    }
+    await loadSaved();
+  }
+
+  /** Loads the saved cameras and starts the ones that share by themselves, once for each sign-in. */
+  async function startSaved() {
+    if (!networkCameras || savedStarted) return;
+    savedStarted = true;
+    await loadSaved();
+    for (const saved of savedCameras.filter((camera) => camera.autoShare)) {
+      const value = SAVED_CAMERA + saved.id;
+      const slot = slots.find((other) => !isOn(other) && !other.previewStarting && !other.refs.camera.value) ?? addSlot();
+      if (!slot) break;
+      slot.refs.camera.value = value;
+      slot.autoSharing = true;
+      void startNetworkPreview(slot);
     }
   }
 
@@ -696,7 +938,7 @@ export function createBrewCam({
       if (slot.sessionId !== sessionId) return;
       if (shareEnded(error)) {
         console.error("BrewCam share is no longer available:", error);
-        await stopShare(slot, "brewcamShareFailed");
+        await endShare(slot, error);
       } else if (!slot.offerPollFailed) {
         console.warn("BrewCam offer polling interrupted; retrying:", error);
         slot.offerPollFailed = true;
@@ -715,7 +957,7 @@ export function createBrewCam({
         if (slot.sessionId !== sessionId) return;
         if (shareEnded(error)) {
           console.error("BrewCam share is no longer available:", error);
-          await stopShare(slot, "brewcamShareFailed");
+          await endShare(slot, error);
           return;
         }
         if (delay !== HEARTBEAT_RETRY_MS) console.warn("BrewCam heartbeat interrupted; retrying:", error);
@@ -727,7 +969,7 @@ export function createBrewCam({
   }
 
   async function startShare(slot) {
-    if (slot.starting || slot.sessionId) return;
+    if (slot.starting || slot.sessionId || slot.reconnecting) return;
     if (!slot.stream) return setShareStatus(slot, "brewcamCameraRequired");
     if (!slot.cameraKey || !batchNames) return;
     if (slots.some((other) => other !== slot && other.cameraKey === slot.cameraKey && (other.sessionId || other.starting))) {
@@ -737,8 +979,8 @@ export function createBrewCam({
     slot.starting = true;
     renderSlot(slot);
     try {
-      const cameraName = (slot.deviceId === NETWORK_CAMERA
-        ? t("brewcamNetworkName", { number: slots.indexOf(slot) + 1 })
+      const cameraName = (slot.networkPeer
+        ? slot.cameraName || t("brewcamNetworkName", { number: slots.indexOf(slot) + 1 })
         : slot.refs.camera.selectedOptions[0]?.textContent || t("brewcamDefaultCamera"))
         .trim().replace(/\s+/g, " ").slice(0, 80);
       const sessionId = await invoke("brewcam_start", {
@@ -753,6 +995,7 @@ export function createBrewCam({
       }
       slot.sessionId = sessionId;
       slot.starting = false;
+      stopAutoShare(slot);
       slot.offerPollFailed = false;
       setShareStatus(slot, "brewcamWaitingViewer");
       slot.pollTimer = setInterval(() => pollOffer(slot), OFFER_POLL_MS);
@@ -760,7 +1003,10 @@ export function createBrewCam({
       void pollOffer(slot);
     } catch (error) {
       console.error("Could not start BrewCam sharing:", error);
-      if (generation === slot.generation) setShareStatus(slot, "brewcamShareFailed");
+      if (generation === slot.generation) {
+        if (error === "signedOut" || error === "requiresPro" || error === "restricted") stopAutoShare(slot);
+        setShareStatus(slot, "brewcamShareFailed");
+      }
     } finally {
       if (generation === slot.generation) {
         slot.starting = false;
@@ -789,11 +1035,21 @@ export function createBrewCam({
       pictureRun: 0,
       pictureKey: "",
       nextPictureAt: 0,
+      cameraName: "",
       previewGeneration: 0,
       previewStarting: false,
       previewAbort: null,
       bridgeId: null,
       networkPeer: null,
+      watchTimer: null,
+      // The Wi-Fi camera was lost, or has not answered yet, and is tried again.
+      reconnecting: false,
+      reconnectTimer: null,
+      reconnects: 0,
+      loginFailures: 0,
+      // Share as soon as it is possible, without anyone asking.
+      autoSharing: false,
+      autoShareTimer: null,
       errorKey: "",
       errorDetail: "",
       shareKey: "brewcamNotSharing",
@@ -823,27 +1079,19 @@ export function createBrewCam({
     const camera = element("select");
     camera.id = `brewcam-camera-${slot.id}`;
     cameraLabel.htmlFor = camera.id;
-    const networkFields = element("div");
-    const networkNotice = element("p", "hint");
-    const networkAddressLabel = element("label", "address-label");
-    const networkAddress = element("input");
-    networkAddress.id = `brewcam-network-address-${slot.id}`;
-    networkAddress.type = "text";
-    networkAddress.autocomplete = "off";
-    networkAddress.placeholder = "rtsp://192.168.1.10:8554/live";
-    networkAddressLabel.htmlFor = networkAddress.id;
-    const networkUserLabel = element("label", "address-label");
-    const networkUser = element("input");
-    networkUser.id = `brewcam-network-user-${slot.id}`;
-    networkUser.autocomplete = "off";
-    networkUserLabel.htmlFor = networkUser.id;
-    const networkPasswordLabel = element("label", "address-label");
-    const networkPassword = element("input");
-    networkPassword.id = `brewcam-network-password-${slot.id}`;
-    networkPassword.type = "password";
-    networkPassword.autocomplete = "new-password";
-    networkPasswordLabel.htmlFor = networkPassword.id;
-    networkFields.append(networkNotice, networkAddressLabel, networkAddress, networkUserLabel, networkUser, networkPasswordLabel, networkPassword);
+    slot.wifi = createWifiFields({ id: slot.id, t, invoke });
+    const savedFields = element("div", "wifi-camera");
+    const autoShareToggle = element("label", "setting-toggle");
+    const autoShare = element("input");
+    autoShare.type = "checkbox";
+    const autoShareLabel = element("span");
+    autoShareToggle.append(autoShare, autoShareLabel);
+    const autoShareHint = element("p", "hint");
+    autoShareHint.id = `brewcam-auto-share-hint-${slot.id}`;
+    autoShare.setAttribute("aria-describedby", autoShareHint.id);
+    const forget = element("button", "text-button");
+    forget.type = "button";
+    savedFields.append(autoShareToggle, autoShareHint, forget);
 
     const video = element("video", "brewcam-video");
     video.autoplay = true;
@@ -887,12 +1135,11 @@ export function createBrewCam({
     timelapseStatus.setAttribute("role", "status");
     timelapse.append(timelapseToggle, timelapseHint, timelapseStatus);
 
-    item.append(head, cameraLabel, camera, networkFields, video, previewActions, message, batchStatus, shareActions, shareStatus, timelapse);
+    item.append(head, cameraLabel, camera, slot.wifi.root, savedFields, video, previewActions, message, batchStatus, shareActions, shareStatus, timelapse);
     slot.refs = {
       item, tab, tabName, title, status, remove, cameraLabel, camera, batchStatus, chooseBatch, video,
       start, stop, message, share, stopShare: stopShareButton, shareStatus,
-      networkFields, networkNotice, networkAddressLabel, networkAddress,
-      networkUserLabel, networkUser, networkPasswordLabel, networkPassword,
+      savedFields, autoShare, autoShareLabel, autoShareHint, forget,
       timelapse, timelapseSwitch, timelapseLabel, timelapseHint, timelapseStatus,
     };
 
@@ -902,11 +1149,16 @@ export function createBrewCam({
       stopStream(slot);
     });
     camera.addEventListener("change", () => {
-      if (slot.stream && camera.value === NETWORK_CAMERA) {
+      const network = camera.value === NETWORK_CAMERA;
+      if (slot.stream && (network || savedCamera(slot))) {
         void stopShare(slot);
+        const { value } = camera;
         stopStream(slot);
+        camera.value = value;
+        renderSlot(slot);
       } else if (slot.stream) startPreview(slot);
       else renderSlot(slot);
+      if (network && !slot.wifi.searched) void slot.wifi.search();
     });
     chooseBatch.addEventListener("click", openBatchlogg);
     share.addEventListener("click", () => startShare(slot));
@@ -916,6 +1168,8 @@ export function createBrewCam({
       else timelapseCameras.delete(slot.cameraKey);
       planPicture(slot, FIRST_PICTURE_MS);
     });
+    autoShare.addEventListener("change", () => void setAutoShare(slot, autoShare.checked));
+    forget.addEventListener("click", () => void forgetCamera(slot));
     remove.addEventListener("click", () => removeSlot(slot));
     tab.addEventListener("click", () => selectSlot(slot));
     tab.addEventListener("keydown", (event) => {
@@ -954,10 +1208,16 @@ export function createBrewCam({
     addButton.focus();
   }
 
-  /** Batches belong to the signed-in account, so they are asked for again after the next sign-in. */
+  /** Batches and saved cameras belong to the signed-in account, so they are asked for again after the next sign-in. */
   function forgetBatches() {
     batchNames = null;
-    for (const slot of slots) renderSlot(slot);
+    savedCameras = [];
+    savedStarted = false;
+    for (const slot of slots) {
+      slot.wifi.reset();
+      fillCameraSelect(slot);
+      renderSlot(slot);
+    }
   }
 
   async function stopAll() {
@@ -968,7 +1228,7 @@ export function createBrewCam({
   /** Preview-only cameras stop when the window is hidden; shared cameras keep streaming. */
   function stopPreviewsOnly() {
     for (const slot of slots) {
-      if (slot.stream && !slot.sessionId && !slot.starting) stopStream(slot);
+      if (isOn(slot) && !slot.sessionId && !slot.starting && !slot.autoSharing) stopStream(slot);
     }
   }
 
@@ -988,5 +1248,5 @@ export function createBrewCam({
   void refreshCameras();
   navigator.mediaDevices?.addEventListener?.("devicechange", () => void refreshCameras());
 
-  return { render, loadBatches, forgetBatches, stopAll, stopPreviewsOnly, releaseAll };
+  return { render, loadBatches, startSaved, forgetBatches, stopAll, stopPreviewsOnly, releaseAll };
 }

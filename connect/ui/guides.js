@@ -117,15 +117,15 @@ export const GUIDES = {
       "id": "wifi-camera",
       "title": "Wi-Fi camera (experimental)",
       "connection": "BrewCam",
-      "intro": "Connect can open cameras that offer an RTSP stream with H.264 video on your local network. Not all cameras work.",
+      "intro": "Connect can find and open cameras on your local network that support ONVIF or RTSP and send H.264 video. Not all cameras work.",
       "steps": [
-        "Turn on RTSP in the camera’s own app and find its RTSP address in the camera’s manual or settings. Choose H.264 video if you can.",
-        "On the BrewCam card in Connect, choose Wi-Fi camera (RTSP, experimental) as the camera.",
-        "Enter the RTSP address without a username or password. It must start with the camera’s local IP address, for example rtsp://192.168.1.50:554/stream.",
-        "Enter the camera’s username and password in their own fields if it uses them. Then select Start camera.",
+        "Connect the camera to the same network as the PC, and turn on ONVIF or RTSP in the camera’s own app. For a Tapo camera, create a Camera Account under Advanced Settings in the Tapo app.",
+        "On the BrewCam card in Connect, choose Add a Wi-Fi camera (experimental) as the camera. Connect searches the network. Select Find cameras to search again.",
+        "Choose the camera and enter its username and password. For Tapo, use the Camera Account and not your TP-Link account.",
+        "Tick Remember this camera if you want Connect to save the login. Then select Start camera. A saved camera can also start and share by itself when Connect opens.",
         "Select Share with Batchlogg. Then open the batch in Batchlogg, select Choose a camera and choose it there."
       ],
-      "help": "Find ONVIF devices can help you find the camera’s IP address, but it does not show the RTSP address."
+      "help": "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras."
     }
   ],
   "nb": [
@@ -245,15 +245,15 @@ export const GUIDES = {
       "id": "wifi-camera",
       "title": "Wi-Fi-kamera (eksperimentelt)",
       "connection": "BrewCam",
-      "intro": "Connect kan åpne kameraer som tilbyr en RTSP-strøm med H.264-video på lokalnettverket. Ikke alle kameraer fungerer.",
+      "intro": "Connect kan finne og åpne kameraer på lokalnettverket som støtter ONVIF eller RTSP og sender H.264-video. Ikke alle kameraer fungerer.",
       "steps": [
-        "Slå på RTSP i kameraets egen app, og finn RTSP-adressen i bruksanvisningen eller innstillingene til kameraet. Velg H.264-video hvis du kan.",
-        "Velg Wi-Fi-kamera (RTSP, eksperimentelt) som kamera på BrewCam-kortet i Connect.",
-        "Skriv inn RTSP-adressen uten brukernavn eller passord. Den må bruke kameraets lokale IP-adresse, for eksempel rtsp://192.168.1.50:554/stream.",
-        "Skriv inn brukernavnet og passordet til kameraet i egne felt hvis det bruker det. Velg deretter Start kamera.",
+        "Koble kameraet til samme nettverk som PC-en, og slå på ONVIF eller RTSP i kameraets egen app. For et Tapo-kamera oppretter du en kamerakonto (Camera Account) under Advanced Settings i Tapo-appen.",
+        "Velg Legg til et Wi-Fi-kamera (eksperimentelt) som kamera på BrewCam-kortet i Connect. Connect søker på nettverket. Velg Finn kameraer for å søke på nytt.",
+        "Velg kameraet, og skriv inn brukernavnet og passordet. For Tapo bruker du kamerakontoen og ikke TP-Link-kontoen din.",
+        "Kryss av for Husk dette kameraet hvis du vil at Connect skal lagre påloggingen. Velg deretter Start kamera. Et lagret kamera kan også starte og deles av seg selv når Connect åpnes.",
         "Velg Del med Batchlogg. Åpne deretter batchen i Batchlogg, velg Velg et kamera, og velg kameraet der."
       ],
-      "help": "Finn ONVIF-enheter kan hjelpe deg med å finne IP-adressen til kameraet, men viser ikke RTSP-adressen."
+      "help": "Ikke funnet? Velg hvordan du legger det til i den samme listen: med IP-adresse for Tapo, Reolink og Imou, eller med RTSP-adresse for andre kameraer."
     }
   ]
 };

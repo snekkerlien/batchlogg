@@ -1,6 +1,8 @@
 pub mod api;
 pub mod bluetooth;
 pub mod camera_bridge;
+pub mod camera_stream;
+pub mod cameras;
 pub mod credentials;
 pub mod devices;
 pub mod kegscale;
@@ -13,10 +15,12 @@ pub mod update;
 pub mod wifi;
 
 use api::{Account, ApiClient, ApiError, Batch};
+use camera_stream::Login;
+use cameras::{Camera, SavedCameraInfo, SavedCameras, Source};
 use devices::{DeviceRecord, DeviceRegistry, DeviceReport};
 use queue::{QueuedReading, UploadQueue};
 use scales::{ScaleRecord, ScaleRegistry};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use settings::{AppFiles, Settings};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -80,6 +84,7 @@ struct AppState {
     bluetooth: Mutex<bluetooth::ScannerStatus>,
     scanner: Mutex<Option<bluetooth::Scanner>>,
     camera_bridges: camera_bridge::CameraBridges,
+    saved_cameras: Mutex<SavedCameras>,
     settings: Mutex<Settings>,
     sync: Mutex<SyncStatus>,
     flushing: AtomicBool,
@@ -89,6 +94,14 @@ struct AppState {
 impl AppState {
     fn token(&self) -> Option<String> {
         self.token.lock().unwrap().clone()
+    }
+
+    /// The account that is signed in, or None when nobody is.
+    fn account_email(&self) -> Result<Option<String>, String> {
+        if self.token().is_none() {
+            return Err("signedOut".into());
+        }
+        Ok(self.files.load_account().and_then(|account| account.email))
     }
 
     fn status(&self) -> SyncStatus {
@@ -437,42 +450,161 @@ async fn connect_taproom(
 }
 
 #[tauri::command]
-async fn discover_onvif_cameras(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+async fn find_cameras(state: State<'_, AppState>) -> Result<Vec<onvif::FoundCamera>, String> {
     if state.token().is_none() {
         return Err("signedOut".into());
     }
-    tauri::async_runtime::spawn_blocking(onvif::discover)
+    tauri::async_runtime::spawn_blocking(|| onvif::discover(None))
         .await
         .map_err(|_| "discoveryFailed".to_string())?
         .map_err(|_| "discoveryFailed".to_string())
 }
 
-#[tauri::command]
-async fn start_camera_bridge(
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+enum CameraChoice {
+    Saved {
+        id: String,
+    },
+    New {
+        source: Source,
+        username: String,
+        password: String,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenedCamera {
+    id: String,
+    /// Only used to make a key for the camera that does not reveal its address.
+    identity: String,
+    /// Such as H264. None when it is not known, and empty when the camera does not say.
+    codec: Option<String>,
+}
+
+async fn start_camera(
     app: AppHandle,
-    address: String,
-    username: String,
-    password: String,
-) -> Result<camera_bridge::BridgeAccess, String> {
+    id: String,
+    mut camera: Camera,
+) -> Result<OpenedCamera, &'static str> {
     let binary = app
         .path()
         .resource_dir()
         .map_err(|_| "cameraBridgeFailed")?
         .join("binaries")
         .join("mediamtx.exe");
+    let stream = cameras::open(&mut camera).await?;
+    let opened = OpenedCamera {
+        id: id.clone(),
+        identity: camera.source.identity(),
+        codec: stream.codec.clone(),
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let token = state.token.lock().map_err(|_| "cameraBridgeFailed")?;
         if token.is_none() {
             return Err("signedOut");
         }
-        state
-            .camera_bridges
-            .start(&binary, &address, &username, &password)
+        state.camera_bridges.start(&binary, &id, camera, stream)
     })
     .await
-    .map_err(|_| "cameraBridgeFailed".to_string())?
-    .map_err(str::to_owned)
+    .map_err(|_| "cameraBridgeFailed")??;
+    Ok(opened)
+}
+
+/// Finds the camera's video, checks the login and starts the local bridge to it.
+#[tauri::command]
+async fn open_camera(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    camera: CameraChoice,
+) -> Result<OpenedCamera, String> {
+    let owner = state.account_email()?;
+    let (camera, saved_id) = match camera {
+        CameraChoice::Saved { id } => (
+            state
+                .saved_cameras
+                .lock()
+                .unwrap()
+                .camera(&id, owner.as_deref())?,
+            Some(id),
+        ),
+        CameraChoice::New {
+            source,
+            username,
+            password,
+        } => (
+            Camera {
+                source,
+                login: Login { username, password },
+            },
+            None,
+        ),
+    };
+    let opened = start_camera(app, uuid::Uuid::new_v4().to_string(), camera).await?;
+    if let (Some(saved_id), Some(camera)) = (saved_id, state.camera_bridges.camera(&opened.id)) {
+        state
+            .saved_cameras
+            .lock()
+            .unwrap()
+            .update_source(&saved_id, &camera.source);
+    }
+    Ok(opened)
+}
+
+/// Opens a camera again under the same id after its connection was lost, also if its address has changed.
+#[tauri::command]
+async fn reopen_camera(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<OpenedCamera, String> {
+    if state.token().is_none() {
+        return Err("signedOut".into());
+    }
+    let camera = state
+        .camera_bridges
+        .camera(&id)
+        .ok_or("cameraBridgeFailed")?;
+    Ok(start_camera(app, id, camera).await?)
+}
+
+#[tauri::command]
+fn saved_cameras(state: State<'_, AppState>) -> Result<Vec<SavedCameraInfo>, String> {
+    let owner = state.account_email()?;
+    Ok(state.saved_cameras.lock().unwrap().list(owner.as_deref()))
+}
+
+/// Saves a camera that is open, with its login in Windows Credential Manager.
+#[tauri::command]
+fn remember_camera(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+) -> Result<SavedCameraInfo, String> {
+    let owner = state.account_email()?;
+    let camera = state.camera_bridges.camera(&id).ok_or("cameraNotSaved")?;
+    let mut saved = state.saved_cameras.lock().unwrap();
+    Ok(saved.remember(&camera, &name, owner.as_deref())?)
+}
+
+#[tauri::command]
+fn set_camera_auto_share(
+    state: State<'_, AppState>,
+    id: String,
+    auto_share: bool,
+) -> Result<(), String> {
+    let owner = state.account_email()?;
+    let mut saved = state.saved_cameras.lock().unwrap();
+    Ok(saved.set_auto_share(&id, owner.as_deref(), auto_share)?)
+}
+
+#[tauri::command]
+fn forget_camera(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let owner = state.account_email()?;
+    let mut saved = state.saved_cameras.lock().unwrap();
+    Ok(saved.forget(&id, owner.as_deref())?)
 }
 
 #[tauri::command]
@@ -882,6 +1014,7 @@ pub fn run() {
                 None
             });
             let settings = files.load_settings();
+            let saved_cameras = SavedCameras::load(&files.cameras_path());
             app.manage(AppState {
                 api: ApiClient::new(),
                 files,
@@ -893,6 +1026,7 @@ pub fn run() {
                 bluetooth: Mutex::new(bluetooth::ScannerStatus::default()),
                 scanner: Mutex::new(None),
                 camera_bridges: camera_bridge::CameraBridges::default(),
+                saved_cameras: Mutex::new(saved_cameras),
                 settings: Mutex::new(settings),
                 sync: Mutex::new(SyncStatus {
                     online: true,
@@ -953,8 +1087,13 @@ pub fn run() {
             rename_scale,
             forget_scale,
             connect_taproom,
-            discover_onvif_cameras,
-            start_camera_bridge,
+            find_cameras,
+            saved_cameras,
+            open_camera,
+            reopen_camera,
+            remember_camera,
+            set_camera_auto_share,
+            forget_camera,
             stop_camera_bridge,
             camera_bridge_offer,
             wifi_receiver,

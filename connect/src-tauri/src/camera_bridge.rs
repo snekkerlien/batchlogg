@@ -1,4 +1,4 @@
-use serde::Serialize;
+use crate::cameras::{Camera, Stream};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
@@ -8,12 +8,6 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const MAX_BRIDGES: usize = 4;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BridgeAccess {
-    pub id: String,
-}
 
 struct Bridge {
     child: Child,
@@ -32,7 +26,11 @@ impl Drop for Bridge {
 }
 
 #[derive(Default)]
-pub struct CameraBridges(Mutex<HashMap<String, Bridge>>);
+pub struct CameraBridges {
+    bridges: Mutex<HashMap<String, Bridge>>,
+    // Kept until the camera is stopped, so it can be opened again after the connection is lost.
+    cameras: Mutex<HashMap<String, Camera>>,
+}
 
 #[cfg(windows)]
 fn attach_job(child: &Child) -> Result<std::os::windows::io::OwnedHandle, &'static str> {
@@ -64,42 +62,21 @@ fn attach_job(child: &Child) -> Result<std::os::windows::io::OwnedHandle, &'stat
     Ok(job)
 }
 
-fn camera_source(address: &str, username: &str, password: &str) -> Result<String, &'static str> {
-    let mut url = reqwest::Url::parse(address.trim()).map_err(|_| "cameraInvalidAddress")?;
-    if !matches!(url.scheme(), "rtsp" | "rtsps")
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.fragment().is_some()
-        || (username.is_empty() && !password.is_empty())
-    {
-        return Err("cameraInvalidAddress");
-    }
-    let ip = url
-        .host_str()
-        .and_then(|host| host.parse::<Ipv4Addr>().ok())
-        .ok_or("cameraInvalidAddress")?;
-    if !ip.is_private() && !ip.is_link_local() {
-        return Err("cameraInvalidAddress");
-    }
-    if !username.is_empty() {
-        url.set_username(username)
-            .map_err(|_| "cameraInvalidAddress")?;
-        url.set_password(Some(password))
-            .map_err(|_| "cameraInvalidAddress")?;
-    }
-    Ok(url.into())
-}
-
 impl CameraBridges {
+    pub fn camera(&self, id: &str) -> Option<Camera> {
+        self.cameras.lock().ok()?.get(id).cloned()
+    }
+
+    /// Opens a camera under a new id, or again under the id it already has.
     pub fn start(
         &self,
         binary: &Path,
-        address: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<BridgeAccess, &'static str> {
-        let source = camera_source(address, username, password)?;
-        let mut bridges = self.0.lock().map_err(|_| "cameraBridgeFailed")?;
+        id: &str,
+        camera: Camera,
+        stream: Stream,
+    ) -> Result<(), &'static str> {
+        let mut bridges = self.bridges.lock().map_err(|_| "cameraBridgeFailed")?;
+        bridges.remove(id);
         if bridges.len() >= MAX_BRIDGES {
             return Err("cameraBridgeLimit");
         }
@@ -110,7 +87,6 @@ impl CameraBridges {
             .map_err(|_| "cameraBridgeFailed")?
             .port();
         drop(listener);
-        let id = Uuid::new_v4().to_string();
         let user = Uuid::new_v4().simple().to_string();
         let secret = Uuid::new_v4().simple().to_string();
         let mut command = Command::new(binary);
@@ -143,7 +119,9 @@ impl CameraBridges {
             .env("MTX_WEBRTCIPSFROMINTERFACES", "no")
             .env("MTX_WEBRTCADDITIONALHOSTS", "127.0.0.1")
             .env("MTX_WEBRTCALLOWORIGINS", "http://tauri.localhost")
-            .env("MTX_PATHS_CAMERA_SOURCE", source)
+            .env("MTX_PATHS_CAMERA_SOURCE", stream.address)
+            // Video over UDP often loses pieces on Wi-Fi, and Windows Firewall can block it.
+            .env("MTX_PATHS_CAMERA_RTSPTRANSPORT", "tcp")
             .env("MTX_PATHS_CAMERA_SOURCEONDEMAND", "yes")
             .env("MTX_AUTHINTERNALUSERS_0_USER", &user)
             .env("MTX_AUTHINTERNALUSERS_0_PASS", &secret)
@@ -189,8 +167,12 @@ impl CameraBridges {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        bridges.insert(id.clone(), bridge);
-        Ok(BridgeAccess { id })
+        bridges.insert(id.to_owned(), bridge);
+        self.cameras
+            .lock()
+            .map_err(|_| "cameraBridgeFailed")?
+            .insert(id.to_owned(), camera);
+        Ok(())
     }
 
     pub async fn offer(&self, id: &str, offer: &str) -> Result<String, &'static str> {
@@ -198,7 +180,7 @@ impl CameraBridges {
             return Err("cameraBridgeFailed");
         }
         let (port, username, password) = {
-            let bridges = self.0.lock().map_err(|_| "cameraBridgeFailed")?;
+            let bridges = self.bridges.lock().map_err(|_| "cameraBridgeFailed")?;
             let bridge = bridges.get(id).ok_or("cameraBridgeFailed")?;
             (
                 bridge.port,
@@ -237,12 +219,26 @@ impl CameraBridges {
     }
 
     pub fn stop(&self, id: &str) -> Result<(), &'static str> {
-        self.0.lock().map_err(|_| "cameraBridgeFailed")?.remove(id);
+        self.cameras
+            .lock()
+            .map_err(|_| "cameraBridgeFailed")?
+            .remove(id);
+        self.bridges
+            .lock()
+            .map_err(|_| "cameraBridgeFailed")?
+            .remove(id);
         Ok(())
     }
 
     pub fn stop_all(&self) -> Result<(), &'static str> {
-        self.0.lock().map_err(|_| "cameraBridgeFailed")?.clear();
+        self.cameras
+            .lock()
+            .map_err(|_| "cameraBridgeFailed")?
+            .clear();
+        self.bridges
+            .lock()
+            .map_err(|_| "cameraBridgeFailed")?
+            .clear();
         Ok(())
     }
 }
@@ -250,42 +246,34 @@ impl CameraBridges {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera_stream::Login;
+    use crate::cameras::Source;
     use std::io::{Read, Write};
 
-    #[test]
-    fn accepts_local_camera_addresses_and_encodes_credentials() {
-        assert_eq!(
-            camera_source("rtsp://192.168.1.5:8554/live", "cam user", "p@ss").unwrap(),
-            "rtsp://cam%20user:p%40ss@192.168.1.5:8554/live"
-        );
-    }
-
-    #[test]
-    fn rejects_nonlocal_addresses_and_embedded_credentials() {
-        for address in [
-            "http://192.168.1.5/live",
-            "rtsp://user:pass@192.168.1.5/live",
-            "rtsp://127.0.0.1/live",
-            "rtsp://8.8.8.8/live",
-            "rtsp://camera.local/live",
-            "rtsp://192.168.1.5/live#fragment",
-        ] {
-            assert!(camera_source(address, "", "").is_err(), "{address}");
-        }
-        assert!(camera_source("rtsp://192.168.1.5/live", "", "secret").is_err());
+    fn start(bridges: &CameraBridges, id: &str) {
+        let binary = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries")
+            .join("mediamtx.exe");
+        let address = "rtsp://192.168.1.5:8554/live".to_owned();
+        let camera = Camera {
+            source: Source::Address {
+                address: address.clone(),
+            },
+            login: Login::default(),
+        };
+        let stream = Stream {
+            address,
+            codec: None,
+        };
+        bridges.start(&binary, id, camera, stream).unwrap();
     }
 
     #[test]
     #[ignore = "requires the prepared MediaMTX binary"]
     fn bridge_rejects_anonymous_requests_and_stops_cleanly() {
-        let binary = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("binaries")
-            .join("mediamtx.exe");
         let bridges = CameraBridges::default();
-        let access = bridges
-            .start(&binary, "rtsp://192.168.1.5:8554/live", "", "")
-            .unwrap();
-        let port = bridges.0.lock().unwrap().get(&access.id).unwrap().port;
+        start(&bridges, "camera");
+        let port = bridges.bridges.lock().unwrap().get("camera").unwrap().port;
         let mut connection = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
         connection
             .write_all(b"GET /camera/ HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
@@ -293,7 +281,12 @@ mod tests {
         let mut response = String::new();
         connection.read_to_string(&mut response).unwrap();
         assert!(response.starts_with("HTTP/1.1 401"), "{response}");
-        bridges.stop(&access.id).unwrap();
+        start(&bridges, "camera");
+        assert_eq!(bridges.bridges.lock().unwrap().len(), 1);
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+        assert!(bridges.camera("camera").is_some());
+        bridges.stop("camera").unwrap();
+        assert!(bridges.camera("camera").is_none());
         assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
     }
 
@@ -301,15 +294,10 @@ mod tests {
     #[test]
     #[ignore = "requires the prepared MediaMTX binary"]
     fn closing_the_windows_job_terminates_the_bridge() {
-        let binary = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("binaries")
-            .join("mediamtx.exe");
         let bridges = CameraBridges::default();
-        let access = bridges
-            .start(&binary, "rtsp://192.168.1.5:8554/live", "", "")
-            .unwrap();
-        let mut guard = bridges.0.lock().unwrap();
-        let bridge = guard.get_mut(&access.id).unwrap();
+        start(&bridges, "camera");
+        let mut guard = bridges.bridges.lock().unwrap();
+        let bridge = guard.get_mut("camera").unwrap();
         drop(bridge.job.take());
         let deadline = Instant::now() + Duration::from_secs(3);
         while bridge.child.try_wait().unwrap().is_none() {
