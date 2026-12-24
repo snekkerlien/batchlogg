@@ -707,6 +707,19 @@ async fn brewcam_heartbeat(state: State<'_, AppState>, session_id: String) -> Re
 }
 
 #[tauri::command]
+async fn brewcam_picture(
+    state: State<'_, AppState>,
+    session_id: String,
+    picture: String,
+) -> Result<u64, ApiError> {
+    let token = state.token().ok_or(ApiError::SignedOut)?;
+    state
+        .api
+        .send_brewcam_picture(&token, &session_id, &picture)
+        .await
+}
+
+#[tauri::command]
 async fn brewcam_ice_servers(state: State<'_, AppState>) -> Result<serde_json::Value, ApiError> {
     let token = state.token().ok_or(ApiError::SignedOut)?;
     state.api.brewcam_ice_servers(&token).await
@@ -747,6 +760,14 @@ fn set_desktop_settings(
     state.files.save_settings(&settings)?;
     *state.settings.lock().unwrap() = settings;
     let autolaunch = app.autolaunch();
+    // The installed app uses the same startup entry, so a development build must leave it alone.
+    if cfg!(debug_assertions) {
+        return if start_with_windows == autolaunch.is_enabled().unwrap_or(false) {
+            Ok(())
+        } else {
+            Err("Start with Windows can only be changed in the installed app".to_string())
+        };
+    }
     let result = if start_with_windows {
         autolaunch.enable()
     } else {
@@ -945,6 +966,7 @@ pub fn run() {
             brewcam_answer,
             brewcam_release_viewer,
             brewcam_heartbeat,
+            brewcam_picture,
             brewcam_ice_servers,
             brewcam_stop,
             update::update_status,

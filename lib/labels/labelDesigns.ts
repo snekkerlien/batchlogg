@@ -119,6 +119,44 @@ export async function getLabelDesignWithUrl(
   };
 }
 
+type LabelOwner = "batch" | "recipe";
+
+/** The label files of batches or recipes that are about to be deleted. */
+export async function findLabelFiles(serviceRole: ServiceRole, owner: LabelOwner, ids: string[]) {
+  if (ids.length === 0) return [];
+  const { data, error } = await serviceRole
+    .from(`${owner}_label_designs`)
+    .select("object_path")
+    .in(`${owner}_id`, ids);
+  if (error) console.error("Could not find the label files to delete", error);
+  return (data ?? []).map((label) => label.object_path as string);
+}
+
+/**
+ * Call after deleting the batches or recipes. Files of those that were not deleted after all are kept.
+ * The rest is already gone, so a failure is only logged.
+ */
+export async function removeDeletedLabelFiles(
+  serviceRole: ServiceRole,
+  owner: LabelOwner,
+  paths: string[]
+) {
+  if (paths.length === 0) return;
+  const { data: kept, error: keptError } = await serviceRole
+    .from(`${owner}_label_designs`)
+    .select("object_path")
+    .in("object_path", paths);
+  if (keptError) {
+    console.error("Could not check which label files are still used", keptError);
+    return;
+  }
+  const used = new Set((kept ?? []).map((label) => label.object_path));
+  const unused = paths.filter((path) => !used.has(path));
+  if (unused.length === 0) return;
+  const { error } = await serviceRole.storage.from(LABEL_DESIGN_BUCKET).remove(unused);
+  if (error) console.error(`Could not remove the label files of a deleted ${owner}`, error);
+}
+
 export async function copyBatchLabelDesignToRecipe(
   serviceRole: ServiceRole,
   batchId: string,

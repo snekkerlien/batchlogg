@@ -29,6 +29,7 @@ const TICK_SECONDS = 5;
 const LANGUAGE_KEY = "batchlogg-connect-language";
 const SESSION_KEY = "batchlogg-connect-session";
 const INSTALL_KEY = "batchlogg-connect-install";
+const TIMELAPSE_KEY = "batchlogg-connect-timelapse";
 const DEVICES_URL = "https://batchlogg.com/settings#batchlogg-connect";
 const TAPROOM_URL = "https://batchlogg.com/taproom";
 const LINKS_REFRESH_MS = 60_000;
@@ -140,6 +141,28 @@ function installId() {
   }
   return id;
 }
+// The cameras that take pictures for a timelapse. Off until the user turns it on for a camera.
+function savedTimelapseCameras() {
+  let keys = [];
+  try {
+    keys = JSON.parse(localStorage.getItem(TIMELAPSE_KEY)) ?? [];
+  } catch {
+    // Start again with every camera off.
+  }
+  const cameras = new Set(Array.isArray(keys) ? keys : []);
+  const save = () => localStorage.setItem(TIMELAPSE_KEY, JSON.stringify([...cameras]));
+  return {
+    has: (key) => cameras.has(key),
+    add(key) {
+      cameras.add(key);
+      save();
+    },
+    delete(key) {
+      cameras.delete(key);
+      save();
+    },
+  };
+}
 const brewcam = createBrewCam({
   root: document.getElementById("brewcam-card"),
   t,
@@ -147,6 +170,8 @@ const brewcam = createBrewCam({
   installId: installId(),
   openBatchlogg: () => openExternal(DEVICES_URL),
   networkCameras: Boolean(desktop),
+  timelapseCameras: savedTimelapseCameras(),
+  formatTime: (value) => new Date(value).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }),
 });
 const onvifDiscover = document.getElementById("onvif-discover");
 onvifDiscover.addEventListener("click", async () => {

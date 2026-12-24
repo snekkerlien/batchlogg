@@ -347,7 +347,7 @@ export default function BrewCamViewer({ batchId, canChoose }: { batchId: string;
     <section className="mb-6 rounded-xl border border-white/10 bg-black/50 p-4 text-center" aria-labelledby="brewcam-title">
       <h2 id="brewcam-title" className="mb-3 text-lg font-semibold">{t("BrewCam")}</h2>
       <p className="mb-4 text-sm text-white/70">
-        {t("Camera video connects directly to the Batchlogg Connect PC when possible. If a network blocks that, it passes through an encrypted relay that cannot see the video. Batchlogg never records the video.")}
+        {t("Camera video connects directly to the Batchlogg Connect PC when possible. If a network blocks that, it passes through an encrypted relay that cannot see the video. Batchlogg never records the video. Pictures for a timelapse are only saved if that is switched on in Connect.")}
       </p>
       {error && <p role="alert" className="mb-3 text-sm text-amber-200">{error}</p>}
       {sessions.length === 0 ? (

@@ -406,6 +406,28 @@ impl ApiClient {
         .map(|_| ())
     }
 
+    /// Sends a timelapse picture and returns how many seconds to wait before the next one.
+    pub async fn send_brewcam_picture(
+        &self,
+        token: &str,
+        session_id: &str,
+        picture: &str,
+    ) -> Result<u64, ApiError> {
+        let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
+        let body = Self::send_brewcam_session_request(
+            self.http
+                .post(self.url(&format!(
+                    "/api/connect/brewcam/sessions/{session_id}/picture"
+                )))
+                .bearer_auth(token)
+                .json(&json!({ "picture": picture })),
+        )
+        .await?;
+        body.get("nextInSeconds")
+            .and_then(Value::as_u64)
+            .ok_or(ApiError::Server)
+    }
+
     pub async fn brewcam_ice_servers(&self, token: &str) -> Result<Value, ApiError> {
         let body = self
             .send(

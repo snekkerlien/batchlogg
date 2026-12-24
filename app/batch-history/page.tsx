@@ -17,6 +17,8 @@ import NoteBacklinks from "@/app/components/NoteBacklinks";
 import SGReadingsList from "@/app/components/SGReadingsList";
 import { Qty, UnitAwareText } from "@/app/components/Units";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import ReplayLink from "@/app/components/ReplayLink";
+import TimelapsePlayer, { PlayIcon } from "@/app/components/TimelapsePlayer";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { isFinishedBatch } from "@/lib/recipes/fromBatch";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -122,6 +124,8 @@ function BatchHistoryContent() {
 
   // ⭐ NEW: delete confirmation modal state
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [timelapseBatchIds, setTimelapseBatchIds] = useState<Set<string>>(new Set());
+  const [timelapseBatch, setTimelapseBatch] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -244,6 +248,18 @@ function BatchHistoryContent() {
 
     load();
   }, [router, t]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/brewcam/timelapses", { cache: "no-store" })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error);
+        if (active) setTimelapseBatchIds(new Set(body.batchIds));
+      })
+      .catch((error) => console.error("Could not check for timelapses", error));
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!requestedBatchId || batches.length === 0) return;
@@ -665,8 +681,8 @@ function BatchHistoryContent() {
                   id={`batch-record-${batch.id}`}
                 className="rounded-2xl border border-white/15 bg-gradient-to-br from-white/[0.09] via-white/[0.05] to-black/40 p-4 shadow-lg shadow-black/15 sm:p-5"
                 >
-                <div className="flex w-full items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
+                <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 sm:flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate text-lg font-bold text-green-200 sm:text-xl">
                         {batch.name || t("Unnamed batch")}
@@ -765,7 +781,18 @@ function BatchHistoryContent() {
                     )}
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                    <ReplayLink batchId={batch.id} />
+                    {timelapseBatchIds.has(batch.id) && (
+                      <button
+                        type="button"
+                        onClick={() => setTimelapseBatch({ id: batch.id, name: batch.name || t("Unnamed batch") })}
+                        className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-white/80 transition hover:border-white/20 hover:bg-white/10 hover:text-white sm:px-3 sm:text-sm"
+                      >
+                        <PlayIcon />
+                        {t("Timelapse")}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(batch.id)}
@@ -1350,6 +1377,17 @@ function BatchHistoryContent() {
           }}
           onCancel={() => setConfirmDeleteId(null)}
         />
+        {timelapseBatch && (
+          <TimelapsePlayer
+            batchId={timelapseBatch.id}
+            batchName={timelapseBatch.name}
+            onClose={() => setTimelapseBatch(null)}
+            onDeleted={() => {
+              setTimelapseBatchIds((current) => new Set([...current].filter((id) => id !== timelapseBatch.id)));
+              setTimelapseBatch(null);
+            }}
+          />
+        )}
 
       </div>
     </main>

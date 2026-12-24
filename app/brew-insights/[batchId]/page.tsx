@@ -8,10 +8,12 @@ import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import BottleAging from "./BottleAging";
+import ReplayLink from "@/app/components/ReplayLink";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import BatchRecipeCard, {
   type BatchRecipeDetails,
 } from "@/app/kar/[id]/BatchRecipeCard";
+import { conditioningEntryLabels } from "@/lib/brewing/conditioningLabels";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { useFeatureVisibility } from "@/lib/features/useFeatureVisibility";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -69,17 +71,6 @@ type BatchNote = {
   note: string | null;
   image_url: string | null;
   created_at: string;
-};
-
-const conditioningEntryLabels: Record<string, string> = {
-  rack: "Rack / transfer",
-  clarify: "Clarify",
-  mature: "Mature / age",
-  stabilize: "Stabilize",
-  backsweeten: "Backsweeten",
-  adjustment: "Add ingredient / adjust",
-  taste: "Taste",
-  other: "Other",
 };
 
 const conditioningDetailLabels: Record<string, string> = {
@@ -324,9 +315,12 @@ export default function BatchInsightsPage() {
         ) : batch ? (
           <>
             <header className="mt-6 rounded-xl border border-green-400/20 bg-green-500/10 p-5">
-              <p className="text-sm font-medium text-green-200">
-                {t("Batch packaged and finished")}
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <p className="text-sm font-medium text-green-200">
+                  {t("Batch packaged and finished")}
+                </p>
+                <ReplayLink batchId={batch.id} />
+              </div>
               <h2 className="mt-1 text-2xl font-bold">
                 {batch.name || t("Unnamed batch")}
               </h2>

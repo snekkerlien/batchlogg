@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "../../../../lib/supabase/supabaseServerFinal";
 import { revalidatePath } from "next/cache";
+import { removePictureFiles } from "@/lib/brewcam/pictureFiles";
+import { findLabelFiles, removeDeletedLabelFiles } from "@/lib/labels/labelDesigns";
 
 export async function POST(req: Request) {
   const { id } = await req.json();
 
-  const { supabase } = supabaseServer();
+  const { supabase, serviceRole } = supabaseServer();
 
   const {
     data: { session },
@@ -28,6 +30,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Batch not found or access denied" }, { status: 404 });
   }
 
+  const labelFiles = await findLabelFiles(serviceRole, "batch", [batchToDelete.id]);
+
   // Delete batch
   const { data: deleted, error } = await supabase
     .from("batches")
@@ -42,6 +46,9 @@ export async function POST(req: Request) {
   if (!deleted) {
     return NextResponse.json({ error: "Batch could not be deleted" }, { status: 403 });
   }
+
+  await removePictureFiles(serviceRole, [deleted.id]);
+  await removeDeletedLabelFiles(serviceRole, "batch", labelFiles);
 
   // Revalidate dashboard + vessel card
   revalidatePath("/dashboard");

@@ -2,9 +2,11 @@ export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
 import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
+import { removePictureFiles } from "@/lib/brewcam/pictureFiles";
+import { findLabelFiles, removeDeletedLabelFiles } from "@/lib/labels/labelDesigns";
 
 export async function POST(req: Request) {
-  const { supabase } = supabaseServer();
+  const { supabase, serviceRole } = supabaseServer();
 
   const {
     data: { user },
@@ -87,6 +89,7 @@ export async function POST(req: Request) {
       );
     }
 
+    const labelFiles = await findLabelFiles(serviceRole, "batch", activeBatchIds);
     const { data: deletedBatches, error: deleteBatchesError } = await supabase
       .from("batches")
       .delete()
@@ -101,6 +104,8 @@ export async function POST(req: Request) {
         { status: 500 }
       );
     }
+    await removePictureFiles(serviceRole, (deletedBatches ?? []).map((batch) => batch.id));
+    await removeDeletedLabelFiles(serviceRole, "batch", labelFiles);
     if ((deletedBatches ?? []).length !== activeBatchIds.length) {
       return NextResponse.json(
         { error: "One or more active batches could not be cancelled" },

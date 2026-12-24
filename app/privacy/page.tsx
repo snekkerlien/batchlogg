@@ -43,6 +43,7 @@ export default function PrivacyPage() {
             <p>{t("Your account details such as email and username.")}</p>
             <p>{t("Your brewing data including batches, recipes, vessels, and logs.")}</p>
             <p>{t("Personal notes and images you upload with them are private to your account.")}</p>
+            <p>{t("Small pictures from your BrewCam camera for the timelapse of a batch, only if you switch this on in Batchlogg Connect. People with access to the batch can see them, and they are deleted with the batch.")}</p>
             <p>
               {t("Daily page-view counts grouped by top-level site section and successful sign-in counts. For account retention reporting, we also store the last-seen timestamp linked to your account and compare it with your signup and first-batch dates. We also store a broad signup source category (such as search, visit card, social, or referral) and calculate feature adoption from saved brewing records. We do not store referring URLs, campaign identifiers, IP addresses, or full page URLs for these analytics.")}
             </p>

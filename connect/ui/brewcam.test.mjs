@@ -18,7 +18,7 @@ class Element {
   async play() {}
 }
 
-async function setup(t, respond) {
+async function setup(t, respond, { getUserMedia, ...options } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const elements = new Map(
     ["#brewcam-slots", "#brewcam-tabs", "#brewcam-add", "#brewcam-limit", "#brewcam-status"]
@@ -36,7 +36,7 @@ async function setup(t, respond) {
     Option: class {},
     navigator: { mediaDevices: {
       enumerateDevices: async () => [{ kind: "videoinput", deviceId: "camera" }],
-      getUserMedia: async () => stream,
+      getUserMedia: getUserMedia ?? (async () => stream),
     } },
     RTCPeerConnection: class {
       iceGatheringState = "complete";
@@ -82,13 +82,14 @@ async function setup(t, respond) {
       const result = await respond(command, args);
       return command === "brewcam_offer" ? { batchName: "Batch", ...result } : result;
     },
+    ...options,
   });
-  const [, , , , , previewActions, , batchStatus, shareActions, status] =
+  const [, , , , , previewActions, , batchStatus, shareActions, status, timelapse] =
     elements.get("#brewcam-slots").children[0].children;
   await previewActions.children[0].events.click();
   await settle();
   await shareActions.children[0].events.click();
-  return { batchStatus, calls, peers, status };
+  return { batchStatus, calls, peers, shareActions, status, timelapse };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -256,6 +257,118 @@ test("the viewer is disconnected when the camera is moved off its batch", async 
   assert.equal(batchStatus.textContent, "brewcamNoBatchShared");
   assert.equal(status.textContent, "");
   assert.equal(calls.includes("brewcam_stop"), false);
+});
+
+function switchTimelapse(timelapse, on) {
+  const [checkbox] = timelapse.children[0].children;
+  checkbox.checked = on;
+  checkbox.events.change();
+}
+
+test("no pictures are taken until the timelapse is turned on, and none after it is turned off", async (t) => {
+  const timelapseCameras = new Set();
+  const { calls, timelapse } = await setup(t, (command) => (command === "brewcam_picture" ? 3_600 : {}), {
+    timelapseCameras,
+    takePicture: async () => "picture",
+  });
+  const pictures = () => calls.filter((command) => command === "brewcam_picture").length;
+  await settle();
+  assert.equal(timelapse.hidden, false);
+  assert.equal(timelapse.children[0].children[0].checked, false);
+  t.mock.timers.tick(60_000);
+  await settle();
+  assert.equal(pictures(), 0);
+
+  switchTimelapse(timelapse, true);
+  assert.equal(timelapseCameras.size, 1);
+  t.mock.timers.tick(10_000);
+  await settle();
+  assert.equal(pictures(), 1);
+  assert.equal(timelapse.children[2].textContent, "brewcamTimelapseNext");
+  t.mock.timers.tick(3_599_000);
+  await settle();
+  assert.equal(pictures(), 1);
+  t.mock.timers.tick(1_000);
+  await settle();
+  assert.equal(pictures(), 2);
+
+  switchTimelapse(timelapse, false);
+  assert.equal(timelapseCameras.size, 0);
+  t.mock.timers.tick(7_200_000);
+  await settle();
+  assert.equal(pictures(), 2);
+});
+
+test("a camera is opened at up to 1080p, or at its default size when that fails", async (t) => {
+  const requests = [];
+  const getUserMedia = (fail) => async (constraints) => {
+    requests.push(constraints.video);
+    if (fail(requests.length)) throw Object.assign(new Error("busy"), { name: fail(requests.length) });
+    const track = Object.assign(new Element(), { getSettings: () => ({ deviceId: "camera" }), stop() {} });
+    return { getTracks: () => [track], getVideoTracks: () => [track] };
+  };
+  const elements = await setup(t, () => ({}), { getUserMedia: getUserMedia((count) => count === 1 && "NotReadableError") });
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].width.ideal, 1920);
+  assert.equal(requests[1].width, undefined);
+  assert.ok(elements.calls.includes("brewcam_start"));
+});
+
+test("dark and failed pictures are tried again after five minutes", async (t) => {
+  let picture = null;
+  let fail = true;
+  const sent = [];
+  const { timelapse } = await setup(t, (command, args) => {
+    if (command !== "brewcam_picture") return {};
+    sent.push(args);
+    if (fail) throw "offline";
+    return 7_200;
+  }, { takePicture: async () => picture });
+  await settle();
+  switchTimelapse(timelapse, true);
+  t.mock.timers.tick(10_000);
+  await settle();
+  assert.equal(sent.length, 0);
+  assert.equal(timelapse.children[2].textContent, "brewcamTimelapseDark");
+  picture = "picture";
+  t.mock.timers.tick(300_000);
+  await settle();
+  assert.deepEqual(sent, [{ sessionId: "share", picture: "picture" }]);
+  assert.equal(timelapse.children[2].textContent, "brewcamTimelapseFailed");
+  fail = false;
+  t.mock.timers.tick(300_000);
+  await settle();
+  assert.equal(sent.length, 2);
+  assert.equal(timelapse.children[2].textContent, "brewcamTimelapseNext");
+});
+
+test("pictures stop without a batch and when sharing stops, also while one is being taken", async (t) => {
+  let batchName = null;
+  let finish;
+  const { calls, shareActions, timelapse } = await setup(
+    t,
+    (command) => (command === "brewcam_offer" ? { batchName } : command === "brewcam_picture" ? 3_600 : {}),
+    { takePicture: () => new Promise((resolve) => { finish = resolve; }) }
+  );
+  await settle();
+  switchTimelapse(timelapse, true);
+  assert.equal(timelapse.children[2].textContent, "brewcamTimelapseNoBatch");
+  t.mock.timers.tick(20_000);
+  assert.equal(finish, undefined);
+  await settle();
+  batchName = "Batch";
+  t.mock.timers.tick(1_500);
+  await settle();
+  t.mock.timers.tick(10_000);
+  await settle();
+  assert.ok(finish);
+  shareActions.children[1].events.click();
+  finish("picture");
+  await settle();
+  t.mock.timers.tick(7_200_000);
+  await settle();
+  assert.equal(calls.includes("brewcam_picture"), false);
+  assert.equal(timelapse.children[2].textContent, "brewcamTimelapseNotShared");
 });
 
 test("a shared network camera stops its bridge", async (t) => {

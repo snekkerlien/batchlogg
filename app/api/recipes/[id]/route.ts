@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { supabaseServer } from "../../../../lib/supabase/supabaseServerFinal";
+import { findLabelFiles, removeDeletedLabelFiles } from "@/lib/labels/labelDesigns";
 import { recipeOwnerFilter } from "../../../../lib/recipes/ownership";
 
 export const runtime = "nodejs";
@@ -83,6 +84,8 @@ export async function DELETE(
     }
 
     const [ownerColumn, ownerId] = recipeOwnerFilter(user.id);
+    const { serviceRole } = supabaseServer();
+    const labelFiles = await findLabelFiles(serviceRole, "recipe", [recipeId]);
     const { data, error } = await supabase
       .from("recipes")
       .delete()
@@ -105,6 +108,8 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    await removeDeletedLabelFiles(serviceRole, "recipe", labelFiles);
 
     return NextResponse.json({ success: true, deleted: data });
   } catch (err: any) {

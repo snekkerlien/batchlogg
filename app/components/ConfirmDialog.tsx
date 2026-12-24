@@ -34,7 +34,10 @@ export default function ConfirmDialog({
     cancelButtonRef.current?.focus({ preventScroll: true });
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !confirming) onCancel();
+      if (event.key !== "Escape") return;
+      // A dialog behind this one stays open.
+      event.stopPropagation();
+      if (!confirming) onCancel();
     }
 
     document.addEventListener("keydown", handleKeyDown);

@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { PICTURE_BUCKET } from "@/lib/brewcam/pictureFiles";
+import { LABEL_DESIGN_BUCKET } from "@/lib/labels/labelDesigns";
 
 const STORAGE_PAGE_SIZE = 1000;
 const STORAGE_REMOVE_BATCH_SIZE = 100;
@@ -238,6 +240,32 @@ async function getPersonalNoteImagePaths(
   return paths;
 }
 
+// Files listed in a table by object_path, for rows that belong to something the user owns.
+async function getOwnedFilePaths(
+  serviceRole: SupabaseClient,
+  table: string,
+  ownedTable: string,
+  userId: string,
+): Promise<string[]> {
+  const paths: string[] = [];
+  for (let offset = 0; ; offset += STORAGE_PAGE_SIZE) {
+    const { data, error } = await serviceRole
+      .from(table)
+      .select(`object_path, owned:${ownedTable}!inner(user_id)`)
+      .eq("owned.user_id", userId)
+      .order("object_path")
+      .range(offset, offset + STORAGE_PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(`Could not load files from ${table}: ${error.message}`);
+    }
+
+    const rows = (data ?? []) as unknown as { object_path: string }[];
+    paths.push(...rows.map((row) => row.object_path));
+    if (rows.length < STORAGE_PAGE_SIZE) break;
+  }
+  return paths;
+}
+
 async function deleteRows(
   serviceRole: SupabaseClient,
   table: string,
@@ -315,11 +343,26 @@ export async function deleteUserData(
   serviceRole: SupabaseClient,
   userId: string,
 ) {
-  const [avatarPath, batchIds, noteImagePaths, personalNoteImagePaths] = await Promise.all([
+  const [
+    avatarPath,
+    batchIds,
+    noteImagePaths,
+    personalNoteImagePaths,
+    cameraPicturePaths,
+    batchLabelPaths,
+    recipeLabelPaths,
+    uploadedLabelPaths,
+  ] = await Promise.all([
     getUserAvatarPath(serviceRole, userId),
     getOwnedBatchIds(serviceRole, userId),
     getUserNoteImagePaths(serviceRole, userId),
     getPersonalNoteImagePaths(serviceRole, userId),
+    // Also pictures the user's cameras took of other people's batches.
+    getOwnedFilePaths(serviceRole, "brewcam_pictures", "brewcam_cameras", userId),
+    // Labels can be uploaded by someone else, or by the user to someone else's batch.
+    getOwnedFilePaths(serviceRole, "batch_label_designs", "batches", userId),
+    getOwnedFilePaths(serviceRole, "recipe_label_designs", "recipes", userId),
+    listStorageFiles(serviceRole, LABEL_DESIGN_BUCKET, userId),
   ]);
 
   const avatarPaths = new Set<string>();
@@ -343,13 +386,21 @@ export async function deleteUserData(
   await removeStorageFiles(serviceRole, "avatars", [...avatarPaths]);
 
   const batchImagePaths = new Set(noteImagePaths);
+  const picturePaths = new Set(cameraPicturePaths);
   for (const batchId of batchIds) {
     for (const path of await listStorageFiles(serviceRole, "batch-images", batchId)) {
       batchImagePaths.add(path);
     }
+    for (const path of await listStorageFiles(serviceRole, PICTURE_BUCKET, batchId)) {
+      picturePaths.add(path);
+    }
   }
   await removeStorageFiles(serviceRole, "batch-images", [...batchImagePaths]);
   await removeStorageFiles(serviceRole, "user-note-images", personalNoteImagePaths);
+  await removeStorageFiles(serviceRole, PICTURE_BUCKET, [...picturePaths]);
+  await removeStorageFiles(serviceRole, LABEL_DESIGN_BUCKET, [
+    ...new Set([...batchLabelPaths, ...recipeLabelPaths, ...uploadedLabelPaths]),
+  ]);
 
   await deleteRows(serviceRole, "batch_notes", "user_id", userId);
   await deleteRows(serviceRole, "inventory_items", "user_id", userId);

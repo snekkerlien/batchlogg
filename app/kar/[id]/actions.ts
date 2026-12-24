@@ -23,7 +23,12 @@ import { packagingVolumesExceedTotal } from "@/lib/brewing/packagingVolume";
 import { getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
 import { recipeFromBatch } from "@/lib/recipes/fromBatch";
 import { validatePublicMentions } from "@/lib/community/mentions";
-import { copyBatchLabelDesignToRecipe } from "@/lib/labels/labelDesigns";
+import {
+  copyBatchLabelDesignToRecipe,
+  findLabelFiles,
+  removeDeletedLabelFiles,
+} from "@/lib/labels/labelDesigns";
+import { removePictureFiles } from "@/lib/brewcam/pictureFiles";
 
 
 
@@ -1241,7 +1246,7 @@ ${notes}
 // 1. KANSELLER BATCH
 // ---------------------------------------------------------
 export async function cancelBatch(formData: FormData) {
-  const { supabase } = supabaseServer();
+  const { supabase, serviceRole } = supabaseServer();
 
   const batchId = formData.get("batch_id") as string;
   const karId = formData.get("kar_id") as string;
@@ -1288,6 +1293,7 @@ export async function cancelBatch(formData: FormData) {
     throw new Error(`Could not delete batch notes: ${notesError.message}`);
   }
 
+  const labelFiles = await findLabelFiles(serviceRole, "batch", [batch.id]);
   const { data: deletedBatch, error: deleteBatchError } = await supabase
     .from("batches")
     .delete()
@@ -1300,6 +1306,8 @@ export async function cancelBatch(formData: FormData) {
   if (!deletedBatch) {
     throw new Error("Could not cancel batch because it was not found or access was denied");
   }
+  await removePictureFiles(serviceRole, [deletedBatch.id]);
+  await removeDeletedLabelFiles(serviceRole, "batch", labelFiles);
 
   if (vessel.user_id === user.id) {
     const { error: updateKarError } = await supabase

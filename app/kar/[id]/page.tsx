@@ -10,6 +10,8 @@ import * as Actions from "./actions";
 import { KarNotesClient } from "./KarNotesClient";
 import BatchActivity from "./BatchActivity";
 import BrewCamViewer from "./BrewCamViewer";
+import BatchTimelapse from "./BatchTimelapse";
+import ReplayLink from "@/app/components/ReplayLink";
 import VesselContributors from "./VesselContributors";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import BackButton from "@/app/components/BackButton";
@@ -841,6 +843,17 @@ const sharingSection = isOwner ? (
 
 {activeBatch && hasProAccess && (
   <BrewCamViewer batchId={String(activeBatch.id)} canChoose={canContribute} />
+)}
+
+{activeBatch && canContribute && (
+  <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
+    <ReplayLink batchId={String(activeBatch.id)} text={t("Replay the batch so far")} large />
+    <BatchTimelapse
+      key={activeBatch.id}
+      batchId={String(activeBatch.id)}
+      batchName={activeBatch.name || t("Unnamed batch")}
+    />
+  </div>
 )}
 
 {activeBatch && hasProAccess && canContribute && (

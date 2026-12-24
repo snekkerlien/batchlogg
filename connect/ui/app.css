@@ -759,7 +759,7 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-#brewcam-card :is(select, input) {
+#brewcam-card :is(select, input:not([type="checkbox"])) {
   width: 100%;
 }
 
@@ -777,6 +777,17 @@ h3 {
   border-radius: 0.75rem;
   background: #000;
   object-fit: contain;
+}
+
+.brewcam-timelapse {
+  display: grid;
+  gap: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.brewcam-timelapse[hidden] {
+  display: none;
 }
 
 .brewcam-actions {

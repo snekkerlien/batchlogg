@@ -10,6 +10,19 @@ const FALLBACK_RTC_CONFIGURATION = { iceServers: [{ urls: "stun:stun.l.google.co
 const RELAY_MAX_BITRATE = 1_000_000;
 // The web viewer ends relayed views after 30 minutes; this backstop also covers older or modified viewers.
 const RELAY_VIEW_LIMIT_MS = 31 * 60_000;
+// The first picture waits until a camera that was just started has adjusted to the light.
+const FIRST_PICTURE_MS = 10_000;
+const PICTURE_RETRY_MS = 5 * 60_000;
+const MAX_PICTURE_WAIT_MS = 24 * 60 * 60_000;
+const PICTURE_TIMEOUT_MS = 15_000;
+const PICTURE_SIZE = 1280;
+// Batchlogg accepts pictures up to 400 KB, which is this many base64 characters.
+const MAX_PICTURE_LENGTH = Math.floor((400 * 1024) / 3) * 4;
+const PICTURE_QUALITIES = [0.75, 0.55, 0.35];
+// Cameras that cannot do this use the closest they have.
+const CAMERA_FORMAT = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+// Average brightness from 0 to 255. Below this the picture shows nothing, such as in a closed fridge.
+const DARK_PICTURE = 12;
 const SHARE_PROBLEMS = ["brewcamShareFailed", "brewcamShareStopFailed", "brewcamDirectFailed"];
 const CAMERA_ERRORS = {
   NotAllowedError: "brewcamPermissionDenied",
@@ -93,6 +106,45 @@ async function capRelayBitrate(peer) {
   }));
 }
 
+/** A small JPEG of what the camera shows now as base64, or null when it is too dark to see anything. */
+async function capturePicture(track) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The camera sent no picture.")), PICTURE_TIMEOUT_MS);
+  });
+  // This waits for a new frame, so a camera that has frozen does not give the same picture again. It also
+  // works while Connect is hidden in the tray.
+  const frame = await Promise.race([new ImageCapture(track).grabFrame(), timeout]).finally(() => clearTimeout(timer));
+  const scale = Math.min(1, PICTURE_SIZE / Math.max(frame.width, frame.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(frame.width * scale);
+  canvas.height = Math.round(frame.height * scale);
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(frame, 0, 0, canvas.width, canvas.height);
+  frame.close();
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  let sum = 0;
+  for (let index = 0; index < data.length; index += 4) sum += data[index] + data[index + 1] + data[index + 2];
+  if (sum / ((data.length / 4) * 3) < DARK_PICTURE) return null;
+  let picture;
+  for (const quality of PICTURE_QUALITIES) {
+    picture = canvas.toDataURL("image/jpeg", quality).split(",")[1];
+    if (picture.length <= MAX_PICTURE_LENGTH) break;
+  }
+  return picture;
+}
+
+async function openCamera(deviceId) {
+  const device = deviceId ? { deviceId: { exact: deviceId } } : {};
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...device, ...CAMERA_FORMAT } });
+  } catch (error) {
+    if (error?.name !== "NotReadableError" && error?.name !== "AbortError") throw error;
+    // Several cameras on one USB hub may not have room for large video, but still work with the default size.
+    return navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? device : true });
+  }
+}
+
 function shareEnded(error) {
   return error === "brewcamUnavailable" || error === "signedOut" ||
     error === "requiresPro" || error === "restricted";
@@ -107,8 +159,14 @@ async function makeCameraKey(installId, cameraId) {
   return [hash.slice(0, 8), hash.slice(8, 12), hash.slice(12, 16), hash.slice(16, 20), hash.slice(20, 32)].join("-");
 }
 
-/** Each camera slot owns one local preview and at most one share session, with a connection to each viewer. */
-export function createBrewCam({ root, t, invoke, installId, openBatchlogg, networkCameras = false }) {
+/**
+ * Each camera slot owns one local preview and at most one share session, with a connection to each viewer.
+ * timelapseCameras is a set of the keys of the cameras that take pictures for a timelapse.
+ */
+export function createBrewCam({
+  root, t, invoke, installId, openBatchlogg, networkCameras = false,
+  timelapseCameras = new Set(), formatTime = String, takePicture = capturePicture,
+}) {
   const list = root.querySelector("#brewcam-slots");
   const tabs = root.querySelector("#brewcam-tabs");
   const addButton = root.querySelector("#brewcam-add");
@@ -245,6 +303,54 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
     // Nobody can be waiting for a camera without a batch.
     refs.shareStatus.textContent =
       slot.shareKey === "brewcamWaitingViewer" && !slot.batchName ? "" : shareText(slot);
+    renderTimelapse(slot);
+  }
+
+  function renderTimelapse(slot) {
+    const { refs } = slot;
+    const on = timelapseCameras.has(slot.cameraKey);
+    refs.timelapse.hidden = !slot.cameraKey;
+    refs.timelapseSwitch.checked = on;
+    refs.timelapseLabel.textContent = t("brewcamTimelapse");
+    refs.timelapseHint.textContent = t("brewcamTimelapseHint");
+    refs.timelapseStatus.textContent = !on ? ""
+      : !slot.sessionId ? t("brewcamTimelapseNotShared")
+      : !slot.batchName ? t("brewcamTimelapseNoBatch")
+      : slot.pictureKey ? t(slot.pictureKey, { time: formatTime(slot.nextPictureAt) })
+      : "";
+  }
+
+  // Replaces the picture that was planned, if any. Pictures are only taken for a batch.
+  function planPicture(slot, delay, key = "") {
+    clearTimeout(slot.pictureTimer);
+    slot.pictureTimer = null;
+    slot.pictureRun++;
+    slot.pictureKey = key;
+    slot.nextPictureAt = Date.now() + delay;
+    if (slot.sessionId && slot.batchName && timelapseCameras.has(slot.cameraKey)) {
+      slot.pictureTimer = setTimeout(() => sendPicture(slot), delay);
+    }
+    renderTimelapse(slot);
+  }
+
+  async function sendPicture(slot) {
+    const { sessionId, pictureRun } = slot;
+    let delay = PICTURE_RETRY_MS;
+    let key = "brewcamTimelapseDark";
+    try {
+      const picture = await takePicture(slot.stream.getVideoTracks()[0]);
+      if (slot.pictureRun !== pictureRun) return;
+      if (picture) {
+        const seconds = await invoke("brewcam_picture", { sessionId, picture });
+        delay = Math.min(Math.max(seconds * 1000, 60_000), MAX_PICTURE_WAIT_MS);
+        key = "brewcamTimelapseNext";
+      }
+    } catch (error) {
+      console.warn("Could not save a timelapse picture; trying again later:", error);
+      key = "brewcamTimelapseFailed";
+    }
+    // Something else, such as another batch, may have planned the next picture in the meantime.
+    if (slot.pictureRun === pictureRun) planPicture(slot, delay, key);
   }
 
   function render() {
@@ -348,6 +454,7 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
     clearTimers(slot);
     slot.sessionId = null;
     slot.batchName = undefined;
+    planPicture(slot, 0);
     slot.polling = false;
     closeViewers(slot);
     setShareStatus(slot, statusKey);
@@ -389,10 +496,7 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
     if (slot.sessionId) void stopShare(slot);
     stopStream(slot, false);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: selectedId ? { deviceId: { exact: selectedId } } : true,
-      });
+      const stream = await openCamera(selectedId);
       const deviceId = stream.getVideoTracks()[0]?.getSettings().deviceId ?? "";
       if (!slots.includes(slot) || cameraInUse(deviceId, slot)) {
         for (const track of stream.getTracks()) track.stop();
@@ -575,6 +679,7 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
       slot.offerPollFailed = false;
       if (slot.batchName !== result.batchName) {
         slot.batchName = result.batchName;
+        planPicture(slot, FIRST_PICTURE_MS);
         renderSlot(slot);
       }
       const listed = new Map((result.viewers ?? []).map((viewer) => [viewer.viewerId, viewer.offer]));
@@ -680,6 +785,10 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
       polling: false,
       pollTimer: null,
       heartbeatTimer: null,
+      pictureTimer: null,
+      pictureRun: 0,
+      pictureKey: "",
+      nextPictureAt: 0,
       previewGeneration: 0,
       previewStarting: false,
       previewAbort: null,
@@ -765,12 +874,26 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
     shareStatus.setAttribute("role", "status");
     shareStatus.setAttribute("aria-live", "polite");
 
-    item.append(head, cameraLabel, camera, networkFields, video, previewActions, message, batchStatus, shareActions, shareStatus);
+    const timelapse = element("div", "brewcam-timelapse");
+    const timelapseToggle = element("label", "setting-toggle");
+    const timelapseSwitch = element("input");
+    timelapseSwitch.type = "checkbox";
+    const timelapseLabel = element("span");
+    timelapseToggle.append(timelapseSwitch, timelapseLabel);
+    const timelapseHint = element("p", "hint");
+    timelapseHint.id = `brewcam-timelapse-hint-${slot.id}`;
+    timelapseSwitch.setAttribute("aria-describedby", timelapseHint.id);
+    const timelapseStatus = element("p", "hint");
+    timelapseStatus.setAttribute("role", "status");
+    timelapse.append(timelapseToggle, timelapseHint, timelapseStatus);
+
+    item.append(head, cameraLabel, camera, networkFields, video, previewActions, message, batchStatus, shareActions, shareStatus, timelapse);
     slot.refs = {
       item, tab, tabName, title, status, remove, cameraLabel, camera, batchStatus, chooseBatch, video,
       start, stop, message, share, stopShare: stopShareButton, shareStatus,
       networkFields, networkNotice, networkAddressLabel, networkAddress,
       networkUserLabel, networkUser, networkPasswordLabel, networkPassword,
+      timelapse, timelapseSwitch, timelapseLabel, timelapseHint, timelapseStatus,
     };
 
     start.addEventListener("click", () => startPreview(slot));
@@ -788,6 +911,11 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
     chooseBatch.addEventListener("click", openBatchlogg);
     share.addEventListener("click", () => startShare(slot));
     stopShareButton.addEventListener("click", () => void stopShare(slot));
+    timelapseSwitch.addEventListener("change", () => {
+      if (timelapseSwitch.checked) timelapseCameras.add(slot.cameraKey);
+      else timelapseCameras.delete(slot.cameraKey);
+      planPicture(slot, FIRST_PICTURE_MS);
+    });
     remove.addEventListener("click", () => removeSlot(slot));
     tab.addEventListener("click", () => selectSlot(slot));
     tab.addEventListener("keydown", (event) => {
@@ -846,6 +974,7 @@ export function createBrewCam({ root, t, invoke, installId, openBatchlogg, netwo
 
   function releaseAll() {
     for (const slot of slots) {
+      clearTimeout(slot.pictureTimer);
       stopStream(slot);
       closeViewers(slot);
     }

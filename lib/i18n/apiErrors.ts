@@ -121,6 +121,20 @@ export const TAPROOM_ERROR_KEYS: Record<string, string> = Object.fromEntries([
   "Batchlogg Connect requires Pro.",
 ].map((key) => [key, key]));
 
+export const REPLAY_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Authentication required",
+  "Batch not found",
+  "Could not load the replay",
+].map((key) => [key, key]));
+
+export const TIMELAPSE_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Authentication required",
+  "Batch not found",
+  "Could not load the timelapse",
+  "Could not delete the timelapse",
+  "Only the owner of the batch can delete its timelapse",
+].map((key) => [key, key]));
+
 export function translateApiError(
   message: string,
   t: (key: string) => string,
