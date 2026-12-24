@@ -102,15 +102,15 @@ export default function HomeLandingContent({
 
       <section
         aria-labelledby="workflow-heading"
-        className="relative z-10 mt-8 w-full max-w-4xl rounded-2xl border border-white/10 bg-black/40 p-6 text-center backdrop-blur-md sm:p-8"
+        className="relative z-10 mt-8 w-full max-w-4xl rounded-2xl border border-white/10 bg-black/40 px-4 py-6 text-center backdrop-blur-md sm:p-8"
       >
         <h2 id="workflow-heading" className="text-2xl font-bold text-green-300 sm:text-3xl">
           <TranslatedText text="Follow Your Batch" />
         </h2>
         <p className="mx-auto mt-3 max-w-2xl text-white/75">
-          <TranslatedText text="Follow every batch from recipe creation and brew day to fermentation, packaging and tasting notes." />
+          <TranslatedText text="Follow one Pale Ale from the first idea to a better second batch. Choose a step to see what Batchlogg does along the way." />
         </p>
-        <HomeWorkflow />
+        <HomeWorkflow signupSource={signupSource} />
         <p className="mx-auto mt-8 max-w-xl text-sm text-white/60">
           <TranslatedText text="Every batch tells a story. Batchlogg helps you track it, learn from it and brew better next time." />
         </p>
