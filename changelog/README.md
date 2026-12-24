@@ -32,6 +32,14 @@ only to the production `main` branch.
 
 A Tauri release uses the production website and is triggered by pushing the
 matching `desktop-v*` tag; it does not require a push to the `tauri` branch.
+Batchlogg Connect is released the same way with its own `connect-v*` tag and its
+own version number. Before tagging, set the new version in `package.json`,
+`package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
+`src-tauri/Cargo.lock`. Connect has its own copies of these files in `connect/`.
+Push the website first and wait until it is live, because a new Connect version
+can need new API routes. Afterwards, check that both release workflows succeeded
+and that the update feeds report the new versions.
+
 Do not push any additional branch without verifying that it is a production
 destination.
 
