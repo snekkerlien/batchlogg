@@ -8,6 +8,7 @@ import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import BottleAging from "./BottleAging";
+import PrintLink from "@/app/components/PrintLink";
 import ReplayLink from "@/app/components/ReplayLink";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import BatchRecipeCard, {
@@ -319,7 +320,10 @@ export default function BatchInsightsPage() {
                 <p className="text-sm font-medium text-green-200">
                   {t("Batch packaged and finished")}
                 </p>
-                <ReplayLink batchId={batch.id} />
+                <div className="flex flex-wrap gap-2">
+                  <PrintLink kind="batch" id={batch.id} className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-white/80 transition hover:border-white/20 hover:bg-white/10 hover:text-white sm:px-3 sm:text-sm" />
+                  <ReplayLink batchId={batch.id} />
+                </div>
               </div>
               <h2 className="mt-1 text-2xl font-bold">
                 {batch.name || t("Unnamed batch")}

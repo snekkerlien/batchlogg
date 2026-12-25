@@ -41,12 +41,12 @@ export const INVENTORY_CATEGORIES = [
   {
     id: "packaging",
     label: "Bottling",
-    subcategories: ["Bottles", "Caps", "Corks", "Kegs"],
+    subcategories: ["Bottles", "Caps", "Corks"],
   },
   {
     id: "equipment",
     label: "Equipment",
-    subcategories: ["Fermenters", "Tubing", "Miscellaneous", "Cleaning"],
+    subcategories: ["Fermenters", "Kegs", "Tubing", "Miscellaneous", "Cleaning"],
   },
 ] as const satisfies readonly InventoryCategory[];
 
@@ -92,6 +92,9 @@ export function getInventoryItemCategory(category?: string | null, subcategory?:
   }
   if (category === "flavorings" && subcategory?.toLocaleLowerCase() === "fruit / grapes") {
     return { category: "fruit", subcategory: "Grapes" };
+  }
+  if ((category === "packaging" || category === "bottling") && subcategory?.toLocaleLowerCase() === "kegs") {
+    return { category: "equipment", subcategory: "Kegs" };
   }
   return { category: category ?? "", subcategory: subcategory ?? "" };
 }

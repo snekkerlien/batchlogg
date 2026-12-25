@@ -1,4 +1,5 @@
 export const MAX_BREW_DAY_INVITEES = 20;
+export const FREE_MAX_BREW_DAY_INVITEES = 3;
 
 export function parseBrewDayStart(startsAt: unknown, now = Date.now()): string | null {
   if (typeof startsAt !== "string") return null;
@@ -20,6 +21,11 @@ export function isBrewDayLive(
   return Number.isFinite(endTime) && now < endTime;
 }
 
+/** Planned or in progress. The free plan includes hosting one of these at a time. */
+export function isBrewDayOpen(endsAt: string | null, now = Date.now()) {
+  return endsAt === null || Date.parse(endsAt) > now;
+}
+
 /** Recipe columns frozen into a Brew Day so every crew member sees the complete, type-specific recipe. */
 export const BREW_DAY_RECIPE_FIELDS = [
   "name",
@@ -38,6 +44,8 @@ export const BREW_DAY_RECIPE_FIELDS = [
   "boil_volume",
   "yeast",
   "yeast_package_count",
+  "yeasts",
+  "brew_process",
   "honey_type",
   "honey_amount",
   "base_liquid",

@@ -16,6 +16,7 @@ import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { useUnits } from "@/app/components/Units";
 import type { ColdCrashCalendarEntry } from "@/lib/brewing/coldCrash";
 import type { DryHopCalendarEntry } from "@/lib/brewing/dryHopSchedule";
+import type { PlannedBrewCalendarEntry } from "@/lib/calendar/plannedBrews";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { formatMetricText, formatQuantity } from "@/lib/units";
 
@@ -49,7 +50,7 @@ type CalendarEvent = {
   id: string;
   date: string;
   title: string;
-  kind: "start" | "finish" | "reminder" | "dryhop" | "coldcrash" | "custom";
+  kind: "start" | "finish" | "reminder" | "dryhop" | "coldcrash" | "planned" | "custom";
   href?: string;
   customEventId?: string;
   detail?: string;
@@ -91,6 +92,7 @@ export default function CalendarPage() {
   const [reminders, setReminders] = useState<CalendarReminder[]>([]);
   const [dryHops, setDryHops] = useState<DryHopCalendarEntry[]>([]);
   const [coldCrashes, setColdCrashes] = useState<ColdCrashCalendarEntry[]>([]);
+  const [plannedBrews, setPlannedBrews] = useState<PlannedBrewCalendarEntry[]>([]);
   const [customEvents, setCustomEvents] = useState<CustomCalendarEvent[]>([]);
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
   const [loading, setLoading] = useState(true);
@@ -155,6 +157,7 @@ export default function CalendarPage() {
       customEvents?: CustomCalendarEvent[];
       dryHops?: DryHopCalendarEntry[];
       coldCrashes?: ColdCrashCalendarEntry[];
+      plannedBrews?: PlannedBrewCalendarEntry[];
       error?: string;
       isPremium?: boolean;
     } = await response.json();
@@ -169,6 +172,7 @@ export default function CalendarPage() {
     setCustomEvents(result.customEvents ?? []);
     setDryHops(result.dryHops ?? []);
     setColdCrashes(result.coldCrashes ?? []);
+    setPlannedBrews(result.plannedBrews ?? []);
   }, [from, to, router, t]);
 
   useEffect(() => {
@@ -258,6 +262,14 @@ export default function CalendarPage() {
         entry.kind === "start" && !entry.completed ? t("Check that the gravity is stable first.") : "",
       ].filter(Boolean).join(" · ") || undefined,
     }));
+    const plannedEvents: CalendarEvent[] = plannedBrews.map((entry) => ({
+      id: `planned:${entry.id}`,
+      date: entry.date,
+      title: `${t("Brew")}: ${entry.name || t("Unnamed recipe")}`,
+      kind: "planned" as const,
+      href: "/my-recipes",
+      detail: formatQuantity("volume", entry.volume, system) ?? undefined,
+    }));
     const userEvents: CalendarEvent[] = customEvents.map((event) => ({
       id: `custom:${event.id}`,
       customEventId: event.id,
@@ -266,12 +278,12 @@ export default function CalendarPage() {
       kind: "custom" as const,
       detail: event.description ?? undefined,
     }));
-    return [...batchEvents, ...reminderEvents, ...dryHopEvents, ...coldCrashEvents, ...userEvents]
+    return [...batchEvents, ...reminderEvents, ...dryHopEvents, ...coldCrashEvents, ...plannedEvents, ...userEvents]
       .filter(event => event.date >= from && event.date < to)
       .sort((left, right) => left.date.localeCompare(right.date) ||
         (left.timestamp ?? "").localeCompare(right.timestamp ?? "") ||
         left.title.localeCompare(right.title));
-  }, [batches, reminders, dryHops, coldCrashes, customEvents, from, to, system, t, language]);
+  }, [batches, reminders, dryHops, coldCrashes, plannedBrews, customEvents, from, to, system, t, language]);
 
   const eventsByDate = useMemo(() => {
     const grouped = new Map<string, CalendarEvent[]>();
@@ -615,8 +627,8 @@ export default function CalendarPage() {
                               </div>
                             ) : (
                               <Link href={event.href ?? "/calendar"} className="block min-h-11 rounded-lg border border-white/10 bg-black/20 p-3 hover:bg-white/10">
-                                <span className={`block text-xs font-medium ${event.kind === "reminder" ? "text-amber-200" : event.kind === "dryhop" ? "text-lime-200" : event.kind === "coldcrash" ? "text-cyan-200" : event.kind === "finish" ? "text-blue-200" : "text-green-200"}`}>
-                                  {event.kind === "reminder" ? t("Reminder") : event.kind === "dryhop" ? t("Dry hopping") : event.kind === "coldcrash" ? t("Cold crash") : event.kind === "finish" ? t("Batch finished") : t("Batch started")}
+                                <span className={`block text-xs font-medium ${event.kind === "reminder" ? "text-amber-200" : event.kind === "dryhop" ? "text-lime-200" : event.kind === "coldcrash" ? "text-cyan-200" : event.kind === "planned" ? "text-orange-200" : event.kind === "finish" ? "text-blue-200" : "text-green-200"}`}>
+                                  {event.kind === "reminder" ? t("Reminder") : event.kind === "dryhop" ? t("Dry hopping") : event.kind === "coldcrash" ? t("Cold crash") : event.kind === "planned" ? t("Planned brew") : event.kind === "finish" ? t("Batch finished") : t("Batch started")}
                                 </span>
                                 <span className="mt-1 block break-words">{event.title}</span>
                                 {event.detail && <span className="mt-1 block break-words text-sm text-white/65">{event.detail}</span>}
@@ -674,6 +686,8 @@ export default function CalendarPage() {
                             ? "bg-lime-300/25 text-lime-100"
                             : event.kind === "coldcrash"
                             ? "bg-cyan-300/25 text-cyan-100"
+                            : event.kind === "planned"
+                            ? "bg-orange-400/25 text-orange-100"
                             : event.kind === "finish"
                               ? "bg-blue-400/20 text-blue-200"
                               : "bg-green-400/20 text-green-200"
@@ -793,6 +807,7 @@ export default function CalendarPage() {
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-amber-300" />{t("Reminder")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-lime-300" />{t("Dry hopping")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-cyan-300" />{t("Cold crash")}</span>
+          <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-orange-300" />{t("Planned brew")}</span>
           <span><span className="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-purple-300" />{t("Event")}</span>
         </div>
         )}

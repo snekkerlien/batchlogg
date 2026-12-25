@@ -5,11 +5,12 @@ import type { Batch } from "@/app/types/batchTypes";
 import { Qty } from "@/app/components/Units";
 import BeerColorGlass from "@/app/components/BeerColorGlass";
 import BitternessMeter from "@/app/components/BitternessMeter";
+import { currentVolume, rackingLoss } from "@/lib/brewing/batchVolume";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 type ActiveBatchOverviewProps = {
   batch: Pick<Batch, "startdato" | "volume_l" | "og" | "type" | "status"> &
-    Partial<Pick<Batch, "beer_style" | "ibu" | "ebc">> & {
+    Partial<Pick<Batch, "beer_style" | "ibu" | "ebc" | "secondary_volume_l" | "conditioning_volume_l">> & {
       batchnummer?: string | number;
     };
   secondary?: boolean;
@@ -51,7 +52,14 @@ export default function ActiveBatchOverview({
             {age} {t(age === 1 ? "day" : "days")} {t("ago")}
           </span>
         </Metric>
-        <Metric label={t("Batch volume")}><Qty kind="volume" value={batch.volume_l} /></Metric>
+        <Metric label={t("Batch volume")}>
+          <Qty kind="volume" value={currentVolume(batch)} />
+          {rackingLoss(batch) > 0 && (
+            <span className="block text-xs font-normal text-white/55">
+              {t("Transfer loss:")} <Qty kind="volume" value={rackingLoss(batch)} />
+            </span>
+          )}
+        </Metric>
         <Metric label={t("Original gravity")}>{Number(batch.og).toFixed(3)}</Metric>
         {batch.type === "Beer" && batch.beer_style && (
           <Metric label={t("Beer style")}>{batch.beer_style}</Metric>

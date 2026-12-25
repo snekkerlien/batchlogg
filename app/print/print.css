@@ -1,0 +1,67 @@
+/* Black on white with thin lines, to use little ink. The same rules are used for the preview. */
+.print-paper {
+  background: #fff;
+  color: #111;
+  font-size: 10.5pt;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+.print-paper * { color: inherit; }
+.print-paper header { display: flex; align-items: center; gap: 5mm; border-bottom: 1.5pt solid #111; padding-bottom: 3mm; }
+.print-paper .mark { height: 17mm; flex: none; }
+.print-paper .title { flex: 1; min-width: 0; }
+.print-paper h1 { font-size: 19pt; font-weight: 700; line-height: 1.15; }
+.print-paper h2 { font-size: 12pt; font-weight: 700; margin: 5mm 0 1.5mm; break-after: avoid; }
+.print-paper h3 { font-size: 10.5pt; font-weight: 700; margin: 2.5mm 0 0.5mm; break-after: avoid; }
+.print-paper .muted { color: #555; }
+.print-paper .numbers { display: flex; flex-wrap: wrap; gap: 2mm 8mm; margin-top: 3mm; }
+.print-paper .numbers dt { font-size: 8.5pt; color: #555; }
+.print-paper .numbers dd { font-size: 12pt; font-weight: 700; }
+.print-paper table { width: 100%; border-collapse: collapse; }
+.print-paper th { text-align: left; font-size: 8.5pt; font-weight: 600; color: #555; }
+.print-paper th, .print-paper td { border-bottom: 0.5pt solid #bbb; padding: 1mm 2mm 1mm 0; vertical-align: top; }
+.print-paper tr, .print-paper li, .print-paper .keep { break-inside: avoid; }
+/* The first two and the last two steps stay together, so no step is left alone on a page. */
+.print-paper .list li:first-child { break-after: avoid; }
+.print-paper .list li:last-child { break-before: avoid; }
+.print-paper .amount { text-align: right; white-space: nowrap; font-weight: 600; padding-right: 0; }
+.print-paper .date { white-space: nowrap; width: 32mm; }
+.print-paper .box { width: 6mm; }
+.print-paper .box::before, .print-paper .tick::before {
+  content: ""; display: inline-block; width: 3.4mm; height: 3.4mm; border: 0.8pt solid #111; vertical-align: -0.4mm;
+}
+.print-paper .tick::before { margin-right: 2.4mm; }
+.print-paper .blank td { height: 8mm; }
+.print-paper .total td { border-bottom: 0; border-top: 1pt solid #111; font-weight: 700; }
+.print-paper .total .muted { font-weight: 400; }
+.print-paper .grid-lines th, .print-paper .grid-lines td { border: 0.5pt solid #999; padding: 1mm 2mm; }
+.print-paper .columns { display: grid; grid-template-columns: 1fr; column-gap: 8mm; }
+.print-paper .line { height: 8mm; border-bottom: 0.5pt solid #999; }
+.print-paper .text { white-space: pre-line; }
+/* A page never ends in the middle of a step or paragraph, unless it is longer than a page. */
+.print-paper p, .print-paper h2, .print-paper h3 { break-inside: avoid; orphans: 3; widows: 3; }
+.print-paper p.text + p.text, .print-paper .list + p.text, .print-paper p.text + .list { margin-top: 2mm; }
+.print-paper .list li { display: grid; grid-template-columns: 7mm 1fr; padding: 0.7mm 0; }
+.print-paper ul.list li { grid-template-columns: 4mm 1fr; }
+.print-paper .marker { font-weight: 700; }
+.print-paper .new-page { margin-top: 10mm; border-top: 1pt dashed #999; padding-top: 8mm; }
+.print-paper .page-title { font-size: 16pt; margin-top: 0; border-bottom: 1.5pt solid #111; padding-bottom: 2mm; }
+.print-paper img { max-width: 70mm; max-height: 60mm; margin-top: 1mm; }
+.print-paper footer { margin-top: 6mm; font-size: 8pt; color: #555; }
+@media (min-width: 640px) { .print-paper .columns { grid-template-columns: 1fr 1fr; } }
+
+/* A second copy next to the page itself, so nothing else on the site has to be hidden one by one. */
+.print-root { display: none; }
+
+@page {
+  margin: 12mm;
+  @bottom-right { content: counter(page) " / " counter(pages); font: 8pt Arial, sans-serif; color: #555; }
+}
+
+@media print {
+  html:has(.print-root), body:has(> .print-root) { background: #fff !important; min-height: 0 !important; overflow: visible !important; }
+  body:has(> .print-root) > *:not(.print-root) { display: none !important; }
+  body > .print-root { display: block; }
+  .print-paper .new-page { break-before: page; margin-top: 0; border-top: 0; padding-top: 0; }
+  .print-paper .columns { grid-template-columns: 1fr 1fr; }
+}

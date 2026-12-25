@@ -10,6 +10,8 @@ import {
 } from "@/lib/brewery/products";
 import { readProductRequest } from "@/lib/brewery/product-request";
 import {
+  getOwnedProductImagePath,
+  PRODUCT_IMAGE_BUCKET,
   ProductImageProcessingError,
   uploadProductImage,
   validateProductImage,
@@ -17,6 +19,9 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_DELETED_PRODUCTS = 100;
 
 export async function POST(request: NextRequest) {
   const requestData = await readProductRequest(request);
@@ -92,5 +97,41 @@ export async function POST(request: NextRequest) {
       },
       { status: unauthorized ? 401 : imageProcessingError ? 400 : 500 }
     );
+  }
+}
+
+/** Deletes one or more products, with their pictures. */
+export async function DELETE(request: NextRequest) {
+  const body: { ids?: unknown } | null = await request.json().catch(() => null);
+  const ids = body?.ids;
+  if (
+    !Array.isArray(ids) || ids.length === 0 || ids.length > MAX_DELETED_PRODUCTS ||
+    !ids.every((id) => typeof id === "string" && UUID_PATTERN.test(id))
+  ) return NextResponse.json({ error: "Invalid product ID." }, { status: 400 });
+  try {
+    const { account, serviceRole, role } = await getBreweryContext();
+    if (!account) return NextResponse.json({ error: "Brewery account not found." }, { status: 404 });
+    if (!hasBreweryAccess(account)) return NextResponse.json({ error: "An active business account is required." }, { status: 403 });
+    if (!canManageBreweryProducts(role)) return NextResponse.json({ error: "Only owners, managers, and editors can manage products." }, { status: 403 });
+    const { data: deleted, error } = await serviceRole
+      .from("brewery_products")
+      .delete()
+      .in("id", ids)
+      .eq("brewery_id", account.id)
+      .select("id, image_url");
+    if (error) throw error;
+    if (deleted.length === 0) return NextResponse.json({ error: "Product not found." }, { status: 404 });
+    const images = deleted
+      .map((product) => getOwnedProductImagePath(product.image_url, account.id))
+      .filter((path): path is string => path !== null);
+    if (images.length) {
+      const { error: cleanupError } = await serviceRole.storage.from(PRODUCT_IMAGE_BUCKET).remove(images);
+      if (cleanupError) console.error("Could not clean up deleted product images", cleanupError);
+    }
+    return NextResponse.json({ deleted: deleted.length });
+  } catch (error) {
+    console.error("Could not delete brewery products", error);
+    const unauthorized = error instanceof Error && error.message === "Authentication required";
+    return NextResponse.json({ error: unauthorized ? error.message : "Could not delete product." }, { status: unauthorized ? 401 : 500 });
   }
 }

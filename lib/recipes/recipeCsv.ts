@@ -1,3 +1,5 @@
+import { brewProcessValue } from "@/lib/recipes/brewProcess";
+import { yeastListColumn } from "@/lib/recipes/yeasts";
 type RecipeCsvRow = Record<string, string>;
 type RecipeInsertRow = Record<string, unknown>;
 
@@ -61,7 +63,7 @@ function removeSpreadsheetEscape(value: string): string {
   return /^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value;
 }
 
-function parseCsvRecords(content: string): string[][] {
+export function parseCsvRecords(content: string, separator = ","): string[][] {
   const records: string[][] = [];
   let record: string[] = [];
   let value = "";
@@ -86,7 +88,7 @@ function parseCsvRecords(content: string): string[][] {
 
     if (character === '"' && value.length === 0) {
       quoted = true;
-    } else if (character === ",") {
+    } else if (character === separator) {
       record.push(value);
       value = "";
     } else if (character === "\n" || character === "\r") {
@@ -198,6 +200,9 @@ export function recipeCsvRowToInsert(
   if ("yeast_package_count" in csvRow) {
     row.yeast_package_count = parseYeastPackageCount(csvRow.yeast_package_count);
   }
+  Object.assign(row, yeastListColumn(row.yeast, csvRow.yeasts));
+  const brewProcess = brewProcessValue(csvRow.brew_process);
+  if (brewProcess) row.brew_process = brewProcess;
   if ("had_secondary" in csvRow) {
     row.had_secondary = parseBoolean(csvRow.had_secondary);
   }

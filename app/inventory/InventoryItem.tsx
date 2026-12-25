@@ -11,7 +11,13 @@ import {
   LEGACY_CATEGORY_ALIASES,
   SNUS_CATEGORIES,
 } from "@/lib/inventory/categories";
+import { availableStock } from "@/lib/inventory/dryHopStock";
+import { readStock } from "@/lib/inventory/stockMath";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+
+function formatAmount(value: number) {
+  return Math.round(value * 1000) / 1000;
+}
 
 export default function InventoryItem({
   item,
@@ -32,7 +38,7 @@ export default function InventoryItem({
   ) => Promise<void>;
   deleteItem: (id: string) => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [editMode, setEditMode] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -79,6 +85,8 @@ export default function InventoryItem({
   );
   const minimum = Number(item.minimum_amount);
   const current = Number(item.amount);
+  const available = availableStock(item);
+  const newStock = readStock(String(amount), current);
   const itemCategory = getInventoryItemCategory(item.category, item.subcategory);
   const translateInventoryLabel = (label: string) => {
     const labels = [
@@ -93,14 +101,14 @@ export default function InventoryItem({
   };
 
   let status = "OK";
-  let statusColor = "text-green-400";
+  let statusColor = "border-white/15 bg-white/5 text-white/70";
 
   if (current <= 0) {
     status = "Empty";
-    statusColor = "text-red-500";
-  } else if (current <= minimum) {
+    statusColor = "border-red-400/40 bg-red-500/15 text-red-200";
+  } else if (available <= minimum) {
     status = "Low";
-    statusColor = "text-yellow-400";
+    statusColor = "border-amber-300/40 bg-amber-300/15 text-amber-100";
   }
 
   function startEdit() {
@@ -126,6 +134,10 @@ export default function InventoryItem({
   }
 
   async function confirmEdit() {
+    if (!newStock || newStock.amount < 0) {
+      setEditError(newStock ? t("You can’t remove more than you have in stock.") : t("Write an amount, or a sum such as 10+15, +15 or -5."));
+      return;
+    }
     setSaving(true);
     setEditError("");
     try {
@@ -134,7 +146,7 @@ export default function InventoryItem({
         name,
         category,
         subcategory,
-        Number(amount),
+        newStock.amount,
         Number(minimumAmount),
         bottleType
       );
@@ -161,13 +173,18 @@ export default function InventoryItem({
   return (
     <div className="flex min-h-48 flex-col justify-between gap-3 rounded-xl border border-white/10 bg-zinc-900 p-4 shadow">
       <div>
-        <div className="flex items-start justify-between">
-          <h3 className="line-clamp-2 text-base font-semibold leading-tight">
+        <div className="flex items-start gap-2">
+          <h3 className="line-clamp-2 min-w-0 flex-1 text-base font-semibold leading-tight">
             {item.name}
           </h3>
           {profile?.snus_is_true && snusCategories.includes(item.category) && (
             <span className="rounded-md border border-purple-500 bg-purple-700 px-2 py-1 text-xs">
                     {t("Snus")}
+            </span>
+          )}
+          {!editMode && (
+            <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusColor}`}>
+              {t(status)}
             </span>
           )}
         </div>
@@ -207,11 +224,48 @@ export default function InventoryItem({
       </div>
 
       {!editMode && (
-        <div className="mt-1 flex items-center justify-between">
-          <p className="text-lg font-bold">
-            {item.amount} {item.unit}
+        <div className="mt-1">
+          <p className="text-2xl font-bold leading-tight tabular-nums">
+            {item.amount} {item.unit}{" "}
+            <span className="text-sm font-normal text-white/60">{t("in stock")}</span>
           </p>
-          <span className={`font-semibold ${statusColor}`}>{t(status)}</span>
+          {item.reserved && (
+            <>
+              <div aria-hidden="true" className="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-white/10">
+                <div className="bg-green-500" style={{ width: `${current > 0 ? (available / current) * 100 : 0}%` }} />
+                <div className="flex-1 bg-green-800" />
+              </div>
+              <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm tabular-nums">
+                {[
+                  { text: t("{amount} available"), amount: available, color: "bg-green-500" },
+                  { text: t("{amount} reserved"), amount: item.reserved.amount, color: "bg-green-800" },
+                ].map(({ text, amount, color }) => (
+                  <span key={color} className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${color}`} />
+                    {text.replace("{amount}", `${formatAmount(amount)} ${item.unit}`)}
+                  </span>
+                ))}
+              </div>
+              {item.reserved.batches.length > 0 && (
+                <p className="mt-2 break-words text-xs leading-5 text-white/60">
+                  {t("Dry hops for")}{" "}
+                  <span className="font-medium text-white/85">
+                    {item.reserved.batches.map((batch: { name: string | null }) => batch.name || t("Unnamed batch")).join(", ")}
+                  </span>
+                </p>
+              )}
+              {item.reserved.plans && (
+                <p className="mt-2 break-words text-xs leading-5 text-white/60">
+                  {t("Planned:")}{" "}
+                  <span className="font-medium text-white/85">
+                    {item.reserved.plans.map((plan: { name: string | null; date: string }) =>
+                      `${plan.name || t("Unnamed recipe")}, ${new Date(`${plan.date}T12:00:00`).toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short" })}`
+                    ).join(" · ")}
+                  </span>
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
 
@@ -287,19 +341,26 @@ export default function InventoryItem({
           <FormField
             id={`inventory-edit-${item.id}-amount`}
             label={t("Current stock")}
-            hint={t("Set this to the amount you physically have. Stock changes appear in Recent stock history.")}
+            hint={t("The amount you physically have. You can also write a sum: +15 adds, -5 removes, and 10+15 becomes 25.")}
           >
             <input
               id={`inventory-edit-${item.id}-amount`}
-              type="number"
-              min="0"
-              step="any"
+              type="text"
+              autoComplete="off"
               disabled={saving}
               className="w-full rounded border border-white/20 bg-black/40 p-2 text-base focus:border-green-400 focus:outline-none"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void confirmEdit();
+              }}
             />
           </FormField>
+          {newStock?.isSum && (
+            <p role="status" className={`-mt-1.5 text-sm font-semibold tabular-nums ${newStock.amount < 0 ? "text-amber-200" : "text-green-300"}`}>
+              {t("New stock: {amount}").replace("{amount}", `${newStock.amount} ${item.unit}`)}
+            </p>
+          )}
           <FormField id={`inventory-edit-${item.id}-minimum`} label={t("Minimum amount")}>
             <input
               id={`inventory-edit-${item.id}-minimum`}

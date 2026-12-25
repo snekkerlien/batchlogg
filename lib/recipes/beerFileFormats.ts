@@ -1,4 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
+import { maltExtract } from "@/lib/brewing/gravityEstimate";
+import { type BrewProcess, brewProcessValue, readBrewProcess } from "@/lib/recipes/brewProcess";
 
 export type ImportedRecipe = {
   type: string;
@@ -21,6 +23,7 @@ export type ImportedRecipe = {
   notes: string;
   ingredients: unknown;
   steps: unknown[];
+  brew_process: BrewProcess | null;
 };
 
 const xmlParser = new XMLParser({
@@ -151,7 +154,32 @@ function baseRecipe(): ImportedRecipe {
     notes: "",
     ingredients: [],
     steps: [],
+    brew_process: null,
   };
+}
+
+function celsius(value: unknown): number | null {
+  const parsed = number(value);
+  if (parsed === null) return null;
+  return text(record(value).unit).toUpperCase().endsWith("F") ? Math.round((parsed - 32) / 1.8 * 10) / 10 : parsed;
+}
+
+function timeIn(value: unknown, target: "min" | "day"): number | null {
+  const parsed = number(value);
+  if (parsed === null) return null;
+  const minutes: Record<string, number> = { sec: 1 / 60, min: 1, hr: 60, day: MINUTES_PER_DAY, week: 7 * MINUTES_PER_DAY };
+  const factor = minutes[text(record(value).unit)] ?? minutes[target];
+  return parsed * factor / minutes[target];
+}
+
+// Both formats need a name, so steps without one are exported as "Step 1".
+function stepName(value: unknown) {
+  return /^step \d+$/i.test(text(value)) ? "" : text(value);
+}
+
+function waterOf(amounts: (number | null)[]) {
+  const liters = amounts.reduce<number>((total, amount) => total + (amount ?? 0), 0);
+  return liters > 0 ? liters : null;
 }
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -186,7 +214,7 @@ function fromBeerXmlRecipe(value: unknown): ImportedRecipe {
     const amount = amountIn(malt.AMOUNT, "kg");
     const name = text(malt.NAME);
     if (!name || amount === null) return [];
-    return [{ name, amount, ebc: lovibondToEbc(malt.COLOR) }];
+    return [{ name, amount, ebc: lovibondToEbc(malt.COLOR), ...extractOf(malt.YIELD) }];
   });
 
   for (const entry of list(record(recipe.HOPS).HOP)) {
@@ -230,10 +258,33 @@ function fromBeerXmlRecipe(value: unknown): ImportedRecipe {
     .filter(Boolean)
     .join("\n");
   imported.full_process = text(recipe.MASH_NOTES);
+  if (imported.beer_subtype === "all_grain") {
+    const mash = record(recipe.MASH);
+    const mashSteps = list(record(mash.MASH_STEPS).MASH_STEP).map(record);
+    imported.brew_process = brewProcessValue({
+      mash_steps: mashSteps.map((step) => ({ name: stepName(step.NAME), temperature: number(step.STEP_TEMP), minutes: number(step.STEP_TIME) })),
+      mash_water: waterOf(mashSteps.map((step) => volumeInLiters(step.INFUSE_AMOUNT))),
+      mash_ph: number(mash.PH),
+      sparge_temperature: number(mash.SPARGE_TEMP),
+      efficiency: number(recipe.EFFICIENCY),
+      fermentation_steps: ["PRIMARY", "SECONDARY", "TERTIARY"].map((stage) => ({
+        temperature: number(recipe[`${stage}_TEMP`]),
+        days: number(recipe[`${stage}_AGE`]),
+      })),
+      attenuation: number(record(list(record(recipe.YEASTS).YEAST)[0]).ATTENUATION),
+      carbonation: number(recipe.CARBONATION),
+    });
+  }
   imported.notes = [text(recipe.NOTES), text(recipe.TASTE_NOTES)]
     .filter(Boolean)
     .join("\n\n");
   return imported;
+}
+
+/** The extract of a malt in percent, left out when the file doesn't say it. */
+function extractOf(value: unknown): { extract?: number } {
+  const percent = number(value);
+  return percent !== null && percent > 0 && percent <= 100 ? { extract: Math.round(percent * 10) / 10 } : {};
 }
 
 function fromBeerJsonRecipe(value: unknown): ImportedRecipe {
@@ -288,6 +339,7 @@ function fromBeerJsonRecipe(value: unknown): ImportedRecipe {
       name,
       amount,
       ebc: number(record(fermentable.color).value ?? fermentable.ebc),
+      ...extractOf(record(record(fermentable.yield).fine_grind).value),
     }];
   });
   for (const entry of list(recipe.hops ?? ingredients.hop_additions)) {
@@ -340,6 +392,33 @@ function fromBeerJsonRecipe(value: unknown): ImportedRecipe {
     .filter(Boolean)
     .join("\n");
   imported.notes = text(recipe.notes);
+  if (imported.type === "Beer" && imported.beer_subtype === "all_grain") {
+    const mash = record(recipe.mash);
+    const allSteps = list(mash.mash_steps).map(record);
+    const isSparge = (step: Record<string, unknown>) => text(step.type).toLowerCase() === "sparge";
+    const mashSteps = allSteps.filter((step) => !isSparge(step));
+    const spargeSteps = allSteps.filter(isSparge);
+    const efficiency = number(record(recipe.efficiency).brewhouse);
+    imported.brew_process = brewProcessValue({
+      mash_steps: mashSteps.map((step) => ({
+        name: stepName(step.name),
+        temperature: celsius(step.step_temperature),
+        minutes: timeIn(step.step_time, "min"),
+      })),
+      mash_water: waterOf(mashSteps.map((step) => volumeInLiters(step.amount))),
+      mash_ph: number(mashSteps[0]?.start_ph),
+      sparge_water: waterOf(spargeSteps.map((step) => volumeInLiters(step.amount))),
+      sparge_temperature: celsius(spargeSteps[0]?.step_temperature),
+      // The format needs a number, so Batchlogg writes 75 when a recipe has none.
+      efficiency: text(recipe.author) === "Batchlogg" && efficiency === 75 ? null : efficiency,
+      fermentation_steps: list(record(recipe.fermentation).fermentation_steps).map((entry) => {
+        const step = record(entry);
+        return { temperature: celsius(step.start_temperature ?? step.step_temperature), days: timeIn(step.step_time, "day") };
+      }),
+      attenuation: number(record(record(list(recipe.cultures ?? ingredients.culture_additions)[0]).attenuation).value),
+      carbonation: number(recipe.carbonation),
+    });
+  }
   if (!["Beer", "Braggot"].includes(imported.type)) {
     imported.ingredients = imported.malts.map(({ name, amount }) => ({
       name,
@@ -402,6 +481,11 @@ export function recipeToBeerXml(recipe: Record<string, unknown>): string {
         ? "Partial Mash"
         : "All Grain";
   const beerStyle = text(ingredients.beer_style ?? recipe.beer_style);
+  const process = readBrewProcess(recipe.brew_process);
+  const tag = (name: string, value: unknown) => (value === null || value === "" ? "" : `<${name}>${xmlEscape(value)}</${name}>`);
+  const hasMash = process.mash_steps.length > 0 || process.sparge_temperature !== null || process.mash_ph !== null || process.mash_water !== null;
+  // The mash water has no field of its own in this format, and belongs to the first step.
+  const mashSteps = process.mash_steps.length > 0 ? process.mash_steps : [{ name: "", temperature: null, minutes: null }];
   const recipeXml = [
     `<NAME>${xmlEscape(recipe.name)}</NAME>`,
     `<TYPE>${beerXmlType}</TYPE>`,
@@ -414,7 +498,7 @@ export function recipeToBeerXml(recipe: Record<string, unknown>): string {
     `<STYLE><NAME>${xmlEscape(beerStyle)}</NAME></STYLE>`,
     xmlCollection("FERMENTABLES", malts, (entry) => {
       const malt = record(entry);
-      return `<FERMENTABLE><NAME>${xmlEscape(malt.name)}</NAME><TYPE>Grain</TYPE><AMOUNT>${xmlEscape(ingredientMassIn(malt.amount, malt.unit, "kg"))}</AMOUNT><COLOR>${xmlEscape(ebcToLovibond(malt.ebc))}</COLOR></FERMENTABLE>`;
+      return `<FERMENTABLE><NAME>${xmlEscape(malt.name)}</NAME><TYPE>Grain</TYPE><AMOUNT>${xmlEscape(ingredientMassIn(malt.amount, malt.unit, "kg"))}</AMOUNT>${tag("YIELD", extractOf(malt.extract).extract ?? null)}<COLOR>${xmlEscape(ebcToLovibond(malt.ebc))}</COLOR></FERMENTABLE>`;
     }),
     xmlCollection("HOPS", hops, (entry) => {
       const hop = record(entry);
@@ -425,7 +509,19 @@ export function recipeToBeerXml(recipe: Record<string, unknown>): string {
       const minutes = !dryHop ? hop.time : contactDays === null ? "" : Math.round(contactDays * MINUTES_PER_DAY);
       return `<HOP><NAME>${xmlEscape(hop.name)}</NAME><VERSION>1</VERSION><ALPHA>${xmlEscape(hop.alpha)}</ALPHA><AMOUNT>${xmlEscape(kilograms)}</AMOUNT><USE>${dryHop ? "Dry Hop" : hop.addition_type === "whirlpool" ? "Aroma" : "Boil"}</USE><TIME>${xmlEscape(minutes)}</TIME></HOP>`;
     }),
-    xmlCollection("YEASTS", yeastNames, (name) => `<YEAST><NAME>${xmlEscape(name)}</NAME></YEAST>`),
+    xmlCollection("YEASTS", yeastNames, (name) => `<YEAST><NAME>${xmlEscape(name)}</NAME>${tag("ATTENUATION", process.attenuation)}</YEAST>`),
+    tag("EFFICIENCY", process.efficiency),
+    hasMash
+      ? `<MASH><NAME>Mash</NAME><VERSION>1</VERSION><MASH_STEPS>${mashSteps.map((step, index) =>
+          `<MASH_STEP><NAME>${xmlEscape(step.name || `Step ${index + 1}`)}</NAME><VERSION>1</VERSION><TYPE>${index === 0 ? "Infusion" : "Temperature"}</TYPE>${
+            index === 0 ? tag("INFUSE_AMOUNT", process.mash_water) : ""}${tag("STEP_TEMP", step.temperature)}${tag("STEP_TIME", step.minutes)}</MASH_STEP>`
+        ).join("")}</MASH_STEPS>${tag("SPARGE_TEMP", process.sparge_temperature)}${tag("PH", process.mash_ph)}</MASH>`
+      : "",
+    ["PRIMARY", "SECONDARY", "TERTIARY"].map((stage, index) => {
+      const step = process.fermentation_steps[index];
+      return step ? tag(`${stage}_AGE`, step.days) + tag(`${stage}_TEMP`, step.temperature) : "";
+    }).join(""),
+    tag("CARBONATION", process.carbonation),
     `<NOTES>${xmlEscape(recipe.notes)}</NOTES>`,
     `<MASH_NOTES>${xmlEscape(recipe.full_process)}</MASH_NOTES>`,
   ].join("");
@@ -452,6 +548,29 @@ export function recipeToBeerJson(recipe: Record<string, unknown>) {
           : type === "Wine"
             ? "wine"
             : "other";
+  const process = readBrewProcess(recipe.brew_process);
+  const mashSteps = [
+    ...process.mash_steps.map((step, index) => ({
+      name: step.name || `Step ${index + 1}`,
+      type: index === 0 ? "infusion" : "temperature",
+      ...(index === 0 && process.mash_water !== null ? { amount: amount(process.mash_water, "l") } : {}),
+      step_temperature: amount(step.temperature, "C"),
+      step_time: amount(step.minutes ?? 0, "min"),
+      ...(index === 0 && process.mash_ph !== null ? { start_ph: amount(process.mash_ph, "pH") } : {}),
+    })).filter((step) => step.step_temperature.value !== null),
+    ...(process.sparge_temperature === null ? [] : [{
+      name: "Sparge",
+      type: "sparge",
+      ...(process.sparge_water !== null ? { amount: amount(process.sparge_water, "l") } : {}),
+      step_temperature: amount(process.sparge_temperature, "C"),
+      step_time: amount(0, "min"),
+    }]),
+  ];
+  const fermentationSteps = process.fermentation_steps.map((step, index) => ({
+    name: `Step ${index + 1}`,
+    ...(step.temperature === null ? {} : { start_temperature: amount(step.temperature, "C") }),
+    ...(step.days === null ? {} : { step_time: amount(step.days, "day") }),
+  }));
   const dryHops = list(recipe.dry_hops);
   const hops = [...list(recipe.hops), ...dryHops];
   const fermentables =
@@ -486,7 +605,7 @@ export function recipeToBeerJson(recipe: Record<string, unknown>) {
           name: text(recipe.name),
           type: exportedType,
           author: "Batchlogg",
-          efficiency: { brewhouse: amount(75, "%") },
+          efficiency: { brewhouse: amount(process.efficiency ?? 75, "%") },
           ...(beerStyle
             ? {
                 style: {
@@ -508,7 +627,10 @@ export function recipeToBeerJson(recipe: Record<string, unknown>) {
                 name,
                 type: fermentableType,
                 amount: amount(quantity, "kg"),
-                yield: { potential: amount(1, "sg") },
+                // Without a number of its own the malt gets the potential Batchlogg would use.
+                yield: extractOf(malt.extract).extract === undefined
+                  ? { potential: amount(fermentableType !== "grain" ? 1 : Math.round((1 + (maltExtract(malt).percent * 0.46) / 1000) * 10_000) / 10_000, "sg") }
+                  : { fine_grind: amount(extractOf(malt.extract).extract, "%") },
                 color: amount(number(malt.ebc) ?? 0, "EBC"),
               };
             }),
@@ -551,6 +673,13 @@ export function recipeToBeerJson(recipe: Record<string, unknown>) {
                       }),
                 },
               }),
+          ...(mashSteps.length > 0
+            ? { mash: { name: "Mash", grain_temperature: amount(20, "C"), mash_steps: mashSteps } }
+            : {}),
+          ...(fermentationSteps.length > 0
+            ? { fermentation: { name: "Fermentation", fermentation_steps: fermentationSteps } }
+            : {}),
+          ...(process.carbonation === null ? {} : { carbonation: process.carbonation }),
           ...(recipe.og == null ? {} : { original_gravity: amount(recipe.og, "sg") }),
           ...(recipe.fg == null ? {} : { final_gravity: amount(recipe.fg, "sg") }),
           ...(recipe.abv == null

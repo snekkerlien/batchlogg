@@ -11,6 +11,9 @@ import {
   getOtherRecipeStyle,
 } from "@/lib/recipes/otherRecipe";
 import TranslatedText from "@/app/components/TranslatedText";
+import IngredientTotalLines from "@/app/components/IngredientTotalLines";
+import BrewProcessDetails from "@/app/components/BrewProcessDetails";
+import YeastDetails from "@/app/components/YeastDetails";
 
 export type RecipePresentationData = {
   name?: string | null;
@@ -33,6 +36,8 @@ export type RecipePresentationData = {
   boil_time?: number | string | null;
   yeast?: string | null;
   yeast_package_count?: number | string | null;
+  yeasts?: unknown;
+  brew_process?: unknown;
   honey_type?: string | null;
   honey_amount?: number | string | null;
   base_liquid?: string | null;
@@ -71,14 +76,6 @@ function RecipeMetric({ label, children }: { label: string; children: ReactNode 
 
 function hasEntries<T>(items: T[] | null | undefined): items is T[] {
   return Boolean(items?.length);
-}
-
-function YeastPackageCount({ count }: { count: number | string | null | undefined }) {
-  return count == null ? null : (
-    <p>
-      <strong><TranslatedText text="Yeast package count" />:</strong> {count}
-    </p>
-  );
 }
 
 function isBeerIngredients(
@@ -176,7 +173,7 @@ export default function RecipePresentation({
           {hop.year != null && ` · ${hop.year}`}
         </span>
       </span>
-      <span className="shrink-0 font-medium"><Qty kind="g" value={hop.amount} maxDecimals={0} /></span>
+      <span className="shrink-0 font-medium"><Qty kind="g" value={hop.amount} /></span>
     </li>
   ));
 
@@ -243,12 +240,14 @@ export default function RecipePresentation({
               <div>
                 <h3 className="mb-2 font-semibold text-white"><TranslatedText text="Malts" /></h3>
                 <ul className="divide-y divide-white/10 rounded-lg border border-white/10">{renderMalts()}</ul>
+                <IngredientTotalLines of="malt" recipe={recipe} />
               </div>
             )}
             {hasEntries(recipe.hops) && (
               <div>
                 <h3 className="mb-2 font-semibold text-white"><TranslatedText text="Boil & whirlpool hops" /></h3>
                 <ol className="space-y-2">{renderHops()}</ol>
+                {!hasEntries(recipe.dry_hops) && <IngredientTotalLines of="hops" recipe={recipe} />}
               </div>
             )}
             {hasEntries(recipe.dry_hops) && (
@@ -265,15 +264,16 @@ export default function RecipePresentation({
                           {hop.year != null && ` · ${hop.year}`}
                         </span>
                       </span>
-                      <span className="shrink-0 font-medium"><Qty kind="g" value={hop.amount} maxDecimals={0} /></span>
+                      <span className="shrink-0 font-medium"><Qty kind="g" value={hop.amount} /></span>
                     </li>
                   ))}
                 </ul>
+                <IngredientTotalLines of="hops" recipe={recipe} />
               </div>
             )}
             {recipe.boil_time != null && <p><strong><TranslatedText text="Total boil time" />:</strong> {recipe.boil_time} min</p>}
-            {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
-            <YeastPackageCount count={recipe.yeast_package_count} />
+            <YeastDetails recipe={recipe} />
+            <BrewProcessDetails value={recipe.brew_process} />
           </RecipeSection>
         )}
 
@@ -283,12 +283,14 @@ export default function RecipePresentation({
               <div>
                 <h3 className="mb-2 font-semibold text-white"><TranslatedText text="Malts" /></h3>
                 <ul className="divide-y divide-white/10 rounded-lg border border-white/10">{renderMalts()}</ul>
+                <IngredientTotalLines of="malt" recipe={recipe} />
               </div>
             )}
             {hasEntries(recipe.hops) && (
               <div>
                 <h3 className="mb-2 font-semibold text-white"><TranslatedText text="Hop schedule" /></h3>
                 <ul className="space-y-2">{renderHops()}</ul>
+                <IngredientTotalLines of="hops" recipe={{ hops: recipe.hops }} />
               </div>
             )}
             {(recipe.honey_type || recipe.honey_amount != null) && (
@@ -298,8 +300,7 @@ export default function RecipePresentation({
               </p>
             )}
             {recipe.boil_time != null && <p><strong><TranslatedText text="Boil time" />:</strong> {recipe.boil_time} min</p>}
-            {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
-            <YeastPackageCount count={recipe.yeast_package_count} />
+            <YeastDetails recipe={recipe} />
           </RecipeSection>
         )}
 
@@ -326,8 +327,7 @@ export default function RecipePresentation({
                 ))}
               </ul>
             )}
-            {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
-            <YeastPackageCount count={recipe.yeast_package_count} />
+            <YeastDetails recipe={recipe} />
           </RecipeSection>
         )}
 
@@ -335,8 +335,7 @@ export default function RecipePresentation({
           <RecipeSection title={recipe.type === "Wine" ? "Must & additions" : "Juice & additions"}>
             {recipe.juice_type && <p><strong><TranslatedText text={recipe.type === "Wine" ? "Must / juice" : "Juice"} />:</strong> {recipe.juice_type}</p>}
             {recipe.sugar_amount != null && <p><strong><TranslatedText text="Sugar added" />:</strong> <Qty kind="kg" value={recipe.sugar_amount} /></p>}
-            {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
-            <YeastPackageCount count={recipe.yeast_package_count} />
+            <YeastDetails recipe={recipe} />
           </RecipeSection>
         )}
 
@@ -354,8 +353,7 @@ export default function RecipePresentation({
                 ))}
               </ul>
             )}
-            {recipe.yeast && <p><strong><TranslatedText text="Yeast" />:</strong> {recipe.yeast}</p>}
-            <YeastPackageCount count={recipe.yeast_package_count} />
+            <YeastDetails recipe={recipe} />
           </RecipeSection>
         )}
 

@@ -18,8 +18,10 @@ import NoteBacklinks from "@/app/components/NoteBacklinks";
 import SGReadingsList from "@/app/components/SGReadingsList";
 import { Qty, UnitAwareText } from "@/app/components/Units";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import PrintLink from "@/app/components/PrintLink";
 import ReplayLink from "@/app/components/ReplayLink";
 import TimelapsePlayer, { PlayIcon } from "@/app/components/TimelapsePlayer";
+import { rackingLoss } from "@/lib/brewing/batchVolume";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { isFinishedBatch } from "@/lib/recipes/fromBatch";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -933,6 +935,7 @@ function BatchHistoryContent() {
                         </Link>
                       </div>
                     )}
+                    <PrintLink kind="batch" id={batch.id} className="inline-block text-sm font-semibold text-green-200 underline underline-offset-4" />
                     {isFinished && (
                       <div className="space-y-3">
                         <Link
@@ -1029,6 +1032,12 @@ function BatchHistoryContent() {
                         }
                       />
                     </p>
+                    {rackingLoss(batch) > 0 && (
+                      <p className="text-sm">
+                        <strong>{t("Lost when racking:")}</strong>{" "}
+                        <Qty kind="volume" value={rackingLoss(batch)} />
+                      </p>
+                    )}
                     {isSplit && Number(batch.split_transfer_loss_l) > 0 && (
                       <p className="text-sm">
                         <strong>{t("Transfer loss:")}</strong>{" "}
@@ -1304,7 +1313,7 @@ function BatchHistoryContent() {
                                 <strong>{t("Hop schedule")}:</strong>
                                 {batch.hops.map((hop: any, index: number) => (
                                   <p key={index}>
-                                    {hop.name}: <Qty kind="g" value={hop.amount} maxDecimals={0} /> @{" "}
+                                    {hop.name}: <Qty kind="g" value={hop.amount} /> @{" "}
                                     {hop.addition_type === "whirlpool"
                                       ? `${t("whirlpool")} ${hop.time} ${t("min at")} ${hop.temperature}°C`
                                       : `${hop.time} ${t("min boil")}`}

@@ -1,3 +1,4 @@
+import { yeastListColumn } from "@/lib/recipes/yeasts";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import {
@@ -118,6 +119,8 @@ export async function POST(request: NextRequest) {
         dry_hops: recipe.dry_hops,
         yeast: recipe.yeast,
         yeast_package_count: recipe.yeast_package_count,
+        ...yeastListColumn(recipe.yeast, JSON.stringify(recipe.yeast.split(", ").map((name) => ({ name })))),
+        ...(recipe.brew_process ? { brew_process: recipe.brew_process } : {}),
         additives: recipe.additives,
         full_process: recipe.full_process,
         notes: recipe.notes,

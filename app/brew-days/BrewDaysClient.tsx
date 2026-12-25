@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import PageHeading from "@/app/components/PageHeading";
 import PremiumFeaturePrompt from "@/app/components/PremiumFeaturePrompt";
+import { FREE_MAX_BREW_DAY_INVITEES, isBrewDayOpen, MAX_BREW_DAY_INVITEES } from "@/lib/brewDays";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 type Recipe = { id: string; name: string };
@@ -52,7 +53,9 @@ export default function BrewDaysClient() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [canHost, setCanHost] = useState<boolean | null>(null);
+  const [hasPremium, setHasPremium] = useState<boolean | null>(null);
+  const maxInvitees = hasPremium ? MAX_BREW_DAY_INVITEES : FREE_MAX_BREW_DAY_INVITEES;
+  const hostsOpenBrewDay = events.some((event) => event.my_status === "host" && isBrewDayOpen(event.ends_at));
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -74,7 +77,7 @@ export default function BrewDaysClient() {
       const loadedRecipes: Recipe[] = recipesResult.recipes ?? [];
       const loadedBatches: Batch[] = eventsResult.batches ?? [];
       setEvents(eventsResult.events ?? []);
-      setCanHost(eventsResult.canHost === true);
+      setHasPremium(eventsResult.hasPremium === true);
       setRecipes(loadedRecipes);
       setBatches(loadedBatches);
       setFriends(friendsResult.friends ?? []);
@@ -152,21 +155,27 @@ export default function BrewDaysClient() {
         {t("Plan a Brew Day around one of your recipes, invite friends, and collaborate in the same live workspace.")}
       </p>
 
-      {canHost === null ? null : canHost === false ? (
+      {hasPremium === null ? null : !hasPremium && hostsOpenBrewDay ? (
         <div className="mb-8">
           <PremiumFeaturePrompt
-            feature={t("Hosting Brew Days")}
-            description={t("Free members can still join every Brew Day they are invited to. Upgrade to plan your own and invite your friends.")}
+            feature={t("Hosting several Brew Days")}
+            description={t("The free plan includes one Brew Day at a time. End or delete yours to plan a new one, or upgrade to plan more.")}
             benefits={[
-              t("Schedule Brew Days around your own recipes"),
-              t("Invite up to 20 friends on any plan"),
-              t("Start the batch and share your vessel with the crew"),
+              t("Plan as many Brew Days as you like"),
+              t("Invite up to 20 friends to each Brew Day"),
+              t("Share your vessel with the crew afterwards"),
             ]}
           />
         </div>
       ) : (
       <section className="mb-8 rounded-xl border border-white/10 bg-white/[0.04] p-5">
         <h2 className="mb-4 text-xl font-semibold text-green-200">{t("Create a Brew Day")}</h2>
+        {!hasPremium && (
+          <p className="-mt-2 mb-4 text-sm text-white/70">
+            {t("The free plan includes one Brew Day at a time, with up to 3 friends.")}{" "}
+            <Link href="/premium" className="text-green-200 underline">{t("See Premium plan")}</Link>
+          </p>
+        )}
         <form onSubmit={createBrewDay} className="space-y-4">
           <div>
             <label htmlFor="brew-day-recipe" className="mb-1 block text-sm font-medium">
@@ -252,7 +261,7 @@ export default function BrewDaysClient() {
 
           <fieldset>
             <legend className="mb-2 text-sm font-medium">
-              {t("Invite friends")} ({inviteeIds.length}/20)
+              {t("Invite friends")} ({inviteeIds.length}/{maxInvitees})
             </legend>
             {friends.length ? (
               <div className="grid max-h-52 gap-2 overflow-y-auto rounded-lg border border-white/10 p-3 sm:grid-cols-2">
@@ -261,7 +270,7 @@ export default function BrewDaysClient() {
                     <input
                       type="checkbox"
                       checked={inviteeIds.includes(friend.id)}
-                      disabled={!inviteeIds.includes(friend.id) && inviteeIds.length >= 20}
+                      disabled={!inviteeIds.includes(friend.id) && inviteeIds.length >= maxInvitees}
                       onChange={() => toggleInvitee(friend.id)}
                       className="size-4 accent-green-500"
                     />
@@ -296,9 +305,7 @@ export default function BrewDaysClient() {
           <p role="alert" className="text-sm text-red-200">{error}</p>
         ) : events.length === 0 ? (
           <p className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-white/60">
-            {canHost === false
-              ? t("No Brew Days yet. When a friend invites you to a Brew Day, it shows up here.")
-              : t("No Brew Days yet. Create one to invite friends to a shared brewing session.")}
+            {t("No Brew Days yet. Create one to invite friends to a shared brewing session.")}
           </p>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">

@@ -5,11 +5,13 @@ import {
   createDefaultChecklistState,
   filterChecklistForSteps,
   getBrewDaySteps,
+  mashMinutes,
   MAX_TIMER_MINUTES,
   parseChecklistState,
   SECONDARY_FERMENTATION_STEPS,
   type ChecklistState,
 } from "@/lib/brewing/brewDayChecklist";
+import BrewStepTargets from "@/app/components/BrewStepTargets";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
 import { translateBatchError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -20,6 +22,7 @@ type BrewDayChecklistProps = {
   beerSubtype?: string | null;
   batchName: string;
   boilMinutes?: number | null;
+  brewProcess?: unknown;
   isSecondary?: boolean;
 };
 
@@ -47,9 +50,11 @@ export default function BrewDayChecklist({
   beerSubtype,
   batchName,
   boilMinutes,
+  brewProcess,
   isSecondary = false,
 }: BrewDayChecklistProps) {
   const { t } = useTranslation();
+  const mash = mashMinutes(brewProcess);
   const steps = getBrewDaySteps(batchType, beerSubtype);
   const visibleSteps = useMemo(
     () => isSecondary ? [...steps, ...SECONDARY_FERMENTATION_STEPS] : steps,
@@ -60,7 +65,7 @@ export default function BrewDayChecklist({
     [visibleSteps]
   );
   const [checklist, setChecklist] = useState<ChecklistState>(() =>
-    createDefaultChecklistState(boilMinutes ?? undefined)
+    createDefaultChecklistState(boilMinutes ?? undefined, mash)
   );
   const [loadStatus, setLoadStatus] = useState<LoadStatus>("loading");
   const [loadedBatchId, setLoadedBatchId] = useState<string | null>(null);
@@ -92,7 +97,7 @@ export default function BrewDayChecklist({
 
         const loaded = filterChecklistForSteps(
           result.checklist === null
-            ? createDefaultChecklistState(boilMinutes ?? undefined)
+            ? createDefaultChecklistState(boilMinutes ?? undefined, mash)
             : parseChecklistState(result.checklist),
           visibleSteps
         );
@@ -114,7 +119,7 @@ export default function BrewDayChecklist({
     return () => {
       active = false;
     };
-  }, [batchId, batchType, beerSubtype, boilMinutes, loadAttempt, visibleSteps, t]);
+  }, [batchId, batchType, beerSubtype, boilMinutes, mash, loadAttempt, visibleSteps, t]);
 
   useEffect(() => {
     if (loadStatus !== "ready" || loadedBatchId !== batchId) return;
@@ -383,6 +388,7 @@ export default function BrewDayChecklist({
                   <p className="mt-1 text-sm leading-5 text-white/60">
                     {t(step.description)}
                   </p>
+                  <BrewStepTargets process={brewProcess} stepId={step.id} />
 
                   {isTimed && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">

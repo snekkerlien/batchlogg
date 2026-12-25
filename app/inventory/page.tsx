@@ -8,6 +8,7 @@ import InventoryList from "./InventoryList";
 import InventoryMovementHistory from "./InventoryMovementHistory";
 import InventoryGuide from "./InventoryGuide";
 import AddItemModal from "./AddItemModal";
+import { availableStock } from "@/lib/inventory/dryHopStock";
 import { useInventory } from "./useInventory";
 import Link from "next/link";
 import { useRef } from "react";
@@ -53,7 +54,7 @@ export default function InventoryPage() {
       return false;
     }
 
-    const current = Number(i.amount);
+    const current = availableStock(i);
     const minimum = Number(i.minimum_amount);
     return current <= minimum;
   });
@@ -66,7 +67,7 @@ export default function InventoryPage() {
   ];
   const filteredInventoryItems = items.filter((item) => {
     const mappedCategory = getInventoryItemCategory(item.category, item.subcategory);
-    const isLowStock = Number(item.amount) <= Number(item.minimum_amount);
+    const isLowStock = availableStock(item) <= Number(item.minimum_amount);
     const query = inventorySearch.trim().toLocaleLowerCase();
     const searchableText = [
       item.name,
@@ -91,7 +92,7 @@ export default function InventoryPage() {
 
   async function addLowStockToShoppingList() {
     const restockItems = restockableItems.map((item) => {
-      const amount = Number(item.amount);
+      const amount = availableStock(item);
       const minimum = Number(item.minimum_amount);
       return {
         name: item.name,
@@ -261,7 +262,7 @@ useEffect(() => {
     const catCount = catItems.length;
 
     const catLow = catItems.filter((i) => {
-      const current = Number(i.amount);
+      const current = availableStock(i);
       const minimum = Number(i.minimum_amount);
       return current <= minimum;
     });
@@ -325,7 +326,7 @@ useEffect(() => {
     const catCount = catItems.length;
 
     const catLow = catItems.filter((i) => {
-      const current = Number(i.amount);
+      const current = availableStock(i);
       const minimum = Number(i.minimum_amount);
       return current <= minimum;
     });

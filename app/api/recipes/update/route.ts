@@ -9,6 +9,8 @@
     import { validatePublicMentions } from "@/lib/community/mentions";
     import { recipeOwnerFilter } from "@/lib/recipes/ownership";
     import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
+import { brewProcessValue } from "@/lib/recipes/brewProcess";
+import { yeastListColumn } from "@/lib/recipes/yeasts";
 
 
     export const runtime = "nodejs";
@@ -107,6 +109,15 @@
                 );
             }
         }
+
+        delete fields.brew_process;
+        if (fields.type === "Beer" && beerSubtype !== "all_grain") fields.brew_process = null;
+        else if (fields.type === "Beer" && fields.brew_process_json !== undefined) {
+            fields.brew_process = brewProcessValue(fields.brew_process_json);
+        }
+
+        delete fields.yeasts;
+        Object.assign(fields, yeastListColumn(fields.yeast, fields.yeasts_json));
 
         // ⭐ Parse JSON fields if needed
         const jsonFields = ["malts", "hops", "dry_hops", "fruits", "ingredients", "steps"];
@@ -233,6 +244,8 @@
         "steps",
         "yeast",
         "yeast_package_count",
+        "yeasts",
+        "brew_process",
         "additives",
         "full_process",
         "notes",

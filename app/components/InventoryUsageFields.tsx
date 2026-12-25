@@ -18,6 +18,8 @@ import {
   INVENTORY_CATEGORIES,
 } from "@/lib/inventory/categories";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { availableStock } from "@/lib/inventory/dryHopStock";
+import { withReservations } from "@/lib/inventory/loadReservations";
 import { loadAllRows } from "@/lib/supabase/loadAllRows";
 import { convertIngredientAmount } from "@/lib/inventory/convertIngredientAmount";
 import {
@@ -50,7 +52,7 @@ type BatchInventoryContextValue = {
   error: string;
 };
 
-const BatchInventoryContext = createContext<BatchInventoryContextValue | null>(null);
+export const BatchInventoryContext = createContext<BatchInventoryContextValue | null>(null);
 
 export function BatchInventoryProvider({
   children,
@@ -67,6 +69,7 @@ export function BatchInventoryProvider({
   const [enabled, setEnabled] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [bypassInventory, setBypassInventory] = useState(false);
+  const [plannedBrewId, setPlannedBrewId] = useState("");
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -81,7 +84,10 @@ export function BatchInventoryProvider({
     : [];
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("skip_inventory") === "true") {
+    const searchParams = new URLSearchParams(window.location.search);
+    const startedPlan = searchParams.get("plan") ?? "";
+    setPlannedBrewId(startedPlan);
+    if (searchParams.get("skip_inventory") === "true") {
       setBypassInventory(true);
       setLoaded(true);
       return;
@@ -110,7 +116,7 @@ export function BatchInventoryProvider({
           return;
         }
 
-        const data = await loadAllRows((from, to) =>
+        const rows = await loadAllRows((from, to) =>
           supabaseBrowser
             .from("inventory_items")
             .select("id, name, amount, unit, minimum_amount, category, subcategory, alpha_acid, ebc, hop_year, bottle_type")
@@ -119,6 +125,7 @@ export function BatchInventoryProvider({
             .order("id")
             .range(from, to)
         );
+        const data = await withReservations(supabaseBrowser, user.id, rows, startedPlan);
 
         if (active) {
           setItems(
@@ -126,7 +133,7 @@ export function BatchInventoryProvider({
               .filter((item) => !/\bwater\b/i.test(item.name))
               .map((item) => ({
                 ...item,
-                amount: Number(item.amount),
+                amount: availableStock(item),
                 minimum_amount: Number(item.minimum_amount ?? 0),
               }))
           );
@@ -233,6 +240,7 @@ export function BatchInventoryProvider({
     >
       <div ref={inventoryFormContent} className={className}>
         <input type="hidden" name="recipe_id" value={recipeId ?? ""} />
+        <input type="hidden" name="planned_brew_id" value={plannedBrewId} />
         <input
           type="hidden"
           name="inventory_bypass"
@@ -260,7 +268,7 @@ export function BatchInventoryProvider({
         />
         {enabled && (
           <p className="mb-4 rounded-lg border border-green-400/20 bg-green-500/[0.06] p-3 text-sm text-white/70">
-            {t("Matched ingredient amounts are deducted when you create this batch. Enter the amounts you actually use; if they differ, update the remaining stock in Inventory afterward.")}
+            {t("Matched ingredient amounts are deducted when you create this batch, but dry hops for beer are reserved until you check them off. Enter the amounts you actually use; if they differ, update the remaining stock in Inventory afterward.")}
           </p>
         )}
         {error && (
@@ -548,7 +556,7 @@ export function InventoryIngredientSelect({
                 className="min-w-0 w-full bg-transparent py-3 outline-none disabled:opacity-50"
               />
               <span className="whitespace-nowrap text-sm text-white/60">
-                {selected?.unit ?? "unit"}
+                {selected?.unit ?? t("unit")}
               </span>
             </label>
           )}

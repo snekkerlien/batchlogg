@@ -54,6 +54,10 @@ export function formatQuantity(
   return `${shown} ${unitLabel(kind, system)}`;
 }
 
+export function temperatureText(celsius: number, system: UnitSystem) {
+  return system === "imperial" ? `${Math.round((celsius * 9) / 5 + 32)} °F` : `${celsius} °C`;
+}
+
 export function formatMetricText(text: string, system: UnitSystem) {
   if (system !== "imperial") return text;
 

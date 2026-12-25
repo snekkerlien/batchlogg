@@ -24,6 +24,7 @@ import TranslatedText from "../components/TranslatedText";
 import SiteStatusBanner from "../components/SiteStatusBanner";
 import SiteFooter from "../components/SiteFooter";
 import AcquisitionSourceTracker from "../components/AcquisitionSourceTracker";
+import NavigationProgress from "../components/NavigationProgress";
 import {
   applyAccentColor,
   DEFAULT_ACCENT_COLOR,
@@ -298,6 +299,9 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
         <LanguageProvider>
         <UnitsProvider>
         <AcquisitionSourceTracker />
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
     <a href="#main-content" className="skip-to-content">
       <TranslatedText text="Skip to main content" />
     </a>

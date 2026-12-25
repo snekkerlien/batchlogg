@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { premiumGateResponse } from "@/lib/auth/plan";
 import { loadColdCrashEntries } from "@/lib/calendar/coldCrash";
 import { loadDryHopEntries } from "@/lib/calendar/dryHops";
+import { loadPlannedBrewEntries } from "@/lib/calendar/plannedBrews";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -146,15 +147,17 @@ export async function GET() {
     { rows: customEvents, error: customEventsError },
     { entries: dryHops, error: dryHopsError },
     { entries: coldCrashes, error: coldCrashesError },
+    { entries: plannedBrews, error: plannedBrewsError },
   ] = await Promise.all([
       loadAllBatches(serviceRole, user.id),
       loadUpcomingReminders(serviceRole, user.id, new Date().toISOString()),
       loadAllCalendarEvents(serviceRole, user.id),
       loadDryHopEntries(serviceRole, user.id),
       loadColdCrashEntries(serviceRole, user.id),
+      loadPlannedBrewEntries(serviceRole, user.id),
   ]);
   const loadError =
-    batchesError || remindersError || customEventsError || dryHopsError || coldCrashesError;
+    batchesError || remindersError || customEventsError || dryHopsError || coldCrashesError || plannedBrewsError;
   if (loadError) {
     console.error("Could not load calendar export data", loadError);
     return NextResponse.json({ error: "Could not export calendar" }, { status: 500 });
@@ -224,6 +227,20 @@ export async function GET() {
         ]
           .filter(Boolean)
           .join("\n")
+      )
+    );
+  }
+  for (const entry of plannedBrews) {
+    const start = formatAllDay(entry.date);
+    if (!start) continue;
+    lines.push(
+      ...eventLines(
+        `planned-${entry.id}`,
+        `Planned brew: ${entry.name || "Unnamed recipe"}`,
+        start,
+        true,
+        `${appUrl}/my-recipes`,
+        `${entry.volume} L`
       )
     );
   }

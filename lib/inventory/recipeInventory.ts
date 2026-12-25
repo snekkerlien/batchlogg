@@ -6,6 +6,7 @@ import {
 import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { normalizeIngredientName, roundAmount } from "@/lib/inventory/shoppingList";
 import { getOtherRecipeIngredients } from "@/lib/recipes/otherRecipe";
+import { readYeasts, yeastFormRows, yeastSelectionKey } from "@/lib/recipes/yeasts";
 
 export type InventoryItem = {
   id: string;
@@ -303,13 +304,13 @@ export function recipeInventoryRequirements(
     });
   }
 
-  const yeast = formData.get("yeast");
-  if (typeof yeast === "string" && yeast.trim()) {
+  for (const [index, yeast] of yeastFormRows(formData.get("yeast"), formData.get("yeasts_json")).entries()) {
+    if (!yeast.name) continue;
     requirements.push({
-      name: yeast.trim(),
+      name: yeast.name,
       amount: null,
       unit: "",
-      selectionKey: "yeast",
+      selectionKey: yeastSelectionKey(index),
       category: "yeast",
     });
   }
@@ -340,6 +341,7 @@ export function recipeRequirementsFromSavedRecipe(
   for (const field of ["honey_type", "juice_type", "yeast"]) {
     formData.set(field, typeof recipe[field] === "string" ? recipe[field] : "");
   }
+  formData.set("yeasts_json", JSON.stringify(readYeasts(recipe)));
   formData.set(
     "inventory_honey_amount",
     recipe.honey_amount == null ? "" : String(recipe.honey_amount)
@@ -592,6 +594,28 @@ function isLinearlyScalableRequirement(
   );
 }
 
+/** The items an ingredient can be taken from: the chosen one, else the ones that fit its name. */
+export function findRequirementItems(
+  requirement: RecipeInventoryRequirement,
+  items: InventoryItem[],
+  selectedId?: string
+): InventoryItem[] {
+  const normalize = normalizeIngredientName;
+  const allowed = items.filter((item) => matchesRequirementInventoryCategory(item, requirement));
+  if (selectedId) return allowed.filter((item) => item.id === selectedId);
+  const ingredientName = normalize(requirement.name);
+  const exact = allowed.filter((item) => normalize(item.name) === ingredientName);
+  if (exact.length > 0 || !requirement.subcategory) return exact;
+  const generic = ["honey", "sugar"].includes(ingredientName);
+  return allowed.filter((item) => {
+    const itemName = normalize(item.name);
+    return generic
+      ? item.subcategory?.toLocaleLowerCase() === requirement.subcategory?.toLocaleLowerCase() ||
+          itemName.includes(ingredientName)
+      : itemName.includes(ingredientName) || ingredientName.includes(itemName);
+  });
+}
+
 export function getInventoryRequirementIssues(
   requirements: RecipeInventoryRequirement[],
   items: InventoryItem[],
@@ -601,8 +625,6 @@ export function getInventoryRequirementIssues(
 ): string[] {
   const issues: string[] = [];
   const usageByItem = new Map<string, { item: InventoryItem; amount: number; names: string[] }>();
-  const normalize = (value: string) =>
-    value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 
   for (const requirement of requirements) {
     if (validateRequiredAmounts && requirement.requireAmount && requirement.amount === null) {
@@ -610,28 +632,7 @@ export function getInventoryRequirementIssues(
       continue;
     }
 
-    const isAllowed = (item: InventoryItem) =>
-      matchesRequirementInventoryCategory(item, requirement);
-    const selectedId = selections[requirement.selectionKey];
-    let candidates = selectedId
-      ? items.filter((item) => item.id === selectedId && isAllowed(item))
-      : items.filter(
-          (item) => normalize(item.name) === normalize(requirement.name) && isAllowed(item)
-        );
-
-    if (!selectedId && candidates.length === 0 && requirement.subcategory) {
-      const generic = ["honey", "sugar"].includes(normalize(requirement.name));
-      candidates = items.filter((item) => {
-        if (!isAllowed(item)) return false;
-        const itemName = normalize(item.name);
-        const ingredientName = normalize(requirement.name);
-        return generic
-          ? item.subcategory?.toLocaleLowerCase() === requirement.subcategory?.toLocaleLowerCase() ||
-              itemName.includes(ingredientName)
-          : itemName.includes(ingredientName) || ingredientName.includes(itemName);
-      });
-    }
-
+    const candidates = findRequirementItems(requirement, items, selections[requirement.selectionKey]);
     if (candidates.length !== 1) {
       if (allowAmbiguousSelection && candidates.length > 1) continue;
       issues.push(

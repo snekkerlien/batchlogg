@@ -27,6 +27,8 @@ type BatchRecipeFields = {
   steps: unknown;
   yeast: unknown;
   yeast_package_count: unknown;
+  yeasts?: unknown;
+  brew_process?: unknown;
   additives: unknown;
   full_process: unknown;
   notes: unknown;
@@ -73,6 +75,9 @@ export function recipeFromBatch(
     steps: batch.steps,
     yeast: batch.yeast,
     yeast_package_count: batch.yeast_package_count,
+    // Left out for one yeast, where the text is enough.
+    ...(batch.yeasts ? { yeasts: batch.yeasts } : {}),
+    ...(batch.brew_process ? { brew_process: batch.brew_process } : {}),
     additives: batch.additives,
     full_process: batch.full_process,
     notes: batch.notes,

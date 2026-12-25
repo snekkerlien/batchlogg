@@ -60,6 +60,22 @@ export async function loadLabelUrls(serviceRole: SupabaseClient, batchIds: strin
   return urls;
 }
 
+/** A signed link to the label image of a recipe, or null when there is none to show. */
+export async function loadRecipeLabelUrl(serviceRole: SupabaseClient, recipeId: string, ownerId: string) {
+  const { data: label, error } = await serviceRole
+    .from("recipe_label_designs")
+    .select("object_path, content_type")
+    .eq("recipe_id", recipeId)
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+  if (error) console.error("Could not load the recipe label design", error);
+  if (!label || !LABEL_IMAGE_TYPES.has(label.content_type)) return null;
+  const { data } = await serviceRole.storage
+    .from(LABEL_DESIGN_BUCKET)
+    .createSignedUrl(label.object_path, 3600);
+  return data?.signedUrl ?? null;
+}
+
 /** The owner of a shared tap list, or null when the link is wrong or sharing is off. */
 export async function findTapListOwner(
   serviceRole: SupabaseClient,

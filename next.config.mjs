@@ -2,6 +2,13 @@
 const nextConfig = {
   reactStrictMode: true,
 
+  // Only for `next dev`: keep built pages for an hour, so they open at once the next time. The
+  // standard is one minute and five pages, and building one again takes seconds.
+  onDemandEntries: {
+    maxInactiveAge: 60 * 60 * 1000,
+    pagesBufferLength: 50,
+  },
+
   async redirects() {
     return [
       {

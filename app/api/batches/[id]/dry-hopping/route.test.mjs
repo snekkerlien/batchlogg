@@ -20,7 +20,12 @@ const BEER = {
 
 function setup({ batch = {}, user = { id: "user-1" }, access = {}, updateError = null } = {}) {
   const writes = [];
+  const calls = [];
   const serviceRole = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      return { data: { dry_hops_added: {}, dry_hop_stock: {} }, error: null };
+    },
     from() {
       let write = null;
       const query = {
@@ -48,6 +53,8 @@ function setup({ batch = {}, user = { id: "user-1" }, access = {}, updateError =
     },
     "@/lib/brewing/sgBatchAccess": { getAccessibleBatches: async () => access },
     "@/lib/brewing/dryHopSchedule": dryHopSchedule,
+    "@/lib/inventory/convertIngredientAmount": { convertIngredientAmount: (amount) => amount / 1000 },
+    "@/lib/inventory/dryHopStock": { parseDryHopStock: (value) => value ?? null },
     "@/lib/connect/batches": { ACTIVE_BATCH_STATUSES: ["Aktiv", "Sekundær"] },
   };
   const exports = {};
@@ -57,7 +64,7 @@ function setup({ batch = {}, user = { id: "user-1" }, access = {}, updateError =
       new Request("https://example.com", { method: "PATCH", body: JSON.stringify(body) }),
       { params: { id: ID } }
     )).status;
-  return { send, writes };
+  return { send, writes, calls };
 }
 
 test("the start date can be set and cleared", async () => {
@@ -84,6 +91,15 @@ test("invalid requests change nothing", async () => {
     assert.equal(await send(body), status, JSON.stringify([options, body]));
     assert.deepEqual(writes, []);
   }
+});
+
+test("reserved dry hops are taken from the stock when they are checked off", async () => {
+  const [{ key }] = dryHopSchedule.parseDryHops("Beer", BEER.dry_hops);
+  const { send, writes, calls } = setup({ batch: { dry_hop_stock: { [key]: { itemId: "item" } } } });
+  assert.equal(await send({ hopKey: key, added: true }), 200);
+  assert.deepEqual(writes, []);
+  assert.equal(calls[0][0], "set_dry_hop_added");
+  assert.deepEqual({ ...calls[0][1] }, { p_batch_id: ID, p_hop_key: key, p_added: true, p_amount: 0.05 });
 });
 
 test("additions are checked off and unchecked one at a time", async () => {

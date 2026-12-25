@@ -1,4 +1,5 @@
 import type { ColdCrashPlan } from "@/lib/brewing/coldCrash";
+import type { DryHopStock } from "@/lib/inventory/dryHopStock";
 
 // batchTypes.ts
 
@@ -56,6 +57,7 @@ export interface Batch {
   conditioning_startdate?: string;
   dry_hop_startdate?: string | null;
   dry_hops_added?: Record<string, string> | null;
+  dry_hop_stock?: DryHopStock | null;
   cold_crash?: ColdCrashPlan | null;
   conditioning_notes?: string | null;
   created_at: string;
@@ -71,6 +73,8 @@ export interface Batch {
   // Volume
   volume_l: number;
   boil_volume_l?: number | null;
+  secondary_volume_l?: number | null;
+  conditioning_volume_l?: number | null;
 
   // Mead fields
   base_liquid?: string | null;
@@ -91,6 +95,8 @@ export interface Batch {
   boil_time?: number;
   yeast?: string | null;
   yeast_package_count?: number | null;
+  yeasts?: unknown;
+  brew_process?: unknown;
 
   // Cider / Wine / Seltzer
   juice_type?: string;
@@ -152,6 +158,8 @@ export interface Recipe {
   boil_time?: number;
   yeast?: string | null;
   yeast_package_count?: number | null;
+  yeasts?: unknown;
+  brew_process?: unknown;
 
   // Cider / Wine / Seltzer
   juice_type?: string;

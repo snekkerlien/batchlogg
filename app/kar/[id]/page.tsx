@@ -11,6 +11,7 @@ import { KarNotesClient } from "./KarNotesClient";
 import BatchActivity from "./BatchActivity";
 import BrewCamViewer from "./BrewCamViewer";
 import BatchTimelapse from "./BatchTimelapse";
+import PrintLink from "@/app/components/PrintLink";
 import ReplayLink from "@/app/components/ReplayLink";
 import VesselContributors from "./VesselContributors";
 import MenuOverlay from "@/app/components/MenuOverlay";
@@ -28,7 +29,10 @@ import BatchReminders from "./BatchReminders";
 import BatchRecipeCard from "./BatchRecipeCard";
 import ActiveBatchOverview from "./ActiveBatchOverview";
 import DryHopPlanner from "./DryHopPlanner";
-import ColdCrashCard, { ColdCrashFormSection } from "./ColdCrash";
+import ColdCrashCard from "./ColdCrash";
+import RackedVolumeInputs from "./RackedVolumeInputs";
+import RackVolumeField from "./RackVolumeField";
+import { currentVolume } from "@/lib/brewing/batchVolume";
 import RaptTemperaturePanel from "./RaptTemperaturePanel";
 import BrewDayChecklist from "./BrewDayChecklist";
 import QRCode from "qrcode";
@@ -50,6 +54,7 @@ import SplitBatchPanel from "./SplitBatchPanel";
 import ConditioningLog from "./ConditioningLog";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { readBrewProcess } from "@/lib/recipes/brewProcess";
 import { useProAccess } from "@/lib/auth/useProAccess";
 
 function BatchChartLoading() {
@@ -743,6 +748,8 @@ const sharingSection = isOwner ? (
 {activeBatch && canContribute && (
   <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
     <ReplayLink batchId={String(activeBatch.id)} text={t("Replay the batch so far")} large />
+    <PrintLink kind="batch" id={String(activeBatch.id)} sheet="brew-day"
+      className="inline-flex min-h-11 items-center rounded-lg border border-white/20 bg-black/50 px-4 py-2 text-sm font-semibold transition hover:bg-white/10" />
     <BatchTimelapse
       key={activeBatch.id}
       batchId={String(activeBatch.id)}
@@ -890,6 +897,7 @@ const sharingSection = isOwner ? (
               required
               className="p-3 rounded bg-black/40 border border-white/20"
             />
+            <RackedVolumeInputs batch={activeBatch} />
 
             <label className="font-semibold">{t("Start date")}</label>
             <DatePickerInput name="startdato" type="date"
@@ -962,6 +970,7 @@ const sharingSection = isOwner ? (
         beerSubtype={activeBatch.beer_subtype}
         batchName={activeBatch.name}
         boilMinutes={activeBatch.boil_time}
+        brewProcess={activeBatch.brew_process}
         isSecondary
       />
       {activeBatch.recipe_id && (
@@ -1037,6 +1046,7 @@ const sharingSection = isOwner ? (
               {t("Volume")} (<UnitSymbol kind="volume" />)
             </label>
             <UnitInput kind="volume" name="volume_l" defaultValue={String(activeBatch.volume_l ?? "")} required className="rounded border border-white/20 bg-black/40 p-3" />
+            <RackedVolumeInputs batch={activeBatch} />
             <label className="font-semibold">{t("Start date")}</label>
             <DatePickerInput name="startdato" type="date" defaultValue={activeBatch.startdato.split("T")[0]} required className="rounded border border-white/20 bg-black/40 p-3" />
             <label className="font-semibold">{t("Original Gravity (OG)")}</label>
@@ -1227,6 +1237,7 @@ const sharingSection = isOwner ? (
         beerSubtype={activeBatch.beer_subtype}
         batchName={activeBatch.name}
         boilMinutes={activeBatch.boil_time}
+        brewProcess={activeBatch.brew_process}
       />
       {activeBatch.recipe_id && (
         <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
@@ -1275,6 +1286,7 @@ const sharingSection = isOwner ? (
         <form action={Actions.moveToSecondary} className="mt-4 flex flex-col gap-4">
           <input type="hidden" name="batch_id" value={activeBatch.id} />
           <input type="hidden" name="kar_id" value={kar.id} />
+          <RackVolumeField key={activeBatch.id} name="secondary_volume_l" available={currentVolume(activeBatch)} />
           <RecipeSecondaryFields
             defaultEnabled
             showToggle={false}
@@ -1319,6 +1331,7 @@ const sharingSection = isOwner ? (
             <p className="text-sm text-white/70">
               {t("Move directly from primary fermentation, or after optional secondary fermentation, into conditioning.")}
             </p>
+            <RackVolumeField key={activeBatch.id} name="conditioning_volume_l" available={currentVolume(activeBatch)} />
             <label className="flex w-full flex-col gap-2 text-sm font-medium">
               {t("Conditioning start date")}
               <DatePickerInput
@@ -1344,10 +1357,6 @@ const sharingSection = isOwner ? (
                 placeholder={t("Record your conditioning plan, observations, or anything you want to remember.")}
               />
             </label>
-            {/* Hidden until the cold crash migration is applied. */}
-            {"cold_crash" in activeBatch && (
-              <ColdCrashFormSection key={activeBatch.id} batch={activeBatch} />
-            )}
             <button className="rounded-lg border border-green-500 bg-green-700 px-4 py-3 font-semibold hover:bg-green-600">
               {t("Move batch to conditioning")}
             </button>
@@ -1679,6 +1688,7 @@ const sharingSection = isOwner ? (
                   min="0.1"
                   max="6"
                   step="0.1"
+                  defaultValue={readBrewProcess(activeBatch?.brew_process).carbonation ?? ""}
                   className="p-3 rounded bg-black/40 border border-white/20"
                 />
               </label>
@@ -1779,7 +1789,7 @@ const sharingSection = isOwner ? (
 {hasActive && isOwner && splitVessels.length >= 2 && (
   <SplitBatchPanel
     key={`split-${activeBatch.id}`}
-    batch={activeBatch}
+    batch={{ ...activeBatch, volume_l: currentVolume(activeBatch) }}
     vessels={splitVessels}
   />
 )}

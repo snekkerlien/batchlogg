@@ -10,6 +10,11 @@ import {
   BatchEditFruitFields,
 } from "./BatchEditAdditionFields";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import BrewProcessFields from "@/app/components/BrewProcessFields";
+import { MaltExtractInput } from "@/app/components/MaltExtract";
+import { renameMalt } from "@/lib/brewing/rememberedExtract";
+import { useRememberedExtracts } from "@/lib/brewing/useRememberedExtracts";
+import YeastFields from "@/app/components/YeastFields";
 import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 
 type MaltRow = {
@@ -17,6 +22,7 @@ type MaltRow = {
   amount: string;
   unit: string;
   ebc: string;
+  extract: string;
 };
 
 type HopRow = {
@@ -69,6 +75,8 @@ type BatchEditRecord = {
   sugar_amount?: number | string | null;
   yeast?: string | null;
   yeast_package_count?: number | null;
+  yeasts?: unknown;
+  brew_process?: unknown;
   ingredients?: IngredientRow[] | null;
   additives?: string | null;
   full_process?: string | null;
@@ -78,6 +86,8 @@ type BatchEditRecord = {
 const inputClass = "w-full min-w-0 rounded border border-white/20 bg-black/40 p-3";
 const rowClass =
   "grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(6rem,0.7fr)_minmax(5rem,0.5fr)_auto]";
+const maltRowClass =
+  "grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(5rem,0.5fr)_minmax(4.5rem,0.4fr)_minmax(8rem,0.6fr)_auto]";
 
 function valueOrEmpty(value: string | number | null | undefined): string {
   return value == null ? "" : String(value);
@@ -97,6 +107,7 @@ export default function BatchEditTypeFields({
         amount: valueOrEmpty(malt.amount),
         unit: malt.unit ?? "kg",
         ebc: valueOrEmpty(malt.ebc),
+        extract: valueOrEmpty(malt.extract),
       })) ?? []
   );
   const [hops, setHops] = useState<HopRow[]>(
@@ -134,6 +145,8 @@ export default function BatchEditTypeFields({
     batch.beer_subtype ?? "all_grain"
   );
   const [beerStyle, setBeerStyle] = useState(batch.beer_style ?? "");
+
+  const remembered = useRememberedExtracts();
 
   function updateMalt(index: number, changes: Partial<MaltRow>) {
     setMalts((current) =>
@@ -303,13 +316,13 @@ export default function BatchEditTypeFields({
                 <label className="mb-2 block font-semibold">{t("Malt additions")}</label>
                 <div className="space-y-3">
                   {malts.map((malt, index) => (
-                    <div key={index} className={rowClass}>
+                    <div key={index} className={isBeer ? maltRowClass : rowClass}>
                       <input
                         aria-label={`${t("Malt")} ${index + 1} ${t("name")}`}
                         placeholder={t("Malt type")}
                         value={malt.name}
                         onChange={(event) =>
-                          updateMalt(index, { name: event.target.value })
+                          updateMalt(index, isBeer ? renameMalt(malt, event.target.value, remembered) : { name: event.target.value })
                         }
                         className={`${inputClass} col-span-2 sm:col-span-1`}
                       />
@@ -332,6 +345,14 @@ export default function BatchEditTypeFields({
                         }
                         className={inputClass}
                       />
+                      {isBeer && (
+                        <MaltExtractInput
+                          malt={malt}
+                          index={index}
+                          onChange={(extract) => updateMalt(index, { extract })}
+                          className={`${inputClass} col-span-2 sm:col-span-1`}
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -351,7 +372,7 @@ export default function BatchEditTypeFields({
                   onClick={() =>
                     setMalts((current) => [
                       ...current,
-                      { name: "", amount: "", unit: "kg", ebc: "" },
+                      { name: "", amount: "", unit: "kg", ebc: "", extract: "" },
                     ])
                   }
                   className="mt-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm"
@@ -511,6 +532,7 @@ export default function BatchEditTypeFields({
                   className={inputClass}
                 />
               </div>
+              {isBeer && <BrewProcessFields value={batch.brew_process} />}
             </>
           )}
 
@@ -758,17 +780,9 @@ export default function BatchEditTypeFields({
         </>
       )}
 
-      {batch.type !== "Other" && (
-        <div>
-          <label className="mb-1 block font-semibold">{t("Yeast strain")}</label>
-          <input
-            name="yeast"
-            defaultValue={batch.yeast ?? ""}
-            className={inputClass}
-          />
-        </div>
-      )}
-      <YeastPackageCountField defaultValue={batch.yeast_package_count} />
+      {batch.type === "Other"
+        ? <YeastPackageCountField defaultValue={batch.yeast_package_count} />
+        : <YeastFields recipe={batch} />}
       <BatchEditAdditiveFields defaultValue={batch.additives ?? ""} />
       <div>
         <label className="mb-1 block font-semibold">{t("Full process")}</label>

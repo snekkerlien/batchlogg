@@ -7,23 +7,22 @@ import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import PageLoading from "@/app/components/PageLoading";
-import PublicMentionText from "@/app/components/PublicMentionText";
 import { PauseIcon, PlayIcon } from "@/app/components/TimelapsePlayer";
-import { Qty, UnitAwareText, useUnits } from "@/app/components/Units";
+import { Qty, useUnits } from "@/app/components/Units";
 import { fermentationDay } from "@/lib/brewcam/pictures";
-import { conditioningEntryLabels } from "@/lib/brewing/conditioningLabels";
 import {
   buildPacing,
   buildReplay,
   indexAt,
   lastIndexAt,
   phaseAt,
+  replayLines,
   type ReplayData,
   type ReplayMoment,
 } from "@/lib/brewing/replay";
 import { REPLAY_ERROR_KEYS, translateApiError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
-import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
+import { MomentDetails, useMomentTitle, useTemperatureText } from "./MomentText";
 import ReplayGraph from "./ReplayGraph";
 import { useReplayCameras, useReplayPicture } from "./useReplayPictures";
 
@@ -32,6 +31,7 @@ type Replay = {
   data: ReplayData;
   canViewGraph: boolean;
   isOwner: boolean;
+  labelUrl: string | null;
   timelapses: { id: string; until: string | null }[];
 };
 
@@ -49,77 +49,6 @@ const DOT_COLORS: Partial<Record<ReplayMoment["kind"], string>> = {
   tasting: "rgb(251, 146, 60)",
 };
 const MILESTONE_COLOR = "rgb(250, 204, 21)";
-
-function useMomentTitle() {
-  const { t } = useTranslation();
-  return (moment: ReplayMoment) => {
-    switch (moment.kind) {
-      case "brew_day": return t("Batch started");
-      case "fermenting": return t("Fermentation has started");
-      case "gravity": return t("Gravity {gravity}").replace("{gravity}", moment.sg.toFixed(3));
-      case "note": return t("Note");
-      case "photo": return t("Photo");
-      case "tasting": return t("Tasting");
-      case "dry_hop": return t("Dry hopped");
-      case "cold_crash": return t("Cold crash started");
-      case "cold_crash_done": return t("Cold crash done");
-      case "secondary": return t("Moved to secondary");
-      case "conditioning": return t("Conditioning started");
-      case "conditioning_entry": return t(conditioningEntryLabels[moment.type] ?? "Conditioning action");
-      case "split": return t("Batch was split");
-      case "split_from": return t("Split from the original batch");
-      case "packaged": return t("Packaged and finished");
-    }
-  };
-}
-
-function useTemperatureText() {
-  const { system } = useUnits();
-  return (temperatureC: number) =>
-    system === "imperial" ? `${((temperatureC * 9) / 5 + 32).toFixed(1)} °F` : `${temperatureC.toFixed(1)} °C`;
-}
-
-/** What happened, under the title of the moment. */
-function MomentDetails({ moment, data }: { moment: ReplayMoment; data: ReplayData }) {
-  const { t } = useTranslation();
-  const temperatureText = useTemperatureText();
-  const { batch } = data;
-  const additions = moment.kind === "secondary" ? formatSecondaryAdditions(moment.additions) : "";
-  return (
-    <>
-      {moment.kind === "brew_day" && (
-        <p>
-          {batch.volume_l !== null && <Qty kind="volume" value={batch.volume_l} />}
-          {batch.volume_l !== null && batch.og !== null && " · "}
-          {batch.og !== null && `${t("Original gravity")} ${batch.og.toFixed(3)}`}
-        </p>
-      )}
-      {moment.kind === "fermenting" && (
-        <p>{t("Gravity has dropped to {gravity}.").replace("{gravity}", moment.sg.toFixed(3))}</p>
-      )}
-      {(moment.kind === "gravity" || moment.kind === "cold_crash") && moment.temperatureC !== null && (
-        <p>{temperatureText(moment.temperatureC)}</p>
-      )}
-      {moment.kind === "dry_hop" && (
-        <ul>
-          {moment.hops.map((hop, index) => (
-            <li key={index}>
-              {hop.name}
-              {hop.amount !== null && <> · <Qty kind="g" value={hop.amount} /></>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {additions && <p className="whitespace-pre-wrap"><UnitAwareText text={additions} /></p>}
-      {moment.kind === "packaged" && batch.packaged_volume_l !== null && (
-        <p><Qty kind="volume" value={batch.packaged_volume_l} /></p>
-      )}
-      {"text" in moment && moment.text && (
-        <p className="whitespace-pre-wrap break-words"><PublicMentionText text={moment.text} unitAware /></p>
-      )}
-    </>
-  );
-}
 
 function Player({ batchId, replay }: { batchId: string; replay: Replay }) {
   const { t, language } = useTranslation();
@@ -175,20 +104,7 @@ function Player({ batchId, replay }: { batchId: string; replay: Replay }) {
     list.scrollTo({ top: item.offsetTop - list.clientHeight / 2 + item.clientHeight / 2, behavior: "smooth" });
   }, [index]);
 
-  const gravity = useMemo(() => {
-    const points = data.readings.map((reading) => ({ time: Date.parse(reading.at), value: reading.sg }));
-    // Many batches have the original gravity without a reading for it.
-    return batch.og !== null && (!points.length || points[0].time > story.start + 12 * 60 * 60 * 1000)
-      ? [{ time: story.start, value: batch.og }, ...points]
-      : points;
-  }, [batch.og, data.readings, story.start]);
-  const temperature = useMemo(() => {
-    const fromReadings = data.readings.flatMap((reading) =>
-      reading.temperatureC === null ? [] : [{ time: Date.parse(reading.at), value: reading.temperatureC }]);
-    const separate = data.temperatures.map((row) => ({ time: Date.parse(row.at), value: row.temperatureC }));
-    // Two devices would make the line jump between them, so the one with the most is shown.
-    return separate.length > fromReadings.length ? separate : fromReadings;
-  }, [data.readings, data.temperatures]);
+  const { gravity, temperature } = useMemo(() => replayLines(data, story.start), [data, story.start]);
   const graphTemperature = useMemo(
     () => (imperial ? temperature.map((point) => ({ ...point, value: (point.value * 9) / 5 + 32 })) : temperature),
     [imperial, temperature]
@@ -203,8 +119,11 @@ function Player({ batchId, replay }: { batchId: string; replay: Replay }) {
   const lastPhoto = photos.filter((photo) => photo.time <= time && story.moments.indexOf(photo) <= index).pop();
   // A photo is shown while it is its moment, and after that until there is a newer picture.
   const photo = moment.kind === "photo" ? moment : picture && lastPhoto && picture.time > lastPhoto.time ? undefined : lastPhoto;
-  const hasPictures = photos.length > 0 || cameras.length > 0;
+  // The label stands in until there is a picture.
+  const hasPictures = photos.length > 0 || cameras.length > 0 || replay.labelUrl !== null;
   const hasGraph = gravity.length + temperature.length > 1;
+  // A label never changes, so it only gets the width it needs and the graph gets the rest.
+  const onlyLabel = replay.labelUrl !== null && photos.length === 0 && replay.timelapses.length === 0;
 
   const date = (at: number, timed: boolean) =>
     new Date(at).toLocaleString(locale, { dateStyle: "medium", ...(timed ? { timeStyle: "short" as const } : {}) });
@@ -250,10 +169,20 @@ function Player({ batchId, replay }: { batchId: string; replay: Replay }) {
           <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">{phase}</span>
         </div>
 
-        <div className={`mt-4 grid gap-4 ${hasPictures && hasGraph ? "lg:grid-cols-2" : ""}`}>
-          {hasPictures && (
+        <div className={`mt-4 grid gap-4 ${
+          !hasPictures || !hasGraph ? "" : onlyLabel ? "lg:grid-cols-[auto_minmax(0,1fr)]" : "lg:grid-cols-2"
+        }`}>
+          {onlyLabel && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={replay.labelUrl!}
+              alt={t("Label design")}
+              className="mx-auto h-[310px] w-auto max-w-full rounded-xl object-contain lg:max-w-sm"
+            />
+          )}
+          {hasPictures && !onlyLabel && (
             <div className="min-w-0">
-              <div className={`flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black ${
+              <div className={`relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-black ${
                 hasGraph && cameras.length < 2 ? "lg:aspect-auto lg:h-full" : ""
               }`}>
                 {photo || picture ? (
@@ -263,6 +192,9 @@ function Player({ batchId, replay }: { batchId: string; replay: Replay }) {
                     alt={t("The batch on {date}").replace("{date}", () => date(photo?.time ?? picture!.time, true))}
                     className="h-full max-h-[70vh] w-full object-contain"
                   />
+                ) : replay.labelUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={replay.labelUrl} alt={t("Label design")} className="absolute inset-0 h-full w-full object-contain" />
                 ) : (
                   <p className="px-4 text-center text-sm text-white/50">{t("No pictures from this time yet")}</p>
                 )}

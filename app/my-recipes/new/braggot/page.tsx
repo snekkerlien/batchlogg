@@ -6,7 +6,7 @@ import { submitRecipe } from "../submitRecipe";
 import MenuOverlay from "../../MenuOverlay";
 import BackButton from "../../BackButton";
 import FormField from "@/app/components/FormField";
-import YeastPackageCountField from "@/app/components/YeastPackageCountField";
+import YeastFields from "@/app/components/YeastFields";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { UnitInput, UnitSymbol, useUnits } from "../../../components/Units";
 import RecipeAdditiveFields from "../RecipeAdditiveFields";
@@ -427,15 +427,7 @@ export default function NewBraggotRecipePage() {
 
 
           {/* Yeast */}
-          <FormField id="recipe-yeast" label={t("Yeast strain")}>
-            <input
-              id="recipe-yeast"
-              name="yeast"
-              placeholder={t("Example: US-05 or Kveik")}
-              className="w-full p-3 rounded bg-black/40 border border-white/20"
-            />
-          </FormField>
-          <YeastPackageCountField />
+          <YeastFields placeholder={t("Example: US-05 or Kveik")} />
 
           {/* Additives */}
           <div>

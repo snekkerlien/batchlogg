@@ -7,6 +7,7 @@ import {
   deleteInventoryItem,
 } from "@/app/actions/inventoryActions";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { withReservations } from "@/lib/inventory/loadReservations";
 import { loadAllRows } from "@/lib/supabase/loadAllRows";
 import { loadProfile as loadOwnProfile } from "@/lib/auth/ownProfile";
 import { useAuthContext } from "@/app/providers/AuthProvider";
@@ -33,16 +34,15 @@ export function useInventory() {
     setItemsLoading(true);
     setLoadError("");
     try {
-      setAllItems(
-        await loadAllRows((from, to) =>
-          supabaseBrowser
-            .from("inventory_items")
-            .select("*")
-            .order("created_at", { ascending: false })
-            .order("id")
-            .range(from, to)
-        )
+      const rows: any[] = await loadAllRows((from, to) =>
+        supabaseBrowser
+          .from("inventory_items")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
       );
+      setAllItems(rows.length ? await withReservations(supabaseBrowser, rows[0].user_id, rows) : rows);
     } catch (error) {
       console.error("Could not load inventory items", error);
       setLoadError(t("Inventory could not be loaded. Please try again."));

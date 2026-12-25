@@ -6,7 +6,13 @@ import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
 import BatchEntryGuide from "@/app/components/BatchEntryGuide";
 import DatePickerInput from "@/app/components/DatePickerInput";
-import YeastPackageCountField from "@/app/components/YeastPackageCountField";
+import BrewProcessFields from "@/app/components/BrewProcessFields";
+import GravityField from "@/app/components/GravityField";
+import { GuessedExtractNote, MaltExtractInput } from "@/app/components/MaltExtract";
+import { rememberedExtract, renameMalt } from "@/lib/brewing/rememberedExtract";
+import { useRememberedExtracts } from "@/lib/brewing/useRememberedExtracts";
+import { estimateGravity } from "@/lib/brewing/gravityEstimate";
+import YeastFields from "@/app/components/YeastFields";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { useRecipePrefill } from "../../../../../lib/recipes/useRecipePrefill";
 import { UnitInput, UnitSymbol, useUnits } from "../../../../components/Units";
@@ -34,11 +40,11 @@ export default function NewBeerPage({
 
   // Dynamic malt list
   const [malts, setMalts] = useState<
-    { name: string; amount: string; ebc: string }[]
+    { name: string; amount: string; ebc: string; extract: string }[]
   >([]);
 
   function addMalt() {
-    setMalts([...malts, { name: "", amount: "", ebc: "" }]);
+    setMalts([...malts, { name: "", amount: "", ebc: "", extract: "" }]);
   }
 
   function removeMalt(index: number) {
@@ -77,8 +83,12 @@ function removeDryHop(index: number) {
 
 const [boilVolume, setBoilVolume] = useState("");
 const [volume, setVolume] = useState("");
+const [og, setOg] = useState("");
+const [process, setProcess] = useState({ efficiency: "", attenuation: "" });
 const [beerSubtype, setBeerSubtype] = useState("");
 const [beerStyle, setBeerStyle] = useState("");
+const remembered = useRememberedExtracts();
+const estimate = estimateGravity({ malts: beerSubtype === "all_grain" ? malts : null, volume, ...process });
 
 useEffect(() => {
 if (!recipe) return;
@@ -101,6 +111,7 @@ setBeerSubtype(
       ? "malt_extract_kit"
       : "all_grain"
 );
+setOg(String(recipe.og ?? ""));
 setVolume(recipe.volume == null ? "" : String(recipe.volume));
   setBoilVolume(recipe.boil_volume == null ? "" : String(recipe.boil_volume));
   setMalts(
@@ -108,7 +119,8 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
       ? recipe.malts.map((malt: any) => ({
           ...malt,
           amount: String(malt.amount ?? ""),
-      ebc: String(malt.ebc ?? ""),
+          ebc: String(malt.ebc ?? ""),
+          extract: String(malt.extract ?? ""),
         }))
       : []
   );
@@ -299,11 +311,12 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
           {/* OG */}
           <div>
             <label className="mb-2 block font-semibold">{t("Original Gravity (OG)")}</label>
-            <input
+            <GravityField
               name="og"
-              defaultValue={recipe?.og ?? ""}
-              type="number"
-              step="0.001"
+              value={og}
+              estimate={estimate?.og ?? null}
+              onChange={(value) => setOg(value ?? "")}
+              fillIn={false}
               placeholder={t("Example: 1.050")}
               className="w-full p-3 rounded bg-black/40 border border-white/20"
               required
@@ -369,7 +382,7 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
       value={m.name}
       onChange={(value) => {
         const updated = [...malts];
-        updated[i].name = value;
+        updated[i] = renameMalt(malts[i], value, remembered);
         setMalts(updated);
       }}
       onItemSelect={(item) => {
@@ -377,7 +390,7 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
         setMalts((current) =>
           current.map((malt, index) =>
             index === i
-              ? { ...malt, ebc: item.ebc != null ? String(item.ebc) : malt.ebc }
+              ? { ...malt, ebc: item.ebc != null ? String(item.ebc) : malt.ebc, extract: rememberedExtract(remembered, item.name) }
               : malt
           )
         );
@@ -413,6 +426,13 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
       }}
     />
 
+    <MaltExtractInput
+      malt={m}
+      index={i}
+      className="w-32 rounded-lg border border-white/20 bg-black/40 p-3"
+      onChange={(extract) => setMalts(malts.map((malt, index) => (index === i ? { ...malt, extract } : malt)))}
+    />
+
     {/* Remove */}
     <button
       type="button"
@@ -433,6 +453,7 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
   >
     + {t("Add malt")}
   </button>
+  <GuessedExtractNote names={estimate?.guessed ?? []} />
 </div>
 )}
 
@@ -750,20 +771,10 @@ setVolume(recipe.volume == null ? "" : String(recipe.volume));
           </div>
           )}
 
+          {beerSubtype === "all_grain" && <BrewProcessFields value={recipe?.brew_process} onChange={setProcess} />}
+
           {/* Yeast */}
-          <div>
-            <label className="mb-2 block font-semibold">{t("Yeast strain")}</label>
-            <InventoryIngredientSelect
-              name="yeast"
-              selectionKey="yeast"
-              trackAmount
-              defaultValue={recipe?.yeast ?? ""}
-              placeholder={t("Yeast strain")}
-              category="yeast"
-              className="w-full p-3 rounded bg-black/40 border border-white/20"
-            />
-          </div>
-          <YeastPackageCountField defaultValue={recipe?.yeast_package_count} />
+          <YeastFields recipe={recipe} />
 
           {/* Additives */}
           <div>

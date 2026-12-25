@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 import { isCalendarDate, parseAddedDryHops, parseDryHops } from "@/lib/brewing/dryHopSchedule";
+import { convertIngredientAmount } from "@/lib/inventory/convertIngredientAmount";
+import { parseDryHopStock } from "@/lib/inventory/dryHopStock";
 import { ACTIVE_BATCH_STATUSES } from "@/lib/connect/batches";
 
 export const runtime = "nodejs";
@@ -84,6 +86,29 @@ export async function PATCH(
         { error: "The dry hops have changed. Reload the page and try again." },
         { status: 409 }
       );
+    }
+    const reserved = parseDryHopStock(batch.dry_hop_stock)?.[String(hopKey)];
+    if (reserved) {
+      const { data: item, error: itemError } = await serviceRole
+        .from("inventory_items")
+        .select("unit")
+        .eq("id", reserved.itemId)
+        .eq("user_id", batch.user_id)
+        .maybeSingle();
+      const amount = hops.find((hop) => hop.key === hopKey)?.amount ?? null;
+      const { data: saved, error: saveError } = itemError
+        ? { data: null, error: itemError }
+        : await serviceRole.rpc("set_dry_hop_added", {
+            p_batch_id: params.id,
+            p_hop_key: hopKey,
+            p_added: added,
+            p_amount: item && amount !== null ? convertIngredientAmount(amount, "g", item.unit) : null,
+          });
+      if (saveError) {
+        console.error("Could not save a dry hop and its stock", saveError);
+        return NextResponse.json({ error: "Could not save the dry-hop schedule" }, { status: 500 });
+      }
+      return NextResponse.json(saved);
     }
     // Checks for hops that are no longer in the batch are dropped.
     const previous = parseAddedDryHops(batch.dry_hops_added);

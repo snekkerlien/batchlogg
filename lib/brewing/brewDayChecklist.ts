@@ -413,8 +413,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function createDefaultChecklistState(boilMinutes?: number): ChecklistState {
+export function createDefaultChecklistState(boilMinutes?: number, mash?: number | null): ChecklistState {
   const durations = { ...DEFAULT_DURATIONS };
+  if (mash) durations.mash = mash;
   if (
     typeof boilMinutes === "number" &&
     Number.isInteger(boilMinutes) &&
@@ -515,6 +516,7 @@ export type BrewDayQuest = {
   whirlpoolAdditions: HopAddition[];
   additions: RecipeAddition[];
   boilMinutes: number;
+  mashMinutes: number;
 };
 
 const TIMED_ADDITIVE = /^(.*?)\s*(?:\bat\b|@|\bved\b)\s*(\d+)\s*min(?:utes?|utter)?\.?\s*(?::\s*(.*))?$/i;
@@ -552,6 +554,13 @@ function wholeMinutes(value: unknown): number | null {
   return typeof minutes === "number" && Number.isFinite(minutes) && minutes >= 0
     ? Math.round(minutes)
     : null;
+}
+
+/** How long the whole mash takes, with every temperature step, or null when the recipe doesn't say. */
+export function mashMinutes(process: unknown): number | null {
+  const steps = record(process).mash_steps;
+  const minutes = (Array.isArray(steps) ? steps : []).reduce((total, step) => total + (Number(record(step).minutes) || 0), 0);
+  return minutes > 0 ? Math.min(MAX_TIMER_MINUTES, Math.max(1, Math.round(minutes))) : null;
 }
 
 export function getBrewDayQuest(snapshot: unknown): BrewDayQuest {
@@ -604,7 +613,10 @@ export function getBrewDayQuest(snapshot: unknown): BrewDayQuest {
     MAX_TIMER_MINUTES,
     Math.max(recipeBoil && recipeBoil > 0 ? recipeBoil : DEFAULT_DURATIONS.boil, longestHop)
   );
-  return { steps, hopAdditions, whirlpoolAdditions, additions, boilMinutes };
+  return {
+    steps, hopAdditions, whirlpoolAdditions, additions, boilMinutes,
+    mashMinutes: mashMinutes(recipe.brew_process) ?? DEFAULT_DURATIONS.mash,
+  };
 }
 
 /** The additions made during a step, which its shared timer counts down to. */
@@ -625,6 +637,7 @@ export function withoutSkippedWhirlpool(quest: BrewDayQuest): BrewDayQuest {
 export function defaultTimerMinutes(quest: BrewDayQuest, timerId: string): number | null {
   if (timerId === "boil" && quest.steps.some((step) => step.id === "boil")) return quest.boilMinutes;
   const step = quest.steps.find((item) => item.id === timerId);
+  if (step?.id === "mash") return quest.mashMinutes;
   const longestStand = quest.whirlpoolAdditions[0]?.minutes;
   if (step?.id === "whirlpool" && longestStand) return longestStand;
   return step?.timerMinutes ?? null;

@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import PageHeading from "@/app/components/PageHeading";
 import RecipeDetailsContent from "../RecipeDetailsContent";
 import RecipeBatchResults from "./RecipeBatchResults";
+import PrintLink from "@/app/components/PrintLink";
 import RecipeShareControls from "@/app/components/RecipeShareControls";
 import LabelDesignUpload from "@/app/components/LabelDesignUpload";
 import NoteBacklinks from "@/app/components/NoteBacklinks";
@@ -89,13 +90,15 @@ export default function RecipeNotesPage({ params }: { params: { id: string } }) 
           subtitle={t("Full recipe details and brewer’s notes.")}
         />
 
-        <nav aria-label={t("Recipe sections")} className="mb-6 flex justify-center">
+        <nav aria-label={t("Recipe sections")} className="mb-6 flex flex-wrap justify-center gap-3">
           <a
             href="#recipe-batch-results"
             className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-green-200 hover:bg-white/10"
           >
             {t("Results from this recipe")}
           </a>
+          <PrintLink kind="recipe" id={recipe.id}
+            className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-green-200 hover:bg-white/10" />
         </nav>
 
         <div className="mb-6 flex flex-wrap justify-center gap-4 text-sm">

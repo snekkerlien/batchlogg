@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { Qty, UnitInput, UnitSymbol } from "@/app/components/Units";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
+import { parseDryHops } from "@/lib/brewing/dryHopSchedule";
 import { translateBatchError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -23,6 +24,8 @@ type SplitBatchPanelProps = {
     id: string;
     name: string;
     volume_l: number | string;
+    type?: string | null;
+    dry_hops?: unknown;
   };
   vessels: VesselOption[];
 };
@@ -173,6 +176,7 @@ export default function SplitBatchPanel({
                 {t("Split up to all")}{" "}
                 <Qty kind="volume" value={sourceVolume} maxDecimals={3} />.{" "}
                 {t("You can keep a portion in this vessel or move portions to other empty vessels. Any volume not transferred is recorded as loss.")}
+                {parseDryHops(batch.type, batch.dry_hops).length > 0 && <> {t("The dry hops are divided by volume.")}</>}
               </p>
 
               <div className="space-y-3">

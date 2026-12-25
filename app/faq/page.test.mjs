@@ -34,6 +34,7 @@ const expectedLinks = {
   "Who can see my recipes and profile?": ["/my-recipes", "/my-account", "/settings#sharing-privacy"],
   "How do shared vessels work?": ["/dashboard", "/premium"],
   "Can I import recipes from another brewing app?": ["/my-recipes"],
+  "How do I plan a brew?": ["/my-recipes", "/calendar"],
   "How do I track ingredients used in a batch?": ["/settings#notifications", "/inventory", "/dashboard"],
   "Can I change the language or appearance of Batchlogg?": ["/settings"],
   "How do I finish and bottle a batch?": ["/dashboard", "/batch-history"],

@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* Only the folders with pages, so saving a file elsewhere doesn't rebuild every style. */
+@import "tailwindcss" source(none);
+@source "../app";
+@source "../lib";
 
 :root {
   --background: #0a0a0a;
@@ -55,6 +58,40 @@ body:has(#main-content [data-page-loading]) .site-banners > [data-site-status] {
 
 .page-enter {
   animation: page-enter 0.25s ease-out;
+}
+
+@keyframes notification-panel {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+.notification-panel {
+  transform-origin: top right;
+  animation: notification-panel 0.16s ease-out;
+}
+
+@keyframes navigation-progress {
+  from {
+    transform: scaleX(0.08);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
+.navigation-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 200;
+  height: 3px;
+  background: var(--user-accent);
+  box-shadow: 0 0 8px var(--user-accent);
+  transform: scaleX(0.92);
+  transform-origin: left;
+  animation: navigation-progress 6s cubic-bezier(0.1, 0.7, 0.2, 1);
+  pointer-events: none;
 }
 
 .app-background-image {

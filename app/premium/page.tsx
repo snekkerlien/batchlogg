@@ -602,7 +602,7 @@ export default function PremiumPage() {
               <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-blue-300/20 bg-blue-300/10 text-sm font-bold text-blue-200">07</span>
               <h3 className="text-lg font-semibold text-white">{t("Shop with a plan")}</h3>
               <p className="mt-2 text-sm leading-6 text-white/65">
-                {t("Build shopping lists from recipes, account for what is already in your inventory, and track what you still need to buy.")}
+                {t("Plan as many brews as you like, where Free includes one at a time. Build shopping lists from recipes, and add what you buy to your inventory by checking it off.")}
               </p>
             </section>
           </div>

@@ -25,7 +25,7 @@ function numericValue(value: number | string | null | undefined): number | null 
   return Number.isFinite(number) ? number : null;
 }
 
-function maltWeightInKilograms(malt: MaltAddition): number | null {
+export function maltWeightInKilograms(malt: MaltAddition): number | null {
   const amount = numericValue(malt.amount);
   if (amount === null || amount < 0) return null;
 

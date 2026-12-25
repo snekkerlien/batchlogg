@@ -6,7 +6,12 @@ import { submitRecipe } from "../submitRecipe";
 import MenuOverlay from "../../MenuOverlay";
 import BackButton from "../../BackButton";
 import FormField from "@/app/components/FormField";
-import YeastPackageCountField from "@/app/components/YeastPackageCountField";
+import BrewProcessFields from "@/app/components/BrewProcessFields";
+import GravityField, { useRecipeGravity } from "@/app/components/GravityField";
+import { GuessedExtractNote, MaltExtractInput } from "@/app/components/MaltExtract";
+import { renameMalt } from "@/lib/brewing/rememberedExtract";
+import { useRememberedExtracts } from "@/lib/brewing/useRememberedExtracts";
+import YeastFields from "@/app/components/YeastFields";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { UnitInput, UnitSymbol, useUnits } from "../../../components/Units";
 import BeerStyleSelect from "@/app/components/BeerStyleSelect";
@@ -27,7 +32,6 @@ export default function NewBeerRecipePage() {
   const [beerStyle, setBeerStyle] = useState("");
   const [volume, setVolume] = useState("");
   const [boilVolume, setBoilVolume] = useState("");
-  const [og, setOg] = useState("");
 
   // ⭐ warnings fra server action
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -35,11 +39,11 @@ export default function NewBeerRecipePage() {
 
   // MALTS (name + amount in kg)
   const [malts, setMalts] = useState<
-    { name: string; amount: string; ebc: string }[]
+    { name: string; amount: string; ebc: string; extract: string }[]
   >([]);
 
   function addMalt() {
-    setMalts([...malts, { name: "", amount: "", ebc: "" }]);
+    setMalts([...malts, { name: "", amount: "", ebc: "", extract: "" }]);
   }
 
   function removeMalt(index: number) {
@@ -96,13 +100,15 @@ function removeDryHop(index: number) {
     setHops(updated);
   }
 
+  const remembered = useRememberedExtracts();
+  const gravity = useRecipeGravity(beerSubtype === "all_grain" ? malts : null, volume);
+  const { originalGravity, finalGravity } = gravity;
   const recipeEstimates = useMemo(() => {
     const finalVolumeL = Number(volume);
-    const originalGravity = Number(og.replace(",", "."));
     if (
       !Number.isFinite(finalVolumeL) ||
       finalVolumeL <= 0 ||
-      !Number.isFinite(originalGravity) ||
+      originalGravity === null ||
       originalGravity <= 1
     ) {
       return null;
@@ -117,8 +123,9 @@ function removeDryHop(index: number) {
       calcIBU(hops, originalGravity, finalVolumeL, validBoilVolume) +
       calcDryHopIBU(dryHops, finalVolumeL);
     const color = calcEBC(malts, finalVolumeL);
-    return { ibu, ebc: color.ebc, maltWarnings: color.warnings };
-  }, [boilVolume, dryHops, hops, malts, og, volume]);
+    const abv = finalGravity !== null && finalGravity <= originalGravity ? (originalGravity - finalGravity) * 131.25 : null;
+    return { og: originalGravity, abv, ibu, ebc: color.ebc, maltWarnings: color.warnings };
+  }, [boilVolume, dryHops, finalGravity, hops, malts, originalGravity, volume]);
 
   // ⭐ HANDLE SUBMIT (viktig)
   async function handleSubmit(e: React.FormEvent) {
@@ -284,13 +291,11 @@ function removeDryHop(index: number) {
 
           {/* OG */}
           <FormField id="recipe-og" label={t("Original Gravity (OG)")} required={beerSubtype !== "all_grain"}>
-            <input
+            <GravityField
               id="recipe-og"
               name="og"
-              type="text"
               placeholder={t("Example: 1.050")}
-              value={og}
-              onChange={(event) => setOg(event.target.value)}
+              {...gravity.og}
               required={beerSubtype !== "all_grain"}
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
@@ -306,6 +311,17 @@ function removeDryHop(index: number) {
               </h2>
               {recipeEstimates ? (
                 <>
+                  <dl className="mx-auto mt-3 grid max-w-lg grid-cols-2 gap-3">
+                    {[
+                      { name: t("Original Gravity (OG)"), value: recipeEstimates.og.toFixed(3) },
+                      { name: t("ABV"), value: recipeEstimates.abv === null ? "–" : `${recipeEstimates.abv.toFixed(1)}%` },
+                    ].map((item) => (
+                      <div key={item.name} className="min-w-0 rounded-lg border border-white/10 bg-black/10 p-3 text-left">
+                        <dt className="mb-2 text-xs font-medium text-white/55">{item.name}</dt>
+                        <dd className="text-xl font-bold leading-none tracking-tight text-white">{item.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
                   <dl className="mx-auto mt-3 grid max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="min-w-0 rounded-lg border border-white/10 bg-black/10 p-3 text-left">
                       <dt className="mb-2 text-xs font-medium text-white/55">
@@ -347,7 +363,7 @@ function removeDryHop(index: number) {
                 </>
               ) : (
                 <p className="mt-2 text-sm text-white/60">
-                  {t("Enter a valid original gravity and final volume to see estimates.")}
+                  {t("Enter the volume and the malts to see estimates.")}
                 </p>
               )}
             </section>
@@ -384,11 +400,11 @@ function removeDryHop(index: number) {
           <>
           {/* FG */}
           <FormField id="recipe-fg" label={t("Final Gravity (FG)")}>
-            <input
+            <GravityField
               id="recipe-fg"
               name="fg"
-              type="text"
               placeholder={t("Example: 1.010")}
+              {...gravity.fg}
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </FormField>
@@ -396,17 +412,7 @@ function removeDryHop(index: number) {
           )}
 
           {/* Yeast */}
-          <FormField id="recipe-yeast" label={t("Yeast")} required={beerSubtype !== "all_grain"}>
-            <input
-              id="recipe-yeast"
-              name="yeast"
-              type="text"
-              placeholder={t("Example: US-05")}
-              required={beerSubtype !== "all_grain"}
-              className="w-full p-3 rounded bg-black/40 border border-white/20"
-            />
-          </FormField>
-          <YeastPackageCountField />
+          <YeastFields placeholder={t("Example: US-05")} required={beerSubtype !== "all_grain"} />
 
           {beerSubtype === "all_grain" && (
           <>
@@ -423,7 +429,7 @@ function removeDryHop(index: number) {
                   value={m.name}
                   onChange={(e) => {
                     const updated = [...malts];
-                    updated[i].name = e.target.value;
+                    updated[i] = renameMalt(malts[i], e.target.value, remembered);
                     setMalts(updated);
                   }}
                 />
@@ -457,6 +463,12 @@ function removeDryHop(index: number) {
                   }}
                 />
 
+                <MaltExtractInput
+                  malt={m}
+                  index={i}
+                  className="p-3 rounded bg-black/40 border border-white/20 w-full md:w-32"
+                  onChange={(extract) => setMalts(malts.map((malt, index) => (index === i ? { ...malt, extract } : malt)))}
+                />
                 <button
                   type="button"
                   onClick={() => removeMalt(i)}
@@ -474,6 +486,7 @@ function removeDryHop(index: number) {
             >
               + {t("Add")} {t("malt")}
             </button>
+            <GuessedExtractNote names={gravity.guessed} />
           </div>
 
           <input type="hidden" name="malts_json" value={JSON.stringify(malts)} />
@@ -751,6 +764,7 @@ function removeDryHop(index: number) {
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </FormField>
+          <BrewProcessFields onChange={gravity.setProcess} />
           </>
           )}
 

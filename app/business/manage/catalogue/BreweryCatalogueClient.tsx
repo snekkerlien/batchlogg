@@ -10,6 +10,7 @@ import ConfirmDialog from "@/app/components/ConfirmDialog";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import ProductCardTitle from "@/app/business/ProductCardTitle";
+import CatalogueImport from "./CatalogueImport";
 import { getErrorMessage, saveDownload } from "@/lib/desktopDownloads";
 import { translateBreweryProductError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -21,6 +22,8 @@ const publicAppOrigin = new URL(
   process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.com"
 ).origin;
 const categories = BREWERY_PRODUCT_CATEGORIES;
+// The most products the server deletes in one request.
+const DELETE_AT_ONCE = 100;
 const beverageCategories = categories.filter(([value]) =>
   ["beer", "cider", "mead", "wine", "spirits", "non-alcoholic"].includes(value)
 );
@@ -119,8 +122,11 @@ export default function BreweryCatalogueClient() {
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [productModalOpen, setProductModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [productKind, setProductKind] = useState<"kit" | "beverage" | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<Product | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Product[] | null>(null);
+  // null when no products are being selected
+  const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
   const [qrProductId, setQrProductId] = useState<string | null>(null);
   const [downloadingQr, setDownloadingQr] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -250,29 +256,34 @@ export default function BreweryCatalogueClient() {
     }
   }
 
-  async function deleteProduct() {
+  async function deleteProducts() {
     if (!pendingDelete) return false;
-    const item = pendingDelete;
+    const ids = pendingDelete.map((item) => item.id);
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/brewery/products/${item.id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || t("Could not delete product."));
-      await load();
-      if (editingId === item.id) {
-        setEditingId(null);
-        setProduct(initialProduct);
+      for (let start = 0; start < ids.length; start += DELETE_AT_ONCE) {
+        const response = await fetch("/api/brewery/products", {
+          method: "DELETE",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: ids.slice(start, start + DELETE_AT_ONCE) }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || t("Could not delete product."));
       }
-      setNotice(t("Product deleted."));
+      await load();
+      setSelected(null);
+      setNotice(ids.length === 1 ? t("Product deleted.") : t("{count} products deleted.").replace("{count}", String(ids.length)));
       return true;
     } catch (deleteError) {
-      console.error("Could not delete brewery product", deleteError);
+      console.error("Could not delete brewery products", deleteError);
       setError(deleteError instanceof Error ? deleteError.message : t("Could not delete product."));
+      // Some of the products can be gone already.
+      if (ids.length > DELETE_AT_ONCE) {
+        await load().catch((loadError) => console.error("Could not reload brewery product catalogue", loadError));
+      }
       return false;
     } finally {
       setBusy(false);
@@ -351,6 +362,14 @@ export default function BreweryCatalogueClient() {
     }
   };
 
+  function toggleSelected(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
   const filteredProducts = products.filter((item) => {
     if (!normalizedSearch) return true;
@@ -362,6 +381,12 @@ export default function BreweryCatalogueClient() {
       item.description,
     ].some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(normalizedSearch));
   });
+
+  const selectedProducts = products.filter((item) => selected?.has(item.id));
+  const allSelected = filteredProducts.length > 0 && filteredProducts.every((item) => selected?.has(item.id));
+  const deleteWarning = features["brewery-reviews"]
+    ? t("This also removes its reviews. This action cannot be undone.")
+    : t("This also removes associated data. This action cannot be undone.");
 
   return (
     <main className="min-h-screen px-2 pb-10 pt-12 text-white sm:px-6">
@@ -399,9 +424,12 @@ export default function BreweryCatalogueClient() {
         ) : (
           <div className="space-y-5">
             {products.length > 0 && (
-              <div className="flex justify-center">
+              <div className="flex flex-wrap justify-center gap-3">
                 <button type="button" onClick={openAddProduct} className="rounded-lg border border-green-500 bg-green-700 px-6 py-3 font-semibold hover:bg-green-600">
                   {t("Add new product")}
+                </button>
+                <button type="button" onClick={() => setImportOpen(true)} className="rounded-lg border border-white/20 bg-white/10 px-6 py-3 font-semibold hover:bg-white/20">
+                  {t("Import from your shop")}
                 </button>
               </div>
             )}
@@ -439,6 +467,9 @@ export default function BreweryCatalogueClient() {
                 >
                   {t("Add your first product")}
                 </button>
+                <button type="button" onClick={() => setImportOpen(true)} className="ml-3 mt-4 rounded-lg border border-white/20 bg-white/10 px-5 py-2.5 font-semibold hover:bg-white/20">
+                  {t("Import from your shop")}
+                </button>
               </section>
             ) : (
               <>
@@ -452,6 +483,31 @@ export default function BreweryCatalogueClient() {
                     className={inputClass}
                   />
                 </label>
+                {selected === null ? (
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => { setSelected(new Set()); setQrProductId(null); setNotice(""); }} className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/20">
+                      {t("Select products")}
+                    </button>
+                  </div>
+                ) : (
+                  <div role="group" aria-label={t("Select products")} className="sticky top-2 z-30 flex flex-wrap items-center gap-2 rounded-xl border border-white/15 bg-zinc-900 px-4 py-3 shadow-lg shadow-black/40">
+                    <p aria-live="polite" className="mr-auto text-sm font-semibold tabular-nums">{t("{count} selected").replace("{count}", String(selectedProducts.length))}</p>
+                    <button
+                      type="button"
+                      disabled={filteredProducts.length === 0}
+                      onClick={() => setSelected((current) => {
+                        const next = new Set(current);
+                        filteredProducts.forEach((item) => (allSelected ? next.delete(item.id) : next.add(item.id)));
+                        return next;
+                      })}
+                      className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm hover:bg-white/20 disabled:opacity-50"
+                    >
+                      {allSelected ? t("Clear selection") : t("Choose all {count}").replace("{count}", String(filteredProducts.length))}
+                    </button>
+                    <button type="button" onClick={() => setSelected(null)} className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm hover:bg-white/20">{t("Cancel")}</button>
+                    <button type="button" disabled={busy || selectedProducts.length === 0} onClick={() => setPendingDelete(selectedProducts)} className="rounded-lg border border-red-400/40 bg-red-950/60 px-3 py-2 text-sm font-semibold text-red-200 hover:bg-red-900/60 disabled:opacity-50">{t("Delete")}</button>
+                  </div>
+                )}
                 {filteredProducts.length === 0 ? (
                   <p className="text-center text-sm text-white/60">{t("No products match")} “{searchQuery.trim()}”.</p>
                 ) : (
@@ -459,7 +515,12 @@ export default function BreweryCatalogueClient() {
                 {filteredProducts.map((item) => {
                   const publicUrl = `${publicAppOrigin}/business/${account.slug}/${item.slug}?source=qr`;
                   return (
-                    <li key={item.id} className={`relative flex min-w-0 flex-col rounded-xl border border-white/10 bg-white/5 ${qrProductId === item.id ? "z-20" : ""}`}>
+                    <li key={item.id} className={`relative flex min-w-0 flex-col rounded-xl border ${selected?.has(item.id) ? "border-green-400/70 bg-green-950/30" : "border-white/10 bg-white/5"} ${qrProductId === item.id ? "z-20" : ""}`}>
+                      {selected && (
+                        <label className="absolute inset-0 z-10 flex cursor-pointer items-end rounded-xl p-4">
+                          <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggleSelected(item.id)} aria-label={item.name} className="h-6 w-6 cursor-pointer accent-green-500" />
+                        </label>
+                      )}
                       {typeof item.image_url === "string" && item.image_url && (
                         <img src={item.image_url} alt="" className="h-40 w-full rounded-t-xl bg-black/20 object-contain" />
                       )}
@@ -475,10 +536,10 @@ export default function BreweryCatalogueClient() {
                           <p className="mt-2 text-xs text-white/50">{item.is_published ? t("Published") : t("Unpublished")} · {item.analytics.pageViews} {t("page views")} · {item.analytics.qrScans} {t("QR scans")} (30 {t("days")})</p>
                           {features["brewery-reviews"] && item.is_published && <Link href={`/business/${account.slug}/${item.slug}`} className="mt-2 inline-block text-sm text-green-200 underline">{t("Open public product page")}</Link>}
                         </div>
-                        <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                        <div className={`mt-auto flex flex-wrap gap-2 pt-4 ${selected ? "invisible" : ""}`}>
                           {features["brewery-reviews"] && <button type="button" aria-expanded={qrProductId === item.id} onClick={() => setQrProductId(qrProductId === item.id ? null : item.id)} className="rounded border border-white/20 bg-white/10 px-3 py-1.5 text-sm">QR</button>}
                           <button type="button" onClick={() => editProduct(item)} className="rounded border border-white/20 bg-white/10 px-3 py-1.5 text-sm">{t("Edit")}</button>
-                          <button type="button" disabled={busy} onClick={() => setPendingDelete(item)} className="rounded border border-red-400/30 bg-red-950/30 px-3 py-1.5 text-sm text-red-200 disabled:opacity-50">{t("Delete")}</button>
+                          <button type="button" disabled={busy} onClick={() => setPendingDelete([item])} className="rounded border border-red-400/30 bg-red-950/30 px-3 py-1.5 text-sm text-red-200 disabled:opacity-50">{t("Delete")}</button>
                         </div>
                       </div>
                       {features["brewery-reviews"] && qrProductId === item.id && item.is_published && (
@@ -509,6 +570,15 @@ export default function BreweryCatalogueClient() {
                   </ul>
                 )}
               </>
+            )}
+
+            {importOpen && (
+              <CatalogueImport
+                categories={account.business_type === "homebrew_shop" ? beerKitCategories : categories}
+                existing={products}
+                onAdded={load}
+                onClose={() => setImportOpen(false)}
+              />
             )}
 
             {productModalOpen && typeof document !== "undefined" && createPortal(
@@ -654,9 +724,6 @@ export default function BreweryCatalogueClient() {
               <div className="space-y-2 sm:col-span-2">
                 <label className="block text-sm">
                   {t("Product picture (optional)")}
-                  <span className="mt-1 block text-xs text-white/50">
-                    {t("Near-white backgrounds touching the image edges are removed automatically.")}
-                  </span>
                   <input
                     key={imageInputKey}
                     type="file"
@@ -722,10 +789,12 @@ export default function BreweryCatalogueClient() {
       </div>
       <ConfirmDialog
         open={pendingDelete !== null}
-        title={t("Delete product?")}
-        message={pendingDelete ? `${t("Delete")} "${pendingDelete.name}"? ${features["brewery-reviews"] ? t("This also removes its reviews. This action cannot be undone.") : t("This also removes associated data. This action cannot be undone.")}` : ""}
-        confirmLabel={t("Delete product")}
-        onConfirm={deleteProduct}
+        title={pendingDelete && pendingDelete.length > 1 ? t("Delete {count} products?").replace("{count}", String(pendingDelete.length)) : t("Delete product?")}
+        message={!pendingDelete ? "" : pendingDelete.length > 1
+          ? t("The products disappear from your business page, along with their pictures, reviews and statistics. This action cannot be undone.")
+          : `${t("Delete")} "${pendingDelete[0].name}"? ${deleteWarning}`}
+        confirmLabel={pendingDelete && pendingDelete.length > 1 ? t("Delete {count} products").replace("{count}", String(pendingDelete.length)) : t("Delete product")}
+        onConfirm={deleteProducts}
         onCancel={() => setPendingDelete(null)}
       />
     </main>

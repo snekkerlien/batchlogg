@@ -5,106 +5,36 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
-import PublicMentionText from "@/app/components/PublicMentionText";
+import NotificationRow, {
+  achievementName,
+  type AchievementNotification,
+  type BatchReminderNotification,
+  type ForumLikeNotification,
+  type ForumReplyNotification,
+  type Notification,
+  type RefundNotification,
+  type SocialNotification,
+  notificationDate,
+} from "@/app/components/NotificationRow";
+import { showNavigationProgress } from "@/app/components/NavigationProgress";
 import { forumTopicHref } from "@/lib/community/forumDraft";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { translateBatchError, translateCommunityError } from "@/lib/i18n/apiErrors";
-import { REFUND_STATUS_LABELS, type RefundRequestStatus } from "@/lib/billing/refundStatus";
-import {
-  COMMUNITY_ACHIEVEMENT_TIERS,
-  RATING_ACHIEVEMENT_TIERS,
-} from "@/lib/community/achievementTiers";
 
-interface ForumReplyNotification {
-  kind: "forum_reply";
-  id: string;
-  topic_id: string;
-  created_at: string;
-  read_at: string | null;
-  topic_title: string;
-  reply_body: string;
-  reply_author: string;
-}
+const ICON = {
+  "aria-hidden": true, width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+  strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round",
+} as const;
+const ICON_BUTTON = "flex h-9 w-9 items-center justify-center rounded-lg text-white/65 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-wait disabled:opacity-50";
 
-interface ForumLikeNotification {
-  kind: "forum_like";
-  id: string;
-  topic_id: string;
-  target_type: "topic" | "reply";
-  created_at: string;
-  read_at: string | null;
-  topic_title: string;
-  actor_name: string;
-}
-
-interface BatchReminderNotification {
-  kind: "batch_reminder";
-  id: string;
-  batch_id: string;
-  kar_id: string | null;
-  type: "manual" | "sg_check";
-  message: string;
-  remind_at: string;
-  created_at: string;
-  read_at: string | null;
-  batch_name: string;
-}
-
-interface SocialNotification {
-  kind: "social";
-  id: string;
-  actor_id: string;
-  type: "friend_request" | "message" | "brew_day_invitation";
-  message_id: string | null;
-  target_id: string | null;
-  created_at: string;
-  read_at: string | null;
-  actor_name: string;
-  body: string;
-  notificationIds?: string[];
-  messageCount?: number;
-  unreadMessageCount?: number;
-}
-
-interface AchievementNotification {
-  kind: "achievement";
-  id: string;
-  achievement_name: string;
-  category: string;
-  goal: number;
-  created_at: string;
-  read_at: string | null;
-}
-
-interface RefundNotification {
-  kind: "refund";
-  id: string;
-  status: RefundRequestStatus;
-  created_at: string;
-  read_at: string | null;
-}
-
-type Notification =
-  | ForumReplyNotification
-  | ForumLikeNotification
-  | BatchReminderNotification
-  | AchievementNotification
-  | SocialNotification
-  | RefundNotification;
-
-function achievementName(name: string, t: (key: string) => string) {
-  const known = [...COMMUNITY_ACHIEVEMENT_TIERS, ...RATING_ACHIEVEMENT_TIERS]
-    .some(([tierName]) => tierName === name);
-  return known ? t(name) : name;
-}
-
-function achievementCategory(category: string, t: (key: string) => string) {
-  return category === "Community" || category === "Ratings" ? t(category) : category;
-}
+// Every page has its own bell, so what was loaded a moment ago is kept for the next page.
+const FRESH_MS = 30_000;
+let lastLoad: { userId: string; at: number; notifications: Notification[]; unreadCount: number } | null = null;
 
 export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -132,7 +62,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
     if (!bounds) return;
 
     const margin = 12;
-    const width = Math.min(352, window.innerWidth - margin * 2);
+    const width = Math.min(400, window.innerWidth - margin * 2);
     const left = Math.max(
       margin,
       Math.min(bounds.right - width, window.innerWidth - width - margin)
@@ -141,7 +71,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
     setMobilePanelPosition({ left: left - bounds.left, width });
   }, []);
 
-  const loadNotifications = useCallback(async () => {
+  const loadNotifications = useCallback(async (acceptRecent = false) => {
     const {
       data: { session },
       error: sessionError,
@@ -152,7 +82,16 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       setNotifications([]);
       setUnreadCount(0);
       seenAchievementIds.current = null;
+      lastLoad = null;
       return true;
+    }
+    if (lastLoad?.userId === session.user.id) {
+      seenAchievementIds.current ??= new Set(lastLoad.notifications.filter((item) => item.kind === "achievement").map((item) => item.id));
+      if (acceptRecent) {
+        setNotifications(lastLoad.notifications);
+        setUnreadCount(lastLoad.unreadCount);
+        if (Date.now() - lastLoad.at < FRESH_MS) return true;
+      }
     }
 
     const [forumResponse, batchResponse, socialResponse, achievementResponse, refundData] = await Promise.all([
@@ -274,23 +213,24 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       consolidated.push(groupedNotification);
     }
 
+    const unread = forumData.unreadCount +
+      batchData.unreadCount +
+      socialData.unreadCount +
+      achievementData.unreadCount +
+      (refundData?.unreadCount ?? 0);
     setNotifications(consolidated);
-    setUnreadCount(
-      forumData.unreadCount +
-        batchData.unreadCount +
-        socialData.unreadCount +
-        achievementData.unreadCount +
-        (refundData?.unreadCount ?? 0)
-    );
+    setUnreadCount(unread);
+    // Without the refunds it is not complete, so the next page tries again.
+    lastLoad = refundData ? { userId: session.user.id, at: Date.now(), notifications: consolidated, unreadCount: unread } : null;
     return refundData !== null;
   }, [t]);
 
   useEffect(() => {
     let active = true;
 
-    async function refresh() {
+    async function refresh(acceptRecent = false) {
       try {
-        const refundLoaded = await loadNotifications();
+        const refundLoaded = await loadNotifications(acceptRecent);
         if (active) setError(refundLoaded ? "" : t("Refund notifications could not be loaded."));
       } catch (loadError) {
         console.error("Could not load notifications", loadError);
@@ -298,9 +238,9 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       }
     }
 
-    refresh();
+    void refresh(true);
     function refreshWhenVisible() {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") void refresh();
     }
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
@@ -436,6 +376,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
 
   async function openNotification(notification: Notification) {
     if (!notification.read_at) {
+      lastLoad = null;
       const endpoint =
         notification.kind === "forum_reply" || notification.kind === "forum_like"
           ? "/api/community/notifications"
@@ -485,6 +426,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
     }
 
     setOpen(false);
+    showNavigationProgress();
     if (notification.kind === "forum_reply" || notification.kind === "forum_like") {
       router.push(forumTopicHref(notification.topic_id));
     } else if (notification.kind === "batch_reminder") {
@@ -513,6 +455,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
   }
 
   async function markAllAsRead() {
+    lastLoad = null;
     setMarkingAllRead(true);
     setError("");
     try {
@@ -582,6 +525,7 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
   }
 
   async function clearAllNotifications() {
+    lastLoad = null;
     setClearingAll(true);
     setClearAllError("");
     try {
@@ -640,6 +584,13 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
     }
   }
 
+  const shown = onlyUnread ? notifications.filter((notification) => !notification.read_at) : notifications;
+  const today = new Date().toDateString();
+  const groups = [
+    { title: t("Today"), items: shown.filter((notification) => notificationDate(notification).toDateString() === today) },
+    { title: t("Earlier"), items: shown.filter((notification) => notificationDate(notification).toDateString() !== today) },
+  ].filter((group) => group.items.length > 0);
+
   return (
     <div ref={rootRef} className="relative">
       <button
@@ -686,195 +637,84 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
           id="notification-panel"
           aria-label={t("Notifications")}
           role="region"
-          className={`absolute top-full z-[60] mt-2 ${mobilePanelPosition ? "" : "right-0 w-[min(22rem,calc(100vw-2rem))]"} rounded-xl border border-white/20 bg-zinc-950/95 p-3 text-left shadow-2xl backdrop-blur-md`}
-          style={
-            mobilePanelPosition
-              ? {
-                  left: mobilePanelPosition.left,
-                  width: mobilePanelPosition.width,
-                }
-              : undefined
-          }
+          className={`notification-panel absolute top-full z-[60] mt-2 ${mobilePanelPosition ? "" : "right-0 w-[min(25rem,calc(100vw-1.5rem))]"} overflow-hidden rounded-2xl border border-white/[0.12] bg-[rgb(10_10_10/0.96)] text-left text-white shadow-2xl backdrop-blur-lg`}
+          style={mobilePanelPosition ? { left: mobilePanelPosition.left, width: mobilePanelPosition.width } : undefined}
         >
-          <div className="mb-2 flex items-center justify-between border-b border-white/10 px-1 pb-2">
-            <h2 className="font-semibold">{t("Notifications")}</h2>
+          <div className="flex items-center gap-2 px-4 pb-3 pt-4">
+            <h2 className="text-lg font-bold">{t("Notifications")}</h2>
+            {unreadCount > 0 && (
+              <span className="rounded-full bg-green-500 px-2 py-0.5 text-xs font-bold tabular-nums">
+                {t("{count} new").replace("{count}", String(unreadCount))}
+              </span>
+            )}
             {notifications.length > 0 && (
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex gap-1">
                 {unreadCount > 0 && (
-                  <>
-                    <span className="text-xs text-green-300">{t("{count} unread").replace("{count}", String(unreadCount))}</span>
-                    <button
-                      type="button"
-                      onClick={markAllAsRead}
-                      disabled={markingAllRead || clearingAll}
-                      className="text-xs text-white/70 underline decoration-white/30 underline-offset-2 hover:text-white disabled:cursor-wait disabled:opacity-50"
-                    >
-                      {markingAllRead ? t("Marking…") : t("Mark all as read")}
-                    </button>
-                  </>
+                  <button type="button" onClick={markAllAsRead} disabled={markingAllRead || clearingAll}
+                    aria-label={markingAllRead ? t("Marking…") : t("Mark all as read")} title={t("Mark all as read")} className={ICON_BUTTON}>
+                    <svg {...ICON}><path d="m2 13 4.5 4.5L15 8M11.5 16l1.5 1.5L22 8" /></svg>
+                  </button>
                 )}
-                <button
-                  type="button"
+                <button type="button" disabled={clearingAll || markingAllRead} aria-label={t("Clear all")} title={t("Clear all")}
                   onClick={() => {
                     setClearAllError("");
                     setConfirmClearAll(true);
                   }}
-                  disabled={clearingAll || markingAllRead}
-                  className="text-xs text-red-300 underline decoration-red-300/40 underline-offset-2 hover:text-red-200 disabled:cursor-wait disabled:opacity-50"
-                >
-                  {t("Clear all")}
+                  className={ICON_BUTTON}>
+                  <svg {...ICON}><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" /></svg>
                 </button>
               </div>
             )}
           </div>
+          {notifications.length > 0 && (
+            <div role="group" aria-label={t("Show")} className="mx-4 mb-2 grid grid-cols-2 rounded-lg bg-white/[0.06] p-1 text-sm font-semibold">
+              {[false, true].map((unread) => (
+                <button key={String(unread)} type="button" aria-pressed={onlyUnread === unread} onClick={() => setOnlyUnread(unread)}
+                  className={`min-h-8 rounded-md transition-colors ${onlyUnread === unread ? "bg-white/15 text-white" : "text-white/60 hover:text-white"}`}>
+                  {unread ? t("Unread") : t("All")}
+                </button>
+              ))}
+            </div>
+          )}
           {error && (
-            <p role="alert" className="px-2 py-3 text-sm text-amber-300">
+            <p role="alert" className="mx-4 mb-2 rounded-lg border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-sm text-amber-100">
               {translateCommunityError(translateBatchError(error, t), t)}
             </p>
           )}
           {loading && notifications.length === 0 ? (
-            <p className="px-2 py-4 text-sm text-white/60">{t("Loading…")}</p>
-          ) : notifications.length === 0 && error ? null : notifications.length === 0 ? (
-            <p className="px-2 py-4 text-sm text-white/60">
-              {t("You’re all caught up.")}
-            </p>
-          ) : (
-            <ul className="max-h-96 space-y-1 overflow-y-auto">
-              {notifications.map((notification) => (
-                <li key={notification.id}>
-                  <button
-                    type="button"
-                    onClick={() => openNotification(notification)}
-                    className={`w-full rounded-lg p-3 text-left hover:bg-white/10 ${
-                      notification.read_at ? "" : "bg-white/5"
-                    }`}
-                  >
-                    <span className="sr-only">
-                      {notification.read_at ? t("Read notification. ") : t("Unread notification. ")}
-                    </span>
-                    {notification.kind === "forum_reply" ? (
-                      <>
-                        <span className="block text-sm font-semibold text-green-300">
-                          {t("{author} replied to your discussion").replace("{author}", notification.reply_author)}
-                        </span>
-                        <span className="mt-1 block truncate text-sm font-medium">
-                          {notification.topic_title}
-                        </span>
-                        <span className="mt-1 line-clamp-3 block break-words text-sm text-white/70">
-                          <PublicMentionText text={notification.reply_body} compactMentions />
-                        </span>
-                        <span className="mt-2 block text-xs text-white/45">
-                          {new Date(notification.created_at).toLocaleString(
-                            language === "nb" ? "nb-NO" : "en-GB",
-                            { dateStyle: "medium", timeStyle: "short" }
-                          )}
-                        </span>
-                      </>
-                    ) : notification.kind === "forum_like" ? (
-                      <>
-                        <span className="block text-sm font-semibold text-green-300">
-                          {t(notification.target_type === "topic" ? "{actor} liked your discussion" : "{actor} liked your reply").replace("{actor}", notification.actor_name)}
-                        </span>
-                        <span className="mt-1 block truncate text-sm font-medium">
-                          {notification.topic_title}
-                        </span>
-                        <span className="mt-2 block text-xs text-white/45">
-                          {new Date(notification.created_at).toLocaleString(
-                            language === "nb" ? "nb-NO" : "en-GB",
-                            { dateStyle: "medium", timeStyle: "short" }
-                          )}
-                        </span>
-                      </>
-                    ) : notification.kind === "batch_reminder" ? (
-                      <>
-                        <span className="block text-sm font-semibold text-green-300">
-                          {notification.type === "sg_check"
-                            ? t("Gravity check reminder")
-                            : t("Batch reminder")}
-                        </span>
-                        <span className="mt-1 block truncate text-sm font-medium">
-                          {notification.batch_name}
-                        </span>
-                        <span className="mt-1 block text-sm text-white/70">
-                          {notification.message}
-                        </span>
-                        <span className="mt-2 block text-xs text-white/45">
-                          {new Date(notification.remind_at).toLocaleString(
-                            language === "nb" ? "nb-NO" : "en-GB",
-                            { dateStyle: "medium", timeStyle: "short" }
-                          )}
-                        </span>
-                      </>
-                    ) : notification.kind === "achievement" ? (
-                      <>
-                        <span className="block text-sm font-semibold text-green-300">
-                          {t("Achievement unlocked")}
-                        </span>
-                        <span className="mt-1 block truncate text-sm font-medium">
-                          {achievementName(notification.achievement_name, t)}
-                        </span>
-                        <span className="mt-1 block text-sm text-white/70">
-                          {t("{category} · goal reached: {goal}").replace("{category}", achievementCategory(notification.category, t)).replace("{goal}", String(notification.goal))}
-                        </span>
-                        <span className="mt-2 block text-xs text-white/45">
-                          {new Date(notification.created_at).toLocaleString(
-                            language === "nb" ? "nb-NO" : "en-GB",
-                            { dateStyle: "medium", timeStyle: "short" }
-                          )}
-                        </span>
-                      </>
-                    ) : notification.kind === "refund" ? (
-                      <>
-                        <span className="block text-sm font-semibold text-green-300">
-                          {t("Your refund request status changed")}
-                        </span>
-                        <span className="mt-1 block text-sm text-white/70">
-                          {t(REFUND_STATUS_LABELS[notification.status])}
-                        </span>
-                        <span className="mt-2 block text-xs text-white/45">
-                          {new Date(notification.created_at).toLocaleString(
-                            language === "nb" ? "nb-NO" : "en-GB",
-                            { dateStyle: "medium", timeStyle: "short" }
-                          )}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="block text-sm font-semibold text-green-300">
-                          {notification.type === "friend_request"
-                            ? t("Friend request")
-                            : notification.type === "brew_day_invitation"
-                              ? t("Brew Day invitation")
-                              : (notification.messageCount ?? 1) > 1
-                                ? t("New messages")
-                                : t("New message")}
-                        </span>
-                        <span className="mt-1 flex items-center gap-2 text-sm font-medium">
-                          <span className="min-w-0 flex-1 truncate">{notification.actor_name}</span>
-                          {notification.type === "message" &&
-                            (notification.unreadMessageCount ?? 0) > 1 && (
-                              <span className="shrink-0 rounded-full border border-green-300/25 bg-green-300/10 px-1.5 py-0.5 text-[10px] font-semibold text-green-100">
-                                {t("{count} unread").replace("{count}", String(notification.unreadMessageCount))}
-                              </span>
-                            )}
-                        </span>
-                        {notification.body && (
-                          <span className="mt-1 line-clamp-3 block break-words text-sm text-white/70">
-                            <PublicMentionText text={notification.body} compactMentions />
-                          </span>
-                        )}
-                        <span className="mt-2 block text-xs text-white/45">
-                          {new Date(notification.created_at).toLocaleString(
-                            language === "nb" ? "nb-NO" : "en-GB",
-                            { dateStyle: "medium", timeStyle: "short" }
-                          )}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                </li>
+            <div role="status" aria-label={t("Loading…")} className="space-y-4 px-4 pb-5 pt-2">
+              {[0, 1, 2].map((row) => (
+                <div key={row} className="flex animate-pulse gap-3">
+                  <div className="h-10 w-10 shrink-0 rounded-full bg-white/10" />
+                  <div className="flex-1 space-y-2 pt-1"><div className="h-3 w-2/3 rounded bg-white/10" /><div className="h-3 w-1/2 rounded bg-white/[0.06]" /></div>
+                </div>
               ))}
-            </ul>
+            </div>
+          ) : shown.length === 0 ? (
+            !error && (
+              <div className="px-6 pb-9 pt-5 text-center">
+                <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-green-400/10 text-green-300">
+                  <svg {...ICON} width="26" height="26"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
+                </span>
+                <p className="font-semibold">{t("You’re all caught up.")}</p>
+                <p className="mt-1 text-sm text-white/55">{t("Reminders, replies and messages show up here.")}</p>
+              </div>
+            )
+          ) : (
+            <div className="max-h-[min(30rem,65dvh)] overflow-y-auto overscroll-contain px-2 pb-2">
+              {groups.map((group) => (
+                <div key={group.title}>
+                  <h3 className="px-2 pb-1 pt-2 text-xs font-semibold text-white/50">{group.title}</h3>
+                  <ul>
+                    {group.items.map((notification) => (
+                      <li key={`${notification.kind}:${notification.id}`}>
+                        <NotificationRow notification={notification} onOpen={() => void openNotification(notification)} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           )}
         </section>
       )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { Qty, UnitAwareText } from "@/app/components/Units";
+import BrewStepTargets from "@/app/components/BrewStepTargets";
 import { defaultTimerMinutes, questItemIds, stepAdditions, type BrewDayQuest, type HopAddition } from "@/lib/brewing/brewDayChecklist";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import type { CompletedStep, SessionAction } from "./brewDayRoomShared";
@@ -13,6 +14,7 @@ export function hopTitle(hop: HopAddition, t: (key: string) => string) {
 
 export default function QuestPath({
   quest,
+  brewProcess,
   completed,
   canWrite,
   busyKey,
@@ -20,6 +22,7 @@ export default function QuestPath({
   onAction,
 }: {
   quest: BrewDayQuest;
+  brewProcess: unknown;
   completed: Map<string, CompletedStep>;
   canWrite: boolean;
   busyKey: string | null;
@@ -126,6 +129,7 @@ export default function QuestPath({
                     )}
                     <h3 className={`font-semibold ${done ? "text-green-100" : "text-white"}`}>{t(step.title)}</h3>
                     <p className="mt-1 text-sm text-white/60">{t(step.description)}</p>
+                    <BrewStepTargets process={brewProcess} stepId={step.id} />
                     {done && <p className="mt-2 text-xs text-green-300">{completedBy(step.id)}</p>}
                   </div>
                   {canWrite && (
@@ -166,7 +170,7 @@ export default function QuestPath({
                               {hop.amount && (
                                 <span className="text-white/55"> · {hop.kind === "additive"
                                   ? <UnitAwareText text={hop.amount} />
-                                  : <Qty kind="g" value={hop.amount} maxDecimals={0} />}
+                                  : <Qty kind="g" value={hop.amount} />}
                                 </span>
                               )}
                               {hop.temperatureC !== undefined && (

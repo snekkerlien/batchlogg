@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import { UnitAwareText } from "@/app/components/Units";
 import {
@@ -106,7 +106,6 @@ function ColdCrashFields({
         {t("Start date")}
         <DatePickerInput
           type="date"
-          name="cold_crash_startdate"
           required
           min={batch.startdato?.slice(0, 10)}
           value={value.startDate}
@@ -118,7 +117,6 @@ function ColdCrashFields({
         {t("Number of days")}
         <input
           type="number"
-          name="cold_crash_days"
           inputMode="numeric"
           required
           min={1}
@@ -133,7 +131,6 @@ function ColdCrashFields({
         {t("Temperature (°C, optional)")}
         <input
           type="number"
-          name="cold_crash_temperature"
           min={MIN_COLD_CRASH_TEMPERATURE}
           max={MAX_COLD_CRASH_TEMPERATURE}
           step="any"
@@ -150,13 +147,11 @@ export function ColdCrashCheckbox({
   checked,
   disabled,
   description,
-  name,
   onChange,
 }: {
   checked: boolean;
   disabled?: boolean;
   description: string;
-  name?: string;
   onChange: (checked: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -165,7 +160,6 @@ export function ColdCrashCheckbox({
       <span className="relative h-6 w-6 shrink-0">
         <input
           type="checkbox"
-          name={name}
           checked={checked}
           disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}
@@ -189,43 +183,6 @@ export function ColdCrashCheckbox({
         <span className="mt-0.5 block text-sm font-normal leading-5 text-white/60">{description}</span>
       </span>
     </label>
-  );
-}
-
-// Part of the form that moves a batch to conditioning. Saved by rackToConditioning.
-export function ColdCrashFormSection({ batch }: { batch: Batch }) {
-  const { t } = useTranslation();
-  const planned = resolveColdCrash(batch);
-  const [enabled, setEnabled] = useState(planned !== null);
-  const [fields, setFields] = useState(() => initialFields(batch));
-
-  // Follow changes made in the dry hop planner on the same page.
-  const saved = JSON.stringify(planned);
-  useEffect(() => {
-    setEnabled(planned !== null);
-    setFields(initialFields(batch));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batch.id, saved]);
-
-  if (planned?.doneDate) return null;
-  return (
-    <div className="rounded-lg border border-white/10 bg-black/20 p-4">
-      <input type="hidden" name="cold_crash_form" value="1" />
-      <ColdCrashCheckbox
-        name="cold_crash"
-        checked={enabled}
-        description={t("Adds the start and end of a cold crash to the calendar.")}
-        onChange={setEnabled}
-      />
-      {enabled && (
-        <div className="mt-4">
-          {keepsFollowing(batch, fields.startDate) && (
-            <input type="hidden" name="cold_crash_follows_dry_hops" value="1" />
-          )}
-          <ColdCrashFields batch={batch} value={fields} onChange={setFields} />
-        </div>
-      )}
-    </div>
   );
 }
 

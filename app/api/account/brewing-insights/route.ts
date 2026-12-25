@@ -9,9 +9,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const BATCH_FIELDS =
-  "id, name, type, startdato, volume_l, recipe_id, recipe_snapshot, yeast, malts, hops, dry_hops, ingredients, fruits, honey_type, juice_type, base_liquid";
+  "id, name, type, startdato, volume_l, recipe_id, recipe_snapshot, yeast, yeasts, malts, hops, dry_hops, ingredients, fruits, honey_type, juice_type, base_liquid";
 const FALLBACK_BATCH_FIELDS =
-  "id, name, type, startdato, volume_l, yeast, malts, hops, ingredients, fruits";
+  "id, name, type, startdato, volume_l, yeast, yeasts, malts, hops, ingredients, fruits";
 const MISSING_COLUMN_CODES = new Set(["42703", "PGRST204"]);
 
 export async function GET() {

@@ -96,7 +96,7 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
     throw new Error("Backup metadata and profile must be JSON objects");
   }
   const version = metadataValue.format_version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9) {
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8 && version !== 9 && version !== 10) {
     throw new Error("Unsupported backup format. Please upload a Batchlog backup.");
   }
 
@@ -152,6 +152,9 @@ async function readArchive(bytes: ArrayBuffer): Promise<ArchiveData> {
   }
   if (version >= 9) {
     files.taproom_keg_history = "taproom_keg_history.json";
+  }
+  if (version >= 10) {
+    files.planned_brews = "planned_brews.json";
   }
 
   const rows: Record<string, JsonRecord[]> = {};
@@ -382,6 +385,29 @@ async function insertRows(
   }
 }
 
+/** Leaves out plans for recipes that belong to someone else, and vessels that do. */
+async function ownPlannedBrews(
+  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
+  rows: JsonRecord[],
+  userId: string
+) {
+  // Nobody can plan more than this.
+  const plans = rows.slice(0, 100);
+  if (plans.length === 0) return [];
+  const idsOf = (field: string) => [...new Set(plans.map((plan) => plan[field]).filter((id): id is string => typeof id === "string" && UUID_PATTERN.test(id)))];
+  const [recipes, vessels] = await Promise.all([
+    serviceRole.from("recipes").select("id").eq("user_id", userId).in("id", idsOf("recipe_id")),
+    serviceRole.from("kar").select("id").eq("user_id", userId).in("id", idsOf("kar_id")),
+  ]);
+  const error = recipes.error ?? vessels.error;
+  if (error) throw new Error(`Could not verify planned brews: ${error.message}`);
+  const recipeIds = new Set<unknown>((recipes.data ?? []).map((recipe) => recipe.id));
+  const vesselIds = new Set<unknown>((vessels.data ?? []).map((vessel) => vessel.id));
+  return plans
+    .filter((plan) => recipeIds.has(plan.recipe_id))
+    .map((plan) => ({ ...plan, kar_id: vesselIds.has(plan.kar_id) ? plan.kar_id : null }));
+}
+
 export async function POST(request: Request) {
   const { supabase, serviceRole } = supabaseServer();
   const {
@@ -534,6 +560,7 @@ export async function POST(request: Request) {
     await insertRows(serviceRole, "kar", rows.kar, user.id, processed);
     await insertRows(serviceRole, "batches", rows.batches, user.id, processed);
     await insertRows(serviceRole, "recipes", rows.recipes, user.id, processed);
+    await insertRows(serviceRole, "planned_brews", await ownPlannedBrews(serviceRole, rows.planned_brews ?? [], user.id), user.id, processed);
     await insertRows(serviceRole, "user_notes", rows.user_notes ?? [], user.id, processed);
     await insertRows(
       serviceRole,

@@ -59,8 +59,13 @@ const topics = [
         links: [{ href: "/inventory", label: "Inventory" }],
       },
       {
+        question: "How do I plan a brew?",
+        answers: ["Open My recipes and choose Plan brew on a recipe. Pick a date and a volume, and a vessel if you like. If you use inventory when creating batches, the ingredients are reserved and you can see what is missing. Choose Start batch on the planned brew when it is time to brew. The free plan includes one planned brew at a time."],
+        links: [{ href: "/my-recipes", label: "My recipes" }, { href: "/calendar", label: "Calendar" }],
+      },
+      {
         question: "How do I track ingredients used in a batch?",
-        answers: ["Enable Use inventory when creating batches in Settings. Add your ingredients to Inventory, then select the items and amounts when creating a batch. Selected amounts are deducted from your stock."],
+        answers: ["Enable Use inventory when creating batches in Settings. Add your ingredients to Inventory, then select the items and amounts when creating a batch. Selected amounts are deducted from your stock. Dry hops for beer are reserved, and deducted when you check them off on the batch."],
         links: [{ href: "/settings#notifications", label: "Settings" }, { href: "/inventory", label: "Inventory" }, { href: "/dashboard", label: "Dashboard" }],
       },
       {

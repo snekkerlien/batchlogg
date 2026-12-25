@@ -22,6 +22,8 @@ const SNAPSHOT_FIELDS = [
   "steps",
   "yeast",
   "yeast_package_count",
+  "yeasts",
+  "brew_process",
   "additives",
   "full_process",
   "notes",

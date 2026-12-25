@@ -12,6 +12,8 @@ import { withOtherRecipeStyle } from "@/lib/recipes/otherRecipe";
 import { getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
 import { validatePublicMentions } from "@/lib/community/mentions";
 import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
+import { brewProcessValue } from "@/lib/recipes/brewProcess";
+import { yeastListColumn } from "@/lib/recipes/yeasts";
 
 // -----------------------------
 // MAIN FUNCTION
@@ -75,8 +77,8 @@ export async function createRecipe(formData: FormData) {
   const fgRaw = formData.get("fg") as string | null;
   const volumeRaw = formData.get("volume") as string | null;
 
-  const og = ogRaw ? parseFloat(ogRaw) : null;
-  const fg = fgRaw ? parseFloat(fgRaw) : null;
+  const og = ogRaw ? parseFloat(ogRaw.replace(",", ".")) : null;
+  const fg = fgRaw ? parseFloat(fgRaw.replace(",", ".")) : null;
   const volume = volumeRaw ? parseFloat(volumeRaw) : null;
 
   // ⭐ Automatic ABV
@@ -299,6 +301,8 @@ export async function createRecipe(formData: FormData) {
     };
   }
 
+  const brewProcess = type === "Beer" && beerSubtype === "all_grain" ? brewProcessValue(formData.get("brew_process_json")) : null;
+
   const { error } = await supabase.from("recipes").insert({
     user_id,
     type,
@@ -331,6 +335,8 @@ export async function createRecipe(formData: FormData) {
 
     yeast,
     yeast_package_count,
+    ...yeastListColumn(yeast, formData.get("yeasts_json")),
+    ...(brewProcess ? { brew_process: brewProcess } : {}),
     additives,
     full_process,
     notes,

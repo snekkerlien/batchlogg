@@ -1,6 +1,9 @@
 "use server";
 
-import { coldCrashPlanError } from "@/lib/brewing/coldCrash";
+import { currentVolume, parseTransferredVolume } from "@/lib/brewing/batchVolume";
+import { parseDryHops } from "@/lib/brewing/dryHopSchedule";
+import { availableStock, updateDryHopStock, type DryHopStock } from "@/lib/inventory/dryHopStock";
+import { withReservations } from "@/lib/inventory/loadReservations";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -19,6 +22,8 @@ import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { isBeerStyle } from "@/lib/brewing/beerStyles";
 import { isBatchGuideDismissed } from "@/lib/brewing/batchGuide";
 import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
+import { brewProcessValue } from "@/lib/recipes/brewProcess";
+import { yeastListColumn } from "@/lib/recipes/yeasts";
 import { packagingVolumesExceedTotal } from "@/lib/brewing/packagingVolume";
 import { getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
 import { recipeFromBatch } from "@/lib/recipes/fromBatch";
@@ -37,7 +42,7 @@ import { removePictureFiles } from "@/lib/brewcam/pictureFiles";
 // ---------------------------------------------------------
 
 type Fruit = { name: string; amount: string; unit: string };
-type Malt = { name: string; amount: string; unit: string; ebc: string };
+type Malt = { name: string; amount: string; unit: string; ebc: string; extract?: string };
 type Hop = {
   name: string;
   amount: string;
@@ -130,6 +135,8 @@ export async function createBatch(formData: FormData) {
       "steps",
       "yeast",
       "yeast_package_count",
+      "yeasts",
+      "brew_process",
       "additives",
       "full_process",
       "notes",
@@ -152,12 +159,21 @@ export async function createBatch(formData: FormData) {
     recipeSnapshot.source_recipe_id = sourceRecipe.source_recipe_id ?? null;
     recipeSnapshot.recipe_id = sourceRecipe.id;
   }
+  // Set when a planned brew is started. The plan is done once the batch is saved.
+  const plannedBrewValue = formData.get("planned_brew_id");
+  const plannedBrewId =
+    typeof plannedBrewValue === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(plannedBrewValue)
+      ? plannedBrewValue
+      : null;
   const inventoryBypassed =
     formData.get("inventory_bypass") === "true" &&
     sourceRecipeId !== null;
   const useInventory = profile.use_inventory_for_batches === true && !inventoryBypassed;
   let inventoryUsage: unknown[] = [];
   let inventorySelections: Record<string, string> = {};
+  // Dry hops stay in stock until they are checked off on the batch.
+  const dryHopStock: DryHopStock = {};
   if (useInventory) {
     if (formData.get("inventory_load_error") === "true") {
       redirect(
@@ -255,7 +271,7 @@ export async function createBatch(formData: FormData) {
   const name = formData.get("name") as string;
   const volume_l = Number(formData.get("volume_l"));
   const startdato = formData.get("startdato") as string;
-  const og = Number(formData.get("og"));
+  const og = Number(String(formData.get("og") ?? "").replace(",", "."));
   const type = formData.get("type") as string;
   const beerSubtypeRaw = formData.get("beer_subtype");
   const beerSubtype =
@@ -427,6 +443,7 @@ if (
 
 
   const boil_time = (formData.get("boil_time") as string) || "";
+  const brewProcess = type === "Beer" && beerSubtype === "all_grain" ? brewProcessValue(formData.get("brew_process_json")) : null;
 
   const boil_volume_l = Number(formData.get("boil_volume_l") ?? formData.get("volume_l"));
   const manualIBURaw = formData.get("ibu");
@@ -481,10 +498,9 @@ if (type === "Beer" && beerSubtype === "fresh_wort_kit") {
   if (useInventory) {
     let measuredUsage: unknown[];
     try {
-      const rawMeasuredUsage = formData.get("batch_measured_usage_json");
-      measuredUsage = JSON.parse(
-        typeof rawMeasuredUsage === "string" ? rawMeasuredUsage : "[]"
-      );
+      // Every yeast has its own field.
+      measuredUsage = formData.getAll("batch_measured_usage_json")
+        .flatMap((usage) => JSON.parse(typeof usage === "string" ? usage : "[]"));
     } catch {
       throw new Error("Invalid measured ingredient usage.");
     }
@@ -551,7 +567,7 @@ if (type === "Beer" && beerSubtype === "fresh_wort_kit") {
 
     const { data: inventoryItems, error: inventoryError } = await supabase
       .from("inventory_items")
-      .select("id, name, unit, category, subcategory, alpha_acid, ebc, hop_year")
+      .select("id, name, amount, unit, category, subcategory, alpha_acid, ebc, hop_year")
       .eq("user_id", userId);
     if (inventoryError) {
       throw new Error(`Could not load inventory items: ${inventoryError.message}`);
@@ -711,6 +727,7 @@ if (type === "Beer" && beerSubtype === "fresh_wort_kit") {
     }
 
     const autoUsage = new Map<string, number>();
+    const reservedUsage = new Map<string, number>();
     const matchedBySelectionKey = new Map<string, { alpha_acid?: number | null; ebc?: number | null; hop_year?: number | null }>();
     for (const ingredient of ingredientUses) {
       const selectedItemId = inventorySelections[ingredient.selectionKey];
@@ -794,7 +811,19 @@ if (type === "Beer" && beerSubtype === "fresh_wort_kit") {
           )}`
         );
       }
-      autoUsage.set(item.id, (autoUsage.get(item.id) ?? 0) + convertedAmount);
+      // Only beer has the checklist, so the others use their dry hops at the start.
+      const dryHopIndex = type === "Beer" && ingredient.selectionKey.startsWith("dryhop:")
+        ? Number(ingredient.selectionKey.slice("dryhop:".length))
+        : null;
+      const dryHop = dryHopIndex === null
+        ? undefined
+        : parseDryHops(type, resolvedDryHops.slice(0, dryHopIndex + 1)).at(-1);
+      if (dryHop) {
+        dryHopStock[dryHop.key] = { itemId: item.id };
+        reservedUsage.set(item.id, (reservedUsage.get(item.id) ?? 0) + convertedAmount);
+      } else {
+        autoUsage.set(item.id, (autoUsage.get(item.id) ?? 0) + convertedAmount);
+      }
       matchedBySelectionKey.set(ingredient.selectionKey, item);
     }
 
@@ -880,12 +909,28 @@ if (type === "Beer" && beerSubtype === "fresh_wort_kit") {
       ...manualUsage,
     ];
 
-    if (combinedUsage.length === 0) {
+    if (combinedUsage.length === 0 && reservedUsage.size === 0) {
       redirect(
         `/kar/${karId}?inventory_error=${encodeURIComponent(
           "No inventory items were matched to this batch. Check that ingredient names match your inventory, or add the items in the inventory usage section."
         )}`
       );
+    }
+    const neededAmounts = new Map(reservedUsage);
+    for (const entry of combinedUsage) {
+      const { inventory_item_id: itemId, amount } = entry as { inventory_item_id: string; amount: string };
+      neededAmounts.set(itemId, (neededAmounts.get(itemId) ?? 0) + Number(amount));
+    }
+    for (const item of await withReservations(supabase, userId, inventoryItems ?? [], plannedBrewId)) {
+      const needed = neededAmounts.get(item.id) ?? 0;
+      const available = availableStock(item);
+      if (needed > available + 1e-6) {
+        redirect(
+          `/kar/${karId}?inventory_error=${encodeURIComponent(
+            `${item.name} needs ${needed} ${item.unit}, but only ${available} ${item.unit} is available.`
+          )}`
+        );
+      }
     }
     inventoryUsage = combinedUsage;
   }
@@ -1096,6 +1141,8 @@ ${notes}
       base_liquid_amount,
       yeast,
       yeast_package_count,
+      ...yeastListColumn(yeast, formData.get("yeasts_json")),
+      ...(brewProcess ? { brew_process: brewProcess } : {}),
       additives,
       full_process,
       notes,
@@ -1126,7 +1173,9 @@ ${notes}
     };
 
   let batch: any;
-  if (useInventory && lifecycleSchemaAvailable) {
+  // Without anything to subtract now, such as a kit with only dry hops in stock, it is a normal insert.
+  const subtractsStock = useInventory && lifecycleSchemaAvailable && inventoryUsage.length > 0;
+  if (subtractsStock) {
     const { data, error } = await supabase.rpc("create_batch_with_inventory", {
       p_batch: batchPayload,
       p_inventory_usage: inventoryUsage,
@@ -1200,7 +1249,26 @@ ${notes}
     throw new Error(`Could not save the initial SG reading: ${sgError.message}`);
   }
 
-  if (!useInventory) {
+  if (plannedBrewId) {
+    const { error } = await serviceRole
+      .from("planned_brews")
+      .delete()
+      .eq("id", plannedBrewId)
+      .eq("user_id", userId);
+    if (error) console.error("Batch was created, but its planned brew could not be removed", error);
+  }
+
+  let dryHopStockError = false;
+  if (useInventory) {
+    const { error } = await serviceRole
+      .from("batches")
+      .update({ dry_hop_stock: dryHopStock })
+      .eq("id", batch.id);
+    if (error) console.error("Batch was created, but its dry hops could not be reserved", error);
+    dryHopStockError = Boolean(error) && Object.keys(dryHopStock).length > 0;
+  }
+
+  if (!subtractsStock) {
     if (vessel.user_id === userId) {
       const { error: vesselUpdateError } = await supabase
         .from("kar")
@@ -1213,6 +1281,11 @@ ${notes}
   }
 
   revalidatePath(`/kar/${karId}`);
+  if (dryHopStockError) {
+    redirect(`/kar/${karId}?inventory_error=${encodeURIComponent(
+      "The batch was started, but its dry hops could not be reserved. Update your inventory yourself when you add them."
+    )}`);
+  }
   const brewDayId = formData.get("brew_day_id");
   if (
     typeof brewDayId === "string" &&
@@ -1348,13 +1421,15 @@ export async function moveToSecondary(formData: FormData) {
 
   const { data: batch, error: batchError } = await supabase
     .from("batches")
-    .select("id")
+    .select("id, volume_l")
     .eq("id", batchId)
     .eq("aktivt_kar", karId)
     .eq("status", "Aktiv")
     .maybeSingle();
   if (batchError) throw new Error(`Could not verify batch: ${batchError.message}`);
   if (!batch) throw new Error("Batch not found or access denied");
+  const volume = parseTransferredVolume(formData.get("secondary_volume_l"), currentVolume(batch));
+  if (volume === undefined) throw new Error("The transferred volume cannot be more than the batch volume.");
 
   const { error: updateError } = await supabase
     .from("batches")
@@ -1363,6 +1438,7 @@ export async function moveToSecondary(formData: FormData) {
       secondary_startdate: new Date().toISOString(),
       secondary_additions: additions,
       secondary_notes: notes,
+      ...(volume === null ? {} : { secondary_volume_l: volume }),
     })
     .eq("id", batchId)
     .eq("aktivt_kar", karId);
@@ -1391,21 +1467,6 @@ export async function moveToSecondary(formData: FormData) {
   redirect(`/kar/${karId}${guideQuery}`);
 }
 
-function readColdCrashPlan(formData: FormData) {
-  const temperature = String(formData.get("cold_crash_temperature") ?? "").trim();
-  const plan = {
-    startDate: formData.has("cold_crash_follows_dry_hops")
-      ? null
-      : String(formData.get("cold_crash_startdate") ?? ""),
-    days: Number(formData.get("cold_crash_days")),
-    temperature: temperature ? Number(temperature) : null,
-    doneDate: null,
-  };
-  const planError = coldCrashPlanError(plan);
-  if (planError) throw new Error(planError);
-  return plan;
-}
-
 export async function rackToConditioning(formData: FormData) {
   const { supabase, serviceRole } = supabaseServer();
 
@@ -1427,10 +1488,6 @@ export async function rackToConditioning(formData: FormData) {
   ) {
     throw new Error("Enter a valid conditioning start date");
   }
-  // Only sent when the form shows the cold crash fields.
-  const coldCrashChanges = formData.has("cold_crash_form")
-    ? { cold_crash: formData.has("cold_crash") ? readColdCrashPlan(formData) : null }
-    : {};
   const conditioningStartedAt = new Date(
     calendarDate.getTime() + timezoneOffset * 60_000
   );
@@ -1445,13 +1502,15 @@ export async function rackToConditioning(formData: FormData) {
 
   const { data: batch, error: batchError } = await supabase
     .from("batches")
-    .select("id")
+    .select("id, volume_l, secondary_volume_l")
     .eq("id", batchId)
     .eq("aktivt_kar", karId)
     .in("status", ["Aktiv", "Sekundær", "secondary"])
     .maybeSingle();
   if (batchError) throw new Error(`Could not verify batch: ${batchError.message}`);
   if (!batch) throw new Error("Batch not found or access denied");
+  const volume = parseTransferredVolume(formData.get("conditioning_volume_l"), currentVolume(batch));
+  if (volume === undefined) throw new Error("The transferred volume cannot be more than the batch volume.");
 
   const { error: updateError } = await supabase
     .from("batches")
@@ -1459,7 +1518,7 @@ export async function rackToConditioning(formData: FormData) {
       status: "Conditioning",
       conditioning_startdate: conditioningStartedAt.toISOString(),
       conditioning_notes: notes || null,
-      ...coldCrashChanges,
+      ...(volume === null ? {} : { conditioning_volume_l: volume }),
     })
     .eq("id", batchId)
     .eq("aktivt_kar", karId);
@@ -2090,6 +2149,7 @@ function parseMaltRow(row: Record<string, unknown>): Malt {
     amount: formValue(row.amount),
     unit: formValue(row.unit) || "kg",
     ebc: formValue(row.ebc),
+    extract: formValue(row.extract),
   };
 }
 
@@ -2183,7 +2243,7 @@ export async function updateBatch(formData: FormData) {
 
   const name = formData.get("name");
   const volume_l = Number(formData.get("volume_l"));
-  const og = Number(formData.get("og"));
+  const og = Number(String(formData.get("og") ?? "").replace(",", "."));
   const startdato = formData.get("startdato");
 
   if (!user) throw new Error("Authentication required");
@@ -2205,7 +2265,9 @@ export async function updateBatch(formData: FormData) {
 
   const { data: batch, error: batchLookupError } = await supabase
     .from("batches")
-    .select("id, user_id, type, fg, dry_hops, og")
+    .select(
+      "id, user_id, type, fg, dry_hops, og, dry_hops_added, dry_hop_stock, volume_l, secondary_volume_l, conditioning_volume_l"
+    )
     .eq("id", batchId)
     .eq("aktivt_kar", karId)
     .maybeSingle();
@@ -2215,9 +2277,22 @@ export async function updateBatch(formData: FormData) {
   if (!batch) throw new Error("Batch not found or access denied");
 
   const typeUpdates: Record<string, unknown> = {};
+  // Only sent for the stages the batch has been through. Empty means that it was not measured.
+  let volumeBefore = volume_l;
+  for (const field of ["secondary_volume_l", "conditioning_volume_l"] as const) {
+    const volume = formData.has(field)
+      ? parseTransferredVolume(formData.get(field), volumeBefore)
+      : batch[field] === null ? null : Number(batch[field]);
+    if (volume === undefined || (volume !== null && volume > volumeBefore)) {
+      throw new Error("The transferred volume cannot be more than the batch volume.");
+    }
+    if (formData.has(field)) typeUpdates[field] = volume;
+    if (volume !== null) volumeBefore = volume;
+  }
   typeUpdates.yeast_package_count = parseYeastPackageCount(
     formData.get("yeast_package_count")
   );
+  Object.assign(typeUpdates, yeastListColumn(formData.get("yeast"), formData.get("yeasts_json")));
 
   if (batch.type === "Beer" || batch.type === "Braggot") {
     const malts = parseJsonArray(formData, "malts_json", parseMaltRow);
@@ -2288,7 +2363,20 @@ export async function updateBatch(formData: FormData) {
 
     typeUpdates.malts = normalizedMalts;
     typeUpdates.hops = normalizedHops;
-    if (formData.has("dry_hops_json")) typeUpdates.dry_hops = normalizedDryHops;
+    if (formData.has("dry_hops_json")) {
+      typeUpdates.dry_hops = normalizedDryHops;
+      if (batch.type === "Beer") {
+        const { data: hopItems, error: hopItemsError } = batch.dry_hop_stock
+          ? await serviceRole
+              .from("inventory_items")
+              .select("id, name, unit, category")
+              .eq("user_id", batch.user_id)
+              .eq("category", "hops")
+          : { data: [], error: null };
+        if (hopItemsError) throw new Error(`Could not load inventory items: ${hopItemsError.message}`);
+        Object.assign(typeUpdates, updateDryHopStock(batch, normalizedDryHops, hopItems ?? []));
+      }
+    }
 
     let boilVolume = volume_l;
     if (batch.type === "Beer") {
@@ -2318,9 +2406,11 @@ export async function updateBatch(formData: FormData) {
         }
         typeUpdates.boil_volume_l = boilVolume;
         typeUpdates.boil_time = Number(formData.get("boil_time")) || null;
+        if (formData.has("brew_process_json")) typeUpdates.brew_process = brewProcessValue(formData.get("brew_process_json"));
         typeUpdates.malts = normalizedMalts;
         typeUpdates.hops = normalizedHops;
       } else {
+        typeUpdates.brew_process = null;
         typeUpdates.boil_volume_l = null;
         typeUpdates.boil_time = null;
         typeUpdates.malts = [];

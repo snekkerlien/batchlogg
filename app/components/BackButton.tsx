@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { showNavigationProgress } from "@/app/components/NavigationProgress";
 import { useAuthContext } from "@/app/providers/AuthProvider";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -19,6 +20,7 @@ export default function BackButton({ href }: { href?: string } = {}) {
         type="button"
         aria-label={label}
         onClick={() => {
+          showNavigationProgress();
           if (href) {
             router.push(href);
           } else if (window.history.length > 1) {

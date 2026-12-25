@@ -1,3 +1,5 @@
+import { readYeasts } from "@/lib/recipes/yeasts";
+
 export type BrewingInsightBatch = {
   id: string;
   name: string | null;
@@ -8,6 +10,7 @@ export type BrewingInsightBatch = {
   recipe_id?: string | null;
   recipe_snapshot?: unknown;
   yeast?: unknown;
+  yeasts?: unknown;
   malts?: unknown;
   hops?: unknown;
   dry_hops?: unknown;
@@ -110,7 +113,7 @@ export function calculateBrewingInsights(
 
   for (const batch of batches) {
     countByName(types, normalizedName(batch.type) ?? "Other");
-    countByName(yeasts, batch.yeast);
+    for (const yeast of readYeasts(batch)) countByName(yeasts, yeast.name);
 
     const batchIngredients = new Set([
       ...ingredientNames(batch.malts),

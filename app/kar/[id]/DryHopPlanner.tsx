@@ -11,6 +11,7 @@ import {
   parseDryHops,
 } from "@/lib/brewing/dryHopSchedule";
 import { DEFAULT_COLD_CRASH_DAYS, resolveColdCrash } from "@/lib/brewing/coldCrash";
+import { parseDryHopStock, type DryHopStock } from "@/lib/inventory/dryHopStock";
 import { translateBatchError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { ColdCrashCheckbox, useColdCrash, type ColdCrashChanges } from "./ColdCrash";
@@ -20,6 +21,7 @@ const dayLabelClass = "text-xs font-medium uppercase tracking-wide text-white/50
 type DryHopChanges = {
   dry_hop_startdate?: string | null;
   dry_hops_added?: Record<string, string>;
+  dry_hop_stock?: DryHopStock | null;
 };
 
 type Props = {
@@ -30,6 +32,7 @@ type Props = {
     dry_hops?: unknown;
     dry_hop_startdate?: string | null;
     dry_hops_added?: unknown;
+    dry_hop_stock?: unknown;
     cold_crash?: unknown;
   };
   ownsBatch: boolean;
@@ -50,7 +53,6 @@ export default function DryHopPlanner({ batch, ownsBatch, showColdCrash, onChang
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const coldCrash = useColdCrash(batch.id, onChange);
-
   useEffect(() => {
     setStartDate(saved);
     setError("");
@@ -62,6 +64,7 @@ export default function DryHopPlanner({ batch, ownsBatch, showColdCrash, onChang
   // Without a start date only the order matters, so any date will do.
   const schedule = buildDryHopSchedule(hops, hasDate ? startDate : "2000-01-01");
   const added = parseAddedDryHops(batch.dry_hops_added);
+  const stock = parseDryHopStock(batch.dry_hop_stock) ?? {};
   const addedCount = hops.filter((hop) => added[hop.key]).length;
 
   const crash = resolveColdCrash({
@@ -134,6 +137,11 @@ export default function DryHopPlanner({ batch, ownsBatch, showColdCrash, onChang
       <p className="mt-3 text-sm leading-5 text-white/60">
         {t("Choose when to add the first dry hops and check off each hop as you add it. The hops with the longest contact time go in first, and the rest are timed so they all finish on the same day.")}
       </p>
+      {ownsBatch && hops.some((hop) => stock[hop.key]) && (
+        <p className="mt-2 text-sm leading-5 text-white/60">
+          {t("The dry hops are reserved in your inventory. They are subtracted when you check them off.")}
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border border-white/10 bg-black/20 p-3 sm:p-4">
         <label className="flex w-full min-w-0 flex-col gap-2 sm:w-auto">
           <span className="text-xs font-medium uppercase tracking-wide text-white/50">
@@ -182,6 +190,7 @@ export default function DryHopPlanner({ batch, ownsBatch, showColdCrash, onChang
             <ul className="mt-2 space-y-2">
               {day.hops.map((hop) => {
                 const addedAt = added[hop.key];
+                const reserved = stock[hop.key];
                 return (
                   <li key={hop.key}>
                     <label
@@ -227,15 +236,20 @@ export default function DryHopPlanner({ batch, ownsBatch, showColdCrash, onChang
                             ? t("Contact time not specified")
                             : `${hop.contactDays} ${t("days contact")}`}
                         </span>
+                        {reserved && !addedAt && (
+                          <span className="mt-0.5 block text-sm text-white/60">{t("Reserved in inventory")}</span>
+                        )}
                         {addedAt && (
                           <span className="mt-0.5 block text-sm text-green-300">
                             {t("Added {date}").replace("{date}", formatDate(localDateKey(addedAt)))}
+                            {reserved?.used !== undefined &&
+                              ` · ${t("{amount} taken from inventory").replace("{amount}", `${reserved.used} ${reserved.unit ?? ""}`.trim())}`}
                           </span>
                         )}
                       </span>
                       {hop.amount !== null && (
                         <span className={`shrink-0 font-semibold ${addedAt ? "text-white/50" : "text-white"}`}>
-                          <Qty kind="g" value={hop.amount} maxDecimals={0} />
+                          <Qty kind="g" value={hop.amount} />
                         </span>
                       )}
                     </label>

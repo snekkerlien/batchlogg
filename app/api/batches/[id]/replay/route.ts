@@ -5,6 +5,7 @@ import { type ReplayBatch, type ReplayData, thinRows } from "@/lib/brewing/repla
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 import { isUuid } from "@/lib/connect/readings";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { loadLabelUrls, loadRecipeLabelUrl } from "@/lib/taproom/tapList";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,21 +78,24 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   try {
     const { data: row, error } = await serviceRole
       .from("batches")
-      .select(`name, user_id, ${BATCH_COLUMNS}`)
+      .select(`name, user_id, recipe_id, ${BATCH_COLUMNS}`)
       .eq("id", params.id)
       .single();
     if (error) throw error;
-    const { name, user_id: ownerId, ...fields } = row as unknown as ReplayBatch & { name: string | null; user_id: string };
+    const { name, user_id: ownerId, recipe_id: ownRecipeId, ...fields } = row as unknown as ReplayBatch & {
+      name: string | null; user_id: string; recipe_id: string | null;
+    };
     const isOwner = ownerId === user.id;
 
     // A portion of a split batch shares its history with the batch it came from.
     const portions: Portion[] = [{ id: params.id, until: null }];
     let parentId = fields.split_parent_batch_id;
     let until = fields.created_at;
+    let recipeId = ownRecipeId;
     while (parentId && portions.length <= MAX_SPLITS && !portions.some(({ id }) => id === parentId)) {
       const { data: parent, error: parentError } = await serviceRole
         .from("batches")
-        .select("created_at, split_at, split_parent_batch_id")
+        .select("created_at, split_at, split_parent_batch_id, recipe_id")
         .eq("id", parentId)
         .eq("user_id", ownerId)
         .maybeSingle();
@@ -101,6 +105,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       portions.push({ id: parentId, until: splitAt < until ? splitAt : until });
       until = parent.created_at;
       parentId = parent.split_parent_batch_id;
+      recipeId ??= parent.recipe_id;
     }
 
     type NoteRow = { id: string; note: string | null; image_url: string | null; created_at: string };
@@ -109,7 +114,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     type SharedRow = { id: string; activity_type: string; content: string; created_at: string };
     type EntryRow = { id: string; entry_type: string; notes: string | null; occurred_at: string };
     type TastingRow = { id: string; notes: string | null; tasted_at: string };
-    const [canViewGraph, ownerHasPremium, readings, temperatures, notes, shared, conditioning, tastings, timelapses] =
+    const [canViewGraph, ownerHasPremium, readings, temperatures, notes, shared, conditioning, tastings, timelapses, labelUrls] =
       await Promise.all([
         hasPremiumAccess(serviceRole, user.id),
         hasPremiumAccess(serviceRole, ownerId),
@@ -123,8 +128,13 @@ export async function GET(_request: Request, { params }: { params: { id: string 
           ? loadRows<TastingRow>(serviceRole, "batch_aging_tastings", "id, notes, tasted_at", [portions[0]], { time: "tasted_at" })
           : [],
         serviceRole.from("brewcam_timelapses").select("batch_id").in("batch_id", portions.map(({ id }) => id)),
+        loadLabelUrls(serviceRole, portions.map(({ id }) => id)),
       ]);
     if (timelapses.error) throw timelapses.error;
+    const labelledPortion = portions.find(({ id }) => labelUrls[id]);
+    const labelUrl = labelledPortion
+      ? labelUrls[labelledPortion.id]
+      : recipeId ? await loadRecipeLabelUrl(serviceRole, recipeId, ownerId) : null;
 
     // Splitting can copy readings to the portions, so the same reading is only used once.
     const seen = new Set<string>();
@@ -185,6 +195,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       data,
       canViewGraph,
       isOwner,
+      labelUrl,
       timelapses: portions.filter(({ id }) => timelapses.data.some((row) => row.batch_id === id)),
     });
   } catch (error) {

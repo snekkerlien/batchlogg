@@ -4,6 +4,8 @@ import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabaseBrowser } from "../../lib/supabase/supabaseBrowser";
+import { availableStock } from "@/lib/inventory/dryHopStock";
+import { withReservations } from "@/lib/inventory/loadReservations";
 import { inParts, loadAllRows } from "@/lib/supabase/loadAllRows";
 import { loadProfile } from "@/lib/auth/ownProfile";
 import { recallPage, rememberPage } from "@/lib/pageMemory";
@@ -18,11 +20,19 @@ import VisibilitySwitch from "../components/VisibilitySwitch";
 import RecipeFilters, { type RecipeSort } from "./RecipeFilters";
 import RecipesGuide from "./RecipesGuide";
 import RecipeImport from "./RecipeImport";
+import PlanBrewDialog from "./PlanBrewDialog";
+import PlannedBrews from "./PlannedBrews";
+import { usePlannedBrews } from "./usePlannedBrews";
 import RecipeLabelPreview from "./RecipeLabelPreview";
 import RecipeAdditiveFields from "./new/RecipeAdditiveFields";
 import RecipeSecondaryFields from "./new/RecipeSecondaryFields";
 import RecipePresentation, { RecipeBadges } from "@/app/components/RecipePresentation";
-import YeastPackageCountField from "@/app/components/YeastPackageCountField";
+import BrewProcessFields from "@/app/components/BrewProcessFields";
+import GravityField, { useRecipeGravity } from "@/app/components/GravityField";
+import { GuessedExtractNote, MaltExtractInput } from "@/app/components/MaltExtract";
+import { renameMalt } from "@/lib/brewing/rememberedExtract";
+import { useRememberedExtracts } from "@/lib/brewing/useRememberedExtracts";
+import YeastFields from "@/app/components/YeastFields";
 import BeerColorGlass from "@/app/components/BeerColorGlass";
 import BeerStyleSelect from "@/app/components/BeerStyleSelect";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
@@ -30,6 +40,7 @@ import ConfirmDialog from "@/app/components/ConfirmDialog";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { formatQuantity } from "@/lib/units";
 import { translateRecipeError } from "@/lib/i18n/apiErrors";
 import {
   getOtherRecipeIngredients,
@@ -40,6 +51,8 @@ import {
   type InventoryItem,
 } from "@/lib/inventory/recipeInventory";
 import { FREE_RECIPE_LIMIT } from "@/lib/recipes/constants";
+import { scaleRecipe } from "@/lib/recipes/scaleRecipe";
+import type { PlannedBrew } from "@/lib/brewing/plannedBrews";
 
 
 
@@ -54,6 +67,7 @@ type Malt = {
   amount: string;
   unit: string;
   ebc: string;
+  extract: string;
 };
 
 type Hop = {
@@ -75,7 +89,7 @@ type DryHop = {
 };
 
 const RECIPE_COLUMNS =
-  "id, user_id, batch_id, name, og, fg, abv, volume, notes, is_public, copyright_free, created_at, notes_log, had_secondary, secondary_additions, secondary_notes, type, honey_type, honey_amount, fruits, juice_type, sugar_amount, malts, hops, boil_time, steps, additives, full_process, yeast, yeast_package_count, ingredients, ibu, ebc, boil_volume, malt_warnings, dry_hops, source_recipe_id";
+  "id, user_id, batch_id, name, og, fg, abv, volume, notes, is_public, copyright_free, created_at, notes_log, had_secondary, secondary_additions, secondary_notes, type, honey_type, honey_amount, fruits, juice_type, sugar_amount, malts, hops, boil_time, steps, additives, full_process, yeast, yeast_package_count, yeasts, brew_process, ingredients, ibu, ebc, boil_volume, malt_warnings, dry_hops, source_recipe_id";
 
 const batchFormRoutes: Record<string, string> = {
   beer: "beer",
@@ -91,10 +105,10 @@ const batchFormRoutes: Record<string, string> = {
 export default function RecipesPage() {
   const router = useRouter();
   const { t, language } = useTranslation();
-  const { label } = useUnits();
+  const { label, system } = useUnits();
   const { user: account } = useAuthContext();
   const [remembered] = useState(() =>
-    recallPage<{ recipes: any[]; isPremium: boolean; emptyVessels: { id: string; nummer: number }[] }>(account?.id, "my-recipes")
+    recallPage<{ recipes: any[]; isPremium: boolean; emptyVessels: { id: string; nummer: number }[]; vessels: { id: string; nummer: number }[] }>(account?.id, "my-recipes")
   );
   const [loading, setLoading] = useState(!remembered);
   const [loadError, setLoadError] = useState("");
@@ -104,6 +118,9 @@ export default function RecipesPage() {
   const [planLoaded, setPlanLoaded] = useState(Boolean(remembered));
   const [limitNotice, setLimitNotice] = useState(false);
   const [emptyVessels, setEmptyVessels] = useState<{ id: string; nummer: number }[]>(remembered?.emptyVessels ?? []);
+  const [vessels, setVessels] = useState<{ id: string; nummer: number }[]>(remembered?.vessels ?? []);
+  const planned = usePlannedBrews(account?.id);
+  const [planDialog, setPlanDialog] = useState<{ recipe: NonNullable<PlannedBrew["recipe"]>; plan: PlannedBrew | null } | null>(null);
   const [vesselsLoaded, setVesselsLoaded] = useState(Boolean(remembered));
   const [startRecipeId, setStartRecipeId] = useState<string | null>(null);
   const [selectedVesselId, setSelectedVesselId] = useState("");
@@ -111,6 +128,7 @@ export default function RecipesPage() {
   const [batchInventoryDialog, setBatchInventoryDialog] = useState<{
     recipe: Record<string, unknown>;
     vesselId: string;
+    planId?: string;
     issues?: string[];
     error?: string;
   } | null>(null);
@@ -135,6 +153,9 @@ export default function RecipesPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editFruits, setEditFruits] = useState<Fruit[]>([]);
   const [editMalts, setEditMalts] = useState<Malt[]>([]);
+  const [editVolume, setEditVolume] = useState("");
+  const rememberedExtracts = useRememberedExtracts();
+  const editGravity = useRecipeGravity(editRecipe?.type === "Beer" && editBeerSubtype === "all_grain" ? editMalts : null, editVolume);
   const [editHops, setEditHops] = useState<Hop[]>([]);
   const [editDryHops, setEditDryHops] = useState<DryHop[]>([]);
   const editDialogRef = useRef<HTMLDivElement>(null);
@@ -248,6 +269,7 @@ export default function RecipesPage() {
         (vessel) => !occupiedVesselIds.has(vessel.id)
       );
       setEmptyVessels(availableVessels);
+      setVessels(numberedVessels);
       setVesselsLoaded(true);
       setRecipes(recipesWithNotes);
       const searchParams = new URLSearchParams(window.location.search);
@@ -279,8 +301,8 @@ export default function RecipesPage() {
 
   useEffect(() => {
     if (loading || loadError || !planLoaded || !vesselsLoaded) return;
-    rememberPage(account?.id, "my-recipes", { recipes, isPremium, emptyVessels });
-  }, [loading, loadError, planLoaded, vesselsLoaded, account?.id, recipes, isPremium, emptyVessels]);
+    rememberPage(account?.id, "my-recipes", { recipes, isPremium, emptyVessels, vessels });
+  }, [loading, loadError, planLoaded, vesselsLoaded, account?.id, recipes, isPremium, emptyVessels, vessels]);
 
   const recipeLimitReached =
     planLoaded && !isPremium && recipes.length >= FREE_RECIPE_LIMIT;
@@ -301,6 +323,7 @@ export default function RecipesPage() {
   function openRecipeBatch(
     recipe: Record<string, unknown>,
     vesselId: string,
+    planId?: string,
     skipInventory = false
   ) {
     const routeType = batchFormRoutes[String(recipe.type ?? "").toLowerCase()];
@@ -309,16 +332,18 @@ export default function RecipesPage() {
     const searchParams = new URLSearchParams({
       recipe: String(recipe.id),
     });
+    if (planId) searchParams.set("plan", planId);
     if (skipInventory) searchParams.set("skip_inventory", "true");
     router.push(
       `/kar/${vesselId}/new/${routeType}?${searchParams.toString()}`
     );
   }
 
-  async function continueWithRecipe(recipe: Record<string, unknown>) {
-    const vesselId = selectedVesselId;
+  async function continueWithRecipe(savedRecipe: Record<string, unknown>, vesselId: string, plan?: PlannedBrew) {
     if (!vesselId || startingRecipeId) return;
+    const recipe = plan ? scaleRecipe(savedRecipe, Number(plan.volume_l)) : savedRecipe;
     setStartingRecipeId(String(recipe.id));
+    setRecipeStartErrors((previous) => ({ ...previous, [String(recipe.id)]: "" }));
 
     try {
       const {
@@ -336,7 +361,7 @@ export default function RecipesPage() {
       if (profileError) throw profileError;
 
       if (profile?.use_inventory_for_batches !== true) {
-        openRecipeBatch(recipe, vesselId);
+        openRecipeBatch(recipe, vesselId, plan?.id);
         return;
       }
 
@@ -350,20 +375,20 @@ export default function RecipesPage() {
           .range(from, to)
       );
 
-      const items: InventoryItem[] = inventory
+      const items: InventoryItem[] = (await withReservations(supabaseBrowser, user.id, inventory, plan?.id))
         .filter((item) => !/\bwater\b/i.test(item.name))
         .map((item) => ({
           ...item,
-          amount: Number(item.amount),
+          amount: availableStock(item),
           minimum_amount: Number(item.minimum_amount ?? 0),
         }));
       const issues = getSavedRecipeInventoryIssues(recipe, items, false, true);
       if (issues.length > 0) {
-        setBatchInventoryDialog({ recipe, vesselId, issues });
+        setBatchInventoryDialog({ recipe, vesselId, planId: plan?.id, issues });
         return;
       }
 
-      openRecipeBatch(recipe, vesselId);
+      openRecipeBatch(recipe, vesselId, plan?.id);
     } catch (error) {
       console.error("Could not check recipe ingredients against inventory", error);
       setRecipeStartErrors((previous) => ({
@@ -489,6 +514,8 @@ export default function RecipesPage() {
   function openRecipeEditor(recipe: any) {
     setEditRecipe(recipe);
     setEditError(null);
+    setEditVolume(String(recipe.volume ?? ""));
+    editGravity.load(recipe.type === "Beer" && (recipe.ingredients?.beer_subtype ?? "all_grain") === "all_grain" ? recipe : { ...recipe, malts: null });
     setEditBeerSubtype(
       recipe.type === "Beer"
         ? recipe.ingredients?.beer_subtype ?? "all_grain"
@@ -506,6 +533,7 @@ export default function RecipesPage() {
         amount: malt.amount ?? "",
         unit: malt.unit ?? "kg",
         ebc: malt.ebc == null ? "" : String(malt.ebc),
+        extract: malt.extract == null ? "" : String(malt.extract),
       }))
     );
     setEditHops(
@@ -565,12 +593,14 @@ function removeFruit(index: number) {
 }
 
 function addMalt() {
-  setEditMalts([...editMalts, { name: "", amount: "", unit: "kg", ebc: "" }]);
+  setEditMalts([...editMalts, { name: "", amount: "", unit: "kg", ebc: "", extract: "" }]);
 }
 
 function updateMalt(index: number, key: keyof Malt, value: string) {
   const updated = [...editMalts];
-  updated[index][key] = value;
+  updated[index] = key === "name" && editRecipe?.type === "Beer"
+    ? renameMalt(editMalts[index], value, rememberedExtracts)
+    : { ...editMalts[index], [key]: value };
   setEditMalts(updated);
 }
 
@@ -701,6 +731,17 @@ function removeDryHop(index: number) {
             {recipes.length} {t("of")} {FREE_RECIPE_LIMIT} {t("free recipes used")}
           </p>
         )}
+        {planDialog && (
+          <PlanBrewDialog
+            recipe={planDialog.recipe}
+            plan={planDialog.plan}
+            plans={planned.plans}
+            items={planned.items}
+            vessels={vessels}
+            onSaved={planned.reload}
+            onClose={() => setPlanDialog(null)}
+          />
+        )}
         {/* NEW RECIPE BUTTON */}
         <div className="flex justify-center mb-6">
           <button
@@ -725,6 +766,24 @@ function removeDryHop(index: number) {
             ]);
           }}
         />
+
+        <div className={openEdit ? "hidden" : undefined}>
+          <PlannedBrews
+            plans={planned.plans}
+            stock={planned.stock}
+            vessels={vessels}
+            emptyVessels={emptyVessels}
+            isPremium={isPremium}
+            startingRecipeId={startingRecipeId}
+            startErrors={recipeStartErrors}
+            onStart={(plan, vesselId) => plan.recipe && void continueWithRecipe(plan.recipe, vesselId, plan)}
+            onChange={(plan) => plan.recipe && setPlanDialog({ recipe: plan.recipe, plan })}
+            onDeleted={planned.reload}
+          />
+          {planned.failed && (
+            <p role="alert" className="mb-4 text-center text-sm text-amber-200">{t("Your planned brews could not be loaded. Please try again.")}</p>
+          )}
+        </div>
 
         {/* FILTER BAR */}
         <RecipeFilters
@@ -765,6 +824,8 @@ function removeDryHop(index: number) {
               const ibu = r.ibu ? Number(r.ibu).toFixed(0) : "—";
               const ebc = Number(r.ebc);
               const volume = r.volume ?? "—";
+              // Plans are sorted by date, so this is the next one.
+              const recipePlan = planned.plans.find((plan) => plan.recipe_id === r.id);
               const recipeCategory =
                 r.type === "Beer" && typeof r.ingredients?.beer_style === "string" &&
                 r.ingredients.beer_style.trim()
@@ -867,6 +928,13 @@ function removeDryHop(index: number) {
     className="rounded-lg border border-green-500 bg-green-700 px-3 py-2 text-sm font-semibold hover:bg-green-600"
   >
     {t("Start a batch")}
+  </button>
+  <button
+    type="button"
+    onClick={() => setPlanDialog({ recipe: r, plan: null })}
+    className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20"
+  >
+    {t("Plan brew")}
   </button>
 </div>
 
@@ -1009,6 +1077,13 @@ function removeDryHop(index: number) {
                       className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-4"
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {startRecipeId === r.id && recipePlan && (
+                        <p className="w-full text-sm text-white/70">
+                          {t("This starts the brew you planned for {date}, with {volume}.")
+                            .replace("{date}", new Date(`${recipePlan.planned_date}T12:00:00`).toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short" }))
+                            .replace("{volume}", formatQuantity("volume", recipePlan.volume_l, system) ?? "")}
+                        </p>
+                      )}
                       {startRecipeId === r.id ? (
                         <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row">
                           <select
@@ -1038,7 +1113,7 @@ function removeDryHop(index: number) {
                               startingRecipeId !== null ||
                               !batchFormRoutes[r.type?.toLowerCase()]
                             }
-                            onClick={() => void continueWithRecipe(r)}
+                            onClick={() => void continueWithRecipe(r, selectedVesselId, recipePlan)}
                             className="px-4 py-3 bg-green-700 hover:bg-green-600 border border-green-500 rounded-lg font-semibold disabled:opacity-50"
                           >
                             {startingRecipeId === r.id ? t("Checking inventory...") : t("Continue with recipe")}
@@ -1200,18 +1275,18 @@ function removeDryHop(index: number) {
         <UnitInput
           kind="volume"
           name="volume"
-          defaultValue={String(editRecipe.volume ?? "")}
+          value={editVolume}
+          onValueChange={setEditVolume}
           required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"}
           className="p-3 rounded bg-black/40 border border-white/20"
         />
 
         <label className="font-semibold">OG</label>
-        <input
+        <GravityField
           name="og"
-          type="text"
-          defaultValue={editRecipe.og}
+          {...editGravity.og}
           required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"}
-          className="p-3 rounded bg-black/40 border border-white/20"
+          className="w-full p-3 rounded bg-black/40 border border-white/20"
         />
 
         {editRecipe.type === "Beer" && editBeerSubtype === "fresh_wort_kit" && (
@@ -1253,23 +1328,15 @@ function removeDryHop(index: number) {
         {!(editRecipe.type === "Beer" && editBeerSubtype !== "all_grain") && (
           <>
             <label className="font-semibold">FG</label>
-            <input
+            <GravityField
               name="fg"
-              type="text"
-              defaultValue={editRecipe.fg}
-              className="p-3 rounded bg-black/40 border border-white/20"
+              {...editGravity.fg}
+              className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </>
         )}
 
-        <label className="font-semibold">{t("Yeast")}</label>
-        <input
-          name="yeast"
-          defaultValue={editRecipe.yeast}
-          required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"}
-          className="p-3 rounded bg-black/40 border border-white/20"
-        />
-        <YeastPackageCountField defaultValue={editRecipe.yeast_package_count} />
+        <YeastFields key={`yeast-${editRecipe.id}`} recipe={editRecipe} label={t("Yeast")} required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"} />
 
         {/* TYPE SPECIFIC */}
         {editRecipe.type === "Mead" && (
@@ -1473,6 +1540,15 @@ function removeDryHop(index: number) {
             onValueChange={(value) => updateMalt(i, "amount", value)}
           />
 
+          {editRecipe.type === "Beer" && (
+            <MaltExtractInput
+              malt={m}
+              index={i}
+              className="p-3 rounded bg-black/40 border border-white/20 w-full md:w-32"
+              onChange={(extract) => updateMalt(i, "extract", extract)}
+            />
+          )}
+
           <button
             type="button"
             onClick={() => removeMalt(i)}
@@ -1490,6 +1566,7 @@ function removeDryHop(index: number) {
       >
         + {t("Add")} {t("malt")}
       </button>
+      <GuessedExtractNote names={editGravity.guessed} />
     </div>
 
     <input type="hidden" name="malts" value={JSON.stringify(editMalts)} />
@@ -1701,6 +1778,7 @@ function removeDryHop(index: number) {
               className="w-full p-3 rounded bg-black/40 border border-white/20"
             />
           </div>
+          {editRecipe.type === "Beer" && <BrewProcessFields key={`process-${editRecipe.id}`} value={editRecipe.brew_process} onChange={editGravity.setProcess} />}
     </>
     )}
 
@@ -1850,6 +1928,7 @@ function removeDryHop(index: number) {
               openRecipeBatch(
                 batchInventoryDialog.recipe,
                 batchInventoryDialog.vesselId,
+                batchInventoryDialog.planId,
                 true
               );
               setBatchInventoryDialog(null);

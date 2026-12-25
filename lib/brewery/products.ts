@@ -1,16 +1,9 @@
 import { normalizeOptionalUrl, slugifyBreweryValue } from "@/lib/brewery/access";
-import { breweryProductCategoryLabel } from "@/lib/brewery/productCategories";
+import { breweryProductCategoryLabel, isBeerKitProductCategory } from "@/lib/brewery/productCategories";
+
+export { isBeerKitProductCategory, isBeverageProductCategory } from "@/lib/brewery/productCategories";
+
 const AVAILABILITY = ["available", "seasonal", "discontinued"];
-const BEVERAGE_CATEGORIES = ["beer", "cider", "mead", "wine", "spirits", "non-alcoholic"];
-const BEER_KIT_CATEGORIES = ["all-grain-kit", "fresh-wort-kit", "malt-extract-kit"];
-
-export function isBeverageProductCategory(category: string) {
-  return BEVERAGE_CATEGORIES.includes(category);
-}
-
-export function isBeerKitProductCategory(category: string) {
-  return BEER_KIT_CATEGORIES.includes(category);
-}
 
 export function validateBreweryProduct(body: Record<string, unknown>) {
   const name = typeof body.name === "string" ? body.name.trim() : "";

@@ -216,6 +216,20 @@ export function buildReplay(data: ReplayData, now = Date.now()) {
   return { start, end, moments, isFinished };
 }
 
+/** The points of the gravity and temperature lines. */
+export function replayLines(data: ReplayData, start: number) {
+  const readings = data.readings.map((reading) => ({ time: Date.parse(reading.at), value: reading.sg }));
+  // Many batches have the original gravity without a reading for it.
+  const gravity = data.batch.og !== null && (!readings.length || readings[0].time > start + DAY_MS / 2)
+    ? [{ time: start, value: data.batch.og }, ...readings]
+    : readings;
+  const fromReadings = data.readings.flatMap((reading) =>
+    reading.temperatureC === null ? [] : [{ time: Date.parse(reading.at), value: reading.temperatureC }]);
+  const separate = data.temperatures.map((row) => ({ time: Date.parse(row.at), value: row.temperatureC }));
+  // Two devices would make the line jump between them, so the one with the most is shown.
+  return { gravity, temperature: separate.length > fromReadings.length ? separate : fromReadings };
+}
+
 export function phaseAt(batch: ReplayBatch, time: number): ReplayPhase {
   const reached = (value: string | null) => {
     const at = toTime(value);

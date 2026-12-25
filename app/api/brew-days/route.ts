@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { hasPremiumAccess, premiumGateResponse } from "@/lib/auth/plan";
+import { hasPremiumAccess } from "@/lib/auth/plan";
 import {
   brewDayRecipeSnapshot,
+  FREE_MAX_BREW_DAY_INVITEES,
   MAX_BREW_DAY_INVITEES,
   parseBrewDayStart,
   validInviteeIds,
@@ -43,9 +44,9 @@ export async function GET() {
     return NextResponse.json({ error: "Could not load Brew Days" }, { status: 500 });
   }
 
-  let canHost: boolean;
+  let hasPremium: boolean;
   try {
-    canHost = await hasPremiumAccess(access.serviceRole, access.user.id);
+    hasPremium = await hasPremiumAccess(access.serviceRole, access.user.id);
   } catch (premiumError) {
     console.error("Could not verify Brew Day hosting access", premiumError);
     return NextResponse.json({ error: "Could not verify Premium access" }, { status: 500 });
@@ -76,7 +77,7 @@ export async function GET() {
     return NextResponse.json({ error: "Could not load Brew Days" }, { status: 500 });
   }
   if (!ids.length) {
-    return NextResponse.json({ events: [], batches: ownedBatches ?? [], canHost });
+    return NextResponse.json({ events: [], batches: ownedBatches ?? [], hasPremium });
   }
 
   const { data: events, error: eventsError } = await access.serviceRole
@@ -135,7 +136,7 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    canHost,
+    hasPremium,
     batches: ownedBatches ?? [],
     events: (events ?? []).map((event) => ({
       ...event,
@@ -152,9 +153,6 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const access = await getAuthenticatedUser();
   if ("response" in access) return access.response;
-  // Hosting needs Premium; invited friends can join and take part on any plan.
-  const premiumResponse = await premiumGateResponse(access.serviceRole, access.user.id);
-  if (premiumResponse) return premiumResponse;
 
   let body: Record<string, unknown>;
   try {
@@ -188,6 +186,38 @@ export async function POST(request: NextRequest) {
       { error: "Choose a recipe, set a valid start time, and select up to 20 friends." },
       { status: 400 }
     );
+  }
+
+  // Everyone can host. The free plan includes one Brew Day at a time, with a few friends.
+  let hasPremium: boolean;
+  try {
+    hasPremium = await hasPremiumAccess(access.serviceRole, access.user.id);
+  } catch (premiumError) {
+    console.error("Could not verify Brew Day hosting access", premiumError);
+    return NextResponse.json({ error: "Could not verify Premium access" }, { status: 500 });
+  }
+  if (!hasPremium) {
+    if (inviteeIds.length > FREE_MAX_BREW_DAY_INVITEES) {
+      return NextResponse.json(
+        { error: "The free plan includes up to 3 friends per Brew Day.", upgradeUrl: "/premium" },
+        { status: 403 }
+      );
+    }
+    const { count, error: openError } = await access.serviceRole
+      .from("brew_day_events")
+      .select("id", { count: "exact", head: true })
+      .eq("host_id", access.user.id)
+      .or(`ends_at.is.null,ends_at.gt.${new Date().toISOString()}`);
+    if (openError) {
+      console.error("Could not check open Brew Days", openError);
+      return NextResponse.json({ error: "Could not create Brew Day" }, { status: 500 });
+    }
+    if ((count ?? 0) > 0) {
+      return NextResponse.json(
+        { error: "The free plan includes one Brew Day at a time. End or delete yours first.", upgradeUrl: "/premium" },
+        { status: 403 }
+      );
+    }
   }
 
   const { data: recipe, error: recipeError } = await access.serviceRole

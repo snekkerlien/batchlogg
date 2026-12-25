@@ -6,7 +6,7 @@ import { submitRecipe } from "../submitRecipe";
 import MenuOverlay from "../../MenuOverlay";
 import BackButton from "../../BackButton";
 import FormField from "@/app/components/FormField";
-import YeastPackageCountField from "@/app/components/YeastPackageCountField";
+import YeastFields from "@/app/components/YeastFields";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { UnitInput, UnitSymbol } from "../../../components/Units";
 import BaseLiquidField from "../../../components/BaseLiquidField";
@@ -240,15 +240,7 @@ export default function NewMeadRecipePage() {
           <input type="hidden" name="fruits_json" value={JSON.stringify(fruits)} />
 
           {/* Yeast */}
-          <FormField id="recipe-yeast" label={t("Yeast strain")}>
-            <input
-              id="recipe-yeast"
-              name="yeast"
-              placeholder={t("Example: Lalvin 71B")}
-              className="w-full p-3 rounded bg-black/40 border border-white/20"
-            />
-          </FormField>
-          <YeastPackageCountField />
+          <YeastFields placeholder={t("Example: Lalvin 71B")} />
 
           {/* Additives */}
           <div>

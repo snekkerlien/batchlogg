@@ -598,6 +598,7 @@ export default function BrewDayRoom({
           <div className="order-1">
             <QuestPath
               quest={quest}
+              brewProcess={recipeData.brew_process}
               completed={completed}
               canWrite={canWrite}
               busyKey={busyKey}

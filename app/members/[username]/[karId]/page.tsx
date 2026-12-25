@@ -243,7 +243,7 @@ batch = translateOldRecipe(batch);
           <div>
             <strong><TranslatedText text="Hop schedule:" /></strong>
             {batch.hops.map((h: any, i: number) => (
-              <p key={i}>{h.name}: <Qty kind="g" value={h.amount} maxDecimals={0} /> @ {h.boil} min</p>
+              <p key={i}>{h.name}: <Qty kind="g" value={h.amount} /> @ {h.boil} min</p>
             ))}
           </div>
         )}
@@ -252,7 +252,7 @@ batch = translateOldRecipe(batch);
           <div>
             <strong><TranslatedText text="Dry hops:" /></strong>
             {batch.dry_hops.map((h: any, i: number) => (
-              <p key={i}>{h.name}: <Qty kind="g" value={h.amount} maxDecimals={0} /> — {h.contact} <TranslatedText text={Number(h.contact) === 1 ? "day" : "days"} /></p>
+              <p key={i}>{h.name}: <Qty kind="g" value={h.amount} /> — {h.contact} <TranslatedText text={Number(h.contact) === 1 ? "day" : "days"} /></p>
             ))}
           </div>
         )}
