@@ -46,6 +46,17 @@ body:has(#main-content [data-page-loading]) .site-banners > [data-site-status] {
   visibility: hidden;
 }
 
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.page-enter {
+  animation: page-enter 0.25s ease-out;
+}
+
 .app-background-image {
   background-color: #000;
   background-position: center top;

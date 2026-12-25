@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 import { supabaseServer } from "../../lib/supabase/supabaseServerFinal";
+import { loadAllRows } from "../../lib/supabase/loadAllRows";
 import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
 import ProfilesList from "./ProfilesList"; // ← NY
@@ -24,29 +25,39 @@ export default async function ProfilesPage() {
     );
   }
 
-  const { data: profiles, error: profilesError } = await supabase
-    .from("profiles")
-    .select("id, username, is_public, avatar_url, membership_status")
-    .order("username", { ascending: true });
-
-  if (profilesError) {
+  let otherProfiles;
+  let favorites;
+  try {
+    [otherProfiles, favorites] = await Promise.all([
+      loadAllRows((from, to) =>
+        supabase
+          .from("profiles")
+          .select("id, username, avatar_url, membership_status")
+          .eq("is_public", true)
+          .not("username", "is", null)
+          .order("username", { ascending: true })
+          .order("id")
+          .range(from, to)
+      ),
+      loadAllRows((from, to) =>
+        supabase
+          .from("profile_favorites")
+          .select("favorite_profile_id")
+          .eq("user_id", user.id)
+          .order("favorite_profile_id")
+          .range(from, to)
+      ),
+    ]);
+  } catch (error) {
+    console.error("Could not load community members", error);
     return (
       <main className="min-h-screen flex items-center justify-center text-red-400">
         <h1 className="text-2xl font-bold">
-          <TranslatedText text="Error fetching profiles:" /> {profilesError.message}
+          <TranslatedText text="Error fetching profiles:" /> {(error as { message?: string }).message}
         </h1>
       </main>
     );
   }
-
-  const otherProfiles = (profiles ?? [])
-    .filter((p) => p.is_public === true);
-
-  // ← NY: hent favoritter
-  const { data: favorites } = await supabase
-    .from("profile_favorites")
-    .select("favorite_profile_id")
-    .eq("user_id", user.id);
 
   return (
     <main className="min-h-screen flex flex-col items-center px-6 py-12 text-white">

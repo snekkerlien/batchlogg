@@ -23,7 +23,8 @@ export async function middleware(request: NextRequest) {
   const isStaticAsset =
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||
-    /\.[^/]+$/.test(pathname);
+    // Public files all lie at the root. A dot further in can be part of a username or an ID.
+    (isPageRequest && /^\/[^/]+\.[^/]+$/.test(pathname));
   if ((!isWrite && !isPageRequest) || isStaticAsset) {
     return NextResponse.next();
   }

@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { supabaseBrowser } from "../../lib/supabase/supabaseBrowser";
+import { forgetPages } from "../../lib/pageMemory";
+import { forgetSharedRequests } from "../../lib/sharedRequests";
 
 type AuthContextType = {
   user: any | null;
@@ -35,6 +37,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data: listener } = supabaseBrowser.auth.onAuthStateChange(
       (_event, session) => {
         if (!mounted) return;
+        if (!session) {
+          forgetPages();
+          forgetSharedRequests();
+        }
         setUser(session?.user ?? null);
       }
     );

@@ -127,6 +127,13 @@ export const REPLAY_ERROR_KEYS: Record<string, string> = Object.fromEntries([
   "Could not load the replay",
 ].map((key) => [key, key]));
 
+export const BREWCOMPANION_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Sign in to use BrewCompanion.",
+  "Write a message of up to 2000 characters.",
+  "You have reached the limit for BrewCompanion. Please try again later.",
+  "BrewCompanion is unavailable right now. Please try again.",
+].map((key) => [key, key]));
+
 export const TIMELAPSE_ERROR_KEYS: Record<string, string> = Object.fromEntries([
   "Authentication required",
   "Batch not found",

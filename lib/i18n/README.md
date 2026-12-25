@@ -6,6 +6,12 @@ text; named keys such as `language.label` are used where necessary. Keep keys
 and placeholders such as `{count}` identical in every file. Translate only
 application-owned interface text, not user-submitted content.
 
+`englishWording.json` holds only the English texts that differ from their key.
+Every page downloads it, so `en.json` itself is never sent to the browser; other
+languages are downloaded by `loadLanguage` when somebody uses them. Await
+`loadLanguage(language)` before calling `getMessage` in server code. If an
+English text differs from its key, add it to both files; a test compares them.
+
 To add interface text, add the same key and its translation to each locale file,
 then use `t("English text")` in client components or `TranslatedText` for
 static text in server components. Run the complete localization suite:
@@ -33,7 +39,7 @@ To add a language:
 
 1. Copy `locales/en.json` to a new locale file using its language tag and
    translate every value, retaining keys and placeholders.
-2. Register the locale in `messages.ts` and its code, label key, availability
+2. Register the locale in the loaders in `messages.ts` and its code, label key, availability
    and flag in `language.ts`; add the flag artwork to
    `LanguagePreferenceSelect.tsx`. Add the new language's label to every locale.
 3. Add a database migration updating the `profiles.preferred_language`

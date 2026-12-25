@@ -271,7 +271,7 @@ export default function CalendarPage() {
       .sort((left, right) => left.date.localeCompare(right.date) ||
         (left.timestamp ?? "").localeCompare(right.timestamp ?? "") ||
         left.title.localeCompare(right.title));
-  }, [batches, reminders, dryHops, coldCrashes, customEvents, from, to, system, t]);
+  }, [batches, reminders, dryHops, coldCrashes, customEvents, from, to, system, t, language]);
 
   const eventsByDate = useMemo(() => {
     const grouped = new Map<string, CalendarEvent[]>();

@@ -14,6 +14,7 @@ import { useTranslation } from "@/lib/i18n/useTranslation";
 import { SHOPPING_LIST_ERROR_KEYS, translateApiError } from "@/lib/i18n/apiErrors";
 import { isKnownRecipeType } from "@/lib/recipes/recipeTypes";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { loadAllRows } from "@/lib/supabase/loadAllRows";
 import {
   getSavedRecipeShoppingRequirements,
   type InventoryItem,
@@ -172,37 +173,40 @@ export default function ShoppingListPage() {
       return;
     }
 
-    const listResponse = await fetch("/api/shopping-list", {
-      cache: "no-store",
-      credentials: "include",
-    });
+    const [listResponse, recipes, inventory] = await Promise.all([
+      fetch("/api/shopping-list", { cache: "no-store", credentials: "include" }),
+      loadAllRows((from, to) =>
+        supabaseBrowser
+          .from("recipes")
+          .select("*")
+          .eq("user_id", session.user.id)
+          .order("name", { ascending: true })
+          .order("id")
+          .range(from, to)
+      ),
+      loadAllRows((from, to) =>
+        supabaseBrowser
+          .from("inventory_items")
+          .select("id, name, amount, unit, minimum_amount, category, subcategory, alpha_acid, ebc, hop_year")
+          .eq("user_id", session.user.id)
+          .order("id")
+          .range(from, to)
+      ),
+    ]);
     if (listResponse.status === 403) {
       setPremiumRequired(true);
       return;
     }
-    const [recipesResult, inventoryResult] = await Promise.all([
-      supabaseBrowser
-        .from("recipes")
-        .select("*")
-        .eq("user_id", session.user.id)
-        .order("name", { ascending: true }),
-      supabaseBrowser
-        .from("inventory_items")
-        .select("id, name, amount, unit, minimum_amount, category, subcategory, alpha_acid, ebc, hop_year")
-        .eq("user_id", session.user.id),
-    ]);
     if (!listResponse.ok) {
       const result: { error?: string } = await listResponse.json();
       throw new Error(result.error || t("Could not load shopping list."));
     }
     const listResult: { items?: ShoppingItem[] } = await listResponse.json();
-    if (recipesResult.error) throw recipesResult.error;
-    if (inventoryResult.error) throw inventoryResult.error;
     setPremiumRequired(false);
     setAccountItems(listResult.items ?? []);
-    setAccountRecipes((recipesResult.data ?? []) as Recipe[]);
+    setAccountRecipes(recipes as Recipe[]);
     setAccountInventory(
-      (inventoryResult.data ?? []).map((item) => ({
+      inventory.map((item) => ({
         ...item,
         amount: Number(item.amount),
         minimum_amount: Number(item.minimum_amount ?? 0),

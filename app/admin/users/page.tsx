@@ -1,6 +1,7 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type User } from "@supabase/supabase-js";
 import Link from "next/link";
 import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
+import { loadAllRows } from "../../../lib/supabase/loadAllRows";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import { normalizePlanTier } from "@/lib/auth/plan";
 import BackButton from "@/app/components/BackButton";
@@ -49,16 +50,32 @@ export default async function UsersPage() {
   );
 
   // Hent alle Auth-brukere
-  const { data: authUsers } = await supabaseAdmin.auth.admin.listUsers();
+  async function loadAuthUsers() {
+    const users: User[] = [];
+    for (let page = 1; ; page += 1) {
+      const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw error;
+      users.push(...data.users);
+      if (data.users.length < 1000) return users;
+    }
+  }
 
-  // Hent alle profiler
-  const { data: profiles } = await supabaseAdmin
-    .from("profiles")
-    .select("*");
+  const [authUsers, profiles] = await Promise.all([
+    loadAuthUsers(),
+    // Hent alle profiler
+    loadAllRows((from, to) =>
+      supabaseAdmin
+        .from("profiles")
+        .select("id, username, avatar_url, is_public, membership_status, account_tier")
+        .order("id")
+        .range(from, to)
+    ),
+  ]);
+  const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
 
   // Slå sammen Auth + profiles
-  const merged = authUsers.users.map((u) => {
-    const profile = profiles?.find((p) => p.id === u.id);
+  const merged = authUsers.map((u) => {
+    const profile = profilesById.get(u.id);
 
     return {
       id: u.id,

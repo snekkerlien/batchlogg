@@ -75,7 +75,7 @@ export default function BeerStyleSelect({
   value: string;
   onChange: (style: string) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -109,7 +109,7 @@ export default function BeerStyleSelect({
                 matchesBeerStyle(t(style), query.trim()))
           )
         : beerStyleOptions,
-    [query, searching, t]
+    [query, searching, t, language]
   );
 
   function selectStyle(style: string) {

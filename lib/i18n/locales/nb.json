@@ -7724,5 +7724,15 @@
   "On the BrewCam card in Connect, choose Add a Wi-Fi camera (experimental) as the camera. Connect searches the network. Select Find cameras to search again.": "Velg Legg til et Wi-Fi-kamera (eksperimentelt) som kamera på BrewCam-kortet i Connect. Connect søker på nettverket. Velg Finn kameraer for å søke på nytt.",
   "Choose the camera and enter its username and password. For Tapo, use the Camera Account and not your TP-Link account.": "Velg kameraet, og skriv inn brukernavnet og passordet. For Tapo bruker du kamerakontoen og ikke TP-Link-kontoen din.",
   "Tick Remember this camera if you want Connect to save the login. Then select Start camera. A saved camera can also start and share by itself when Connect opens.": "Kryss av for Husk dette kameraet hvis du vil at Connect skal lagre påloggingen. Velg deretter Start kamera. Et lagret kamera kan også starte og deles av seg selv når Connect åpnes.",
-  "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras.": "Ikke funnet? Velg hvordan du legger det til i den samme listen: med IP-adresse for Tapo, Reolink og Imou, eller med RTSP-adresse for andre kameraer."
+  "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras.": "Ikke funnet? Velg hvordan du legger det til i den samme listen: med IP-adresse for Tapo, Reolink og Imou, eller med RTSP-adresse for andre kameraer.",
+  "Sign in to use BrewCompanion.": "Logg inn for å bruke BrewCompanion.",
+  "Write a message of up to 2000 characters.": "Skriv en melding på opptil 2000 tegn.",
+  "You have reached the limit for BrewCompanion. Please try again later.": "Du har nådd grensen for BrewCompanion. Prøv igjen senere.",
+  "BrewCompanion is unavailable right now. Please try again.": "BrewCompanion er ikke tilgjengelig akkurat nå. Prøv igjen.",
+  "Select a keg to view its brew details.": "Velg et fat for å se detaljene om brygget.",
+  "Choose a JPEG, PNG, WebP, or GIF picture of up to 5 MB.": "Velg et bilde i JPEG, PNG, WebP eller GIF på opptil 5 MB.",
+  "Could not save your profile picture. Please try again.": "Kunne ikke lagre profilbildet. Prøv igjen.",
+  "Page not found": "Fant ikke siden",
+  "This page doesn't exist, or it is no longer shared.": "Siden finnes ikke, eller den deles ikke lenger.",
+  "This page could not be shown. Your saved batches and recipes are not affected.": "Siden kunne ikke vises. De lagrede batchene og oppskriftene dine er ikke berørt."
 }

@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import dynamic from "next/dynamic";
 import { useAuthContext } from "@/app/providers/AuthProvider";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+
+// Only needed while there is an announcement.
+const ReactMarkdown = dynamic(() => import("react-markdown"), { ssr: false });
 
 const DISMISSED_ANNOUNCEMENT_KEY = "batchlogg-dismissed-announcement";
 

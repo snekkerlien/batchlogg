@@ -18,6 +18,7 @@ import {
   INVENTORY_CATEGORIES,
 } from "@/lib/inventory/categories";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { loadAllRows } from "@/lib/supabase/loadAllRows";
 import { convertIngredientAmount } from "@/lib/inventory/convertIngredientAmount";
 import {
   getInventoryRequirementIssues,
@@ -109,16 +110,19 @@ export function BatchInventoryProvider({
           return;
         }
 
-        const { data, error: itemsError } = await supabaseBrowser
-          .from("inventory_items")
-          .select("id, name, amount, unit, minimum_amount, category, subcategory, alpha_acid, ebc, hop_year, bottle_type")
-          .eq("user_id", user.id)
-          .order("name");
-        if (itemsError) throw itemsError;
+        const data = await loadAllRows((from, to) =>
+          supabaseBrowser
+            .from("inventory_items")
+            .select("id, name, amount, unit, minimum_amount, category, subcategory, alpha_acid, ebc, hop_year, bottle_type")
+            .eq("user_id", user.id)
+            .order("name")
+            .order("id")
+            .range(from, to)
+        );
 
         if (active) {
           setItems(
-            (data ?? [])
+            data
               .filter((item) => !/\bwater\b/i.test(item.name))
               .map((item) => ({
                 ...item,

@@ -158,7 +158,15 @@ export default function ProfileDetailPage({ params, searchParams }: {
         .eq("user_id", userId)
         .order("nummer");
       if (!isOwner) vesselQuery = vesselQuery.eq("is_public", true);
-      const { data: karRaw, error: vesselsError } = await vesselQuery;
+      const [{ data: karRaw, error: vesselsError }, { data: recipesRaw, error: recipesError }] = await Promise.all([
+        vesselQuery,
+        supabaseBrowser
+          .from("recipes")
+          .select("*")
+          .eq("user_id", userId)
+          .eq("is_public", true)
+          .order("created_at", { ascending: false }),
+      ]);
 
       if (!active) return;
       if (vesselsError) throw vesselsError;
@@ -225,13 +233,6 @@ const secondary = batchesRaw
 
       setKar(karProcessed);
 
-      const { data: recipesRaw, error: recipesError } = await supabaseBrowser
-        .from("recipes")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("is_public", true)
-        .order("created_at", { ascending: false });
-      if (!active) return;
       if (recipesError) throw recipesError;
 
       setRecipes(recipesRaw ?? []);
@@ -280,7 +281,7 @@ const secondary = batchesRaw
             src={
               privateProfile.avatar_url && privateProfile.avatar_url.length > 5
                 ? privateProfile.avatar_url
-                : "/default-avatar.png"
+                : "/default-avatar.webp"
             }
             alt=""
             width={384}
@@ -468,7 +469,7 @@ const secondary = batchesRaw
     src={
       profile.avatar_url && profile.avatar_url.length > 5
         ? profile.avatar_url
-        : "/default-avatar.png"
+        : "/default-avatar.webp"
     }
     alt=""
     width={384}

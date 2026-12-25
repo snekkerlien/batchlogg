@@ -61,7 +61,7 @@ export default async function KarDetailPage({
   // Find user by username
   const { data: profile } = await supabase
     .from("profiles")
-    .select("*")
+    .select("id, username")
     .eq("username", username)
     .single();
 

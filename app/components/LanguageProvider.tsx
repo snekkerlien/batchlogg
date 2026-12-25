@@ -12,7 +12,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { useAuthContext } from "@/app/providers/AuthProvider";
-import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { loadProfileOf } from "@/lib/auth/ownProfile";
 import { savePreferredLanguage } from "@/app/actions/userPreferences";
 import {
   isAvailableSiteLanguage,
@@ -21,6 +21,7 @@ import {
   languageStorageKey,
   type SiteLanguage,
 } from "@/lib/i18n/language";
+import { isLanguageLoaded, loadLanguage as downloadLanguage } from "@/lib/i18n/messages";
 
 type LanguageContextValue = {
   language: SiteLanguage;
@@ -42,6 +43,25 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const currentLanguage = useRef<SiteLanguage>("en");
   const [saveError, setSaveError] = useState("");
 
+  // The language on the screen only changes once its texts have been downloaded.
+  const showLanguage = useCallback((next: SiteLanguage) => {
+    currentLanguage.current = next;
+    if (isLanguageLoaded(next)) {
+      setLanguageState(next);
+      return;
+    }
+    downloadLanguage(next)
+      .then(() => {
+        if (currentLanguage.current === next) setLanguageState(next);
+      })
+      .catch((error) => {
+        console.error("Could not download the language", error);
+        if (currentLanguage.current === next) {
+          setSaveError("Could not load your saved language preference.");
+        }
+      });
+  }, []);
+
   const applyLanguage = useCallback((next: SiteLanguage) => {
     if (!isAvailableSiteLanguage(next)) {
       throw new Error("This language is not available yet");
@@ -50,10 +70,18 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       throw new Error("Language preferences require a signed-in account.");
     }
     revision.current += 1;
-    currentLanguage.current = next;
-    setLanguageState(next);
+    showLanguage(next);
     if (activeUserId.current) {
       window.localStorage.setItem(languageStorageKey(activeUserId.current), next);
+    }
+  }, [showLanguage]);
+
+  // Start the download while the sign-in is being checked, so the page doesn't change language late.
+  useEffect(() => {
+    for (const [key, stored] of Object.entries(window.localStorage)) {
+      if (key.startsWith(`${languageStorageKey()}:`) && isAvailableSiteLanguage(stored)) {
+        downloadLanguage(stored).catch((error) => console.error("Could not download the language", error));
+      }
     }
   }, []);
 
@@ -70,14 +98,13 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     function onStorage(event: StorageEvent) {
       if (!userId || activeUserId.current !== userId || event.key !== languageStorageKey(userId) || !isAvailableSiteLanguage(event.newValue)) return;
       revision.current += 1;
-      currentLanguage.current = event.newValue;
-      setLanguageState(event.newValue);
       setSaveError("");
+      showLanguage(event.newValue);
     }
 
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [applyLanguage, authLoading, userId]);
+  }, [applyLanguage, authLoading, showLanguage, userId]);
 
   useEffect(() => {
     let active = true;
@@ -91,18 +118,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         active && activeUserId.current === userId &&
         currentRequest === requestId && loadRevision === revision.current;
 
-      supabaseBrowser
-        .from("profiles")
-        .select("preferred_language")
-        .eq("id", userId)
-        .maybeSingle()
-        .then(({ data, error }) => {
+      loadProfileOf(userId)
+        .then((data) => {
           if (!isCurrent()) return;
-          if (error) {
-            console.error("Could not load preferred language", error);
-            setSaveError("Could not load your saved language preference.");
-            return;
-          }
           setSaveError("");
           if (isAvailableSiteLanguage(data?.preferred_language)) {
             applyLanguage(data.preferred_language);
@@ -133,16 +151,16 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
 
     if (authLoading) throw new Error("Account status is still loading. Please try again.");
-    const previous = currentLanguage.current;
     setSaveError("");
+    await downloadLanguage(next);
+    const previous = currentLanguage.current;
     if (!userId) {
       applyLanguage(next);
       return;
     }
     revision.current += 1;
     const saveRevision = revision.current;
-    currentLanguage.current = next;
-    setLanguageState(next);
+    showLanguage(next);
 
     try {
       await savePreferredLanguage(next, userId);
@@ -157,7 +175,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       }
       throw error;
     }
-  }, [applyLanguage, authLoading, userId]);
+  }, [applyLanguage, authLoading, showLanguage, userId]);
 
   const value = useMemo(
     () => ({ language, setLanguage, applyLanguage, saveError }),

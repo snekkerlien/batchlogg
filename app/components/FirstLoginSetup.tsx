@@ -10,6 +10,8 @@ import { saveUserPreferences } from "@/app/actions/userPreferences";
 import LanguagePreferenceSelect from "./LanguagePreferenceSelect";
 import { useLanguage } from "./LanguageProvider";
 import { getMessage } from "@/lib/i18n/messages";
+import { loadProfile as loadOwnProfile } from "@/lib/auth/ownProfile";
+import { useLoadedLanguage } from "@/lib/i18n/useLoadedLanguage";
 import {
   getReducedMotionPreference,
   setReducedMotionPreference,
@@ -41,7 +43,8 @@ export default function FirstLoginSetup() {
   const [accentColor, setAccentColor] = useState(DEFAULT_ACCENT_COLOR);
   const [unitSystem, setUnitSystem] = useState<UnitSystem>("metric");
   const [language, setLanguage] = useState<SiteLanguage>("en");
-  const t = useCallback((key: string) => getMessage(language, key), [language]);
+  const shownLanguage = useLoadedLanguage(language);
+  const t = useCallback((key: string) => getMessage(shownLanguage, key), [shownLanguage]);
   const [useInventory, setUseInventory] = useState(false);
   const [publicProfile, setPublicProfile] = useState(true);
   const [remindersEnabled, setRemindersEnabled] = useState(true);
@@ -72,15 +75,9 @@ export default function FirstLoginSetup() {
         if (sessionError) throw sessionError;
         if (!session) return;
 
-        const response = await fetch("/api/profile", {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          cache: "no-store",
-        });
-        if (!response.ok) {
-          throw new Error(`Could not load onboarding profile (${response.status})`);
-        }
-        const profile = await response.json();
+        const profile = await loadOwnProfile(session);
         if (!active) return;
+        if (!profile) throw new Error("Could not load onboarding profile (404)");
 
         setUsername(profile.username || "brewer");
         setAccentColor(

@@ -4,7 +4,7 @@ import FermentationBubbles from "./components/FermentationBubbles";
 
 export default function Background({
   children,
-  background = "/background3.png", // default
+  background = "/background3.webp", // default
 }: {
   children: React.ReactNode;
   background?: string;

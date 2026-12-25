@@ -4,7 +4,7 @@ import PageLoading from "@/app/components/PageLoading";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { supabaseBrowser as supabase } from "@/lib/supabase/supabaseBrowser";
 import dynamic from "next/dynamic";
 import * as Actions from "./actions";
 import { KarNotesClient } from "./KarNotesClient";
@@ -62,11 +62,6 @@ const BatchSGChart = dynamic(
   { ssr: false, loading: () => <BatchChartLoading /> }
 );
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
 function localDateValue() {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -119,17 +114,6 @@ export default function KarPage({ params }: { params: { id: string } }) {
   const [showQR, setShowQR] = useState(false);
   const [qrPng, setQrPng] = useState<string | null>(null);
   const [karLoading, setKarLoading] = useState(true);
-  const [lifecycleSchemaStatus, setLifecycleSchemaStatus] = useState<
-    "checking" | "ready" | "unavailable"
-  >("checking");
-  const [ratingsSchemaStatus, setRatingsSchemaStatus] = useState<
-    "checking" | "ready" | "unavailable"
-  >("checking");
-  const [conditioningSchemaStatus, setConditioningSchemaStatus] = useState<
-    "checking" | "ready" | "unavailable"
-  >("checking");
-  const [lifecycleSchemaMessage, setLifecycleSchemaMessage] = useState("");
-
   const [openStyleSelect, setOpenStyleSelect] = useState(false);
   const [freeVessels, setFreeVessels] = useState<any[]>([]);
   const [vesselNumber, setVesselNumber] = useState<number | null>(null);
@@ -137,111 +121,20 @@ export default function KarPage({ params }: { params: { id: string } }) {
     ? Number(sgReadings[sgReadings.length - 1].sg)
     : null;
 
-  useEffect(() => {
-    if (!activeBatch?.id) return;
-
-    let active = true;
-    setLifecycleSchemaStatus("checking");
-    setLifecycleSchemaMessage("");
-    void (async () => {
-      try {
-        const { error } = await supabase
-          .from("batches")
-          .select(
-            "packaged_volume_l, packaging_method, bottle_volume_l, keg_volume_l, package_count, carbonation_method, target_carbonation_volumes, priming_sugar_g, tasting_notes, packaged_at, share_outcome_publicly, share_tasting_notes_publicly, recipe_id, recipe_snapshot"
-          )
-          .eq("id", activeBatch.id)
-          .maybeSingle();
-        if (!active) return;
-        if (error) {
-          console.error("Could not verify batch lifecycle database fields", error);
-          setLifecycleSchemaStatus("unavailable");
-          setLifecycleSchemaMessage(
-            ["42703", "PGRST204"].includes(error.code ?? "")
-              ? t("Finish & Bottle is unavailable until the batch lifecycle database migration is applied.")
-              : t("Could not verify Finish & Bottle storage. Please try again later.")
-          );
-          return;
-        }
-        setLifecycleSchemaStatus("ready");
-      } catch (error) {
-        console.error("Could not verify batch lifecycle database fields", error);
-        if (!active) return;
-        setLifecycleSchemaStatus("unavailable");
-        setLifecycleSchemaMessage(
-          t("Could not verify Finish & Bottle storage. Please try again later.")
-        );
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [activeBatch?.id, t]);
-
-  useEffect(() => {
-    if (!activeBatch?.id) return;
-    let active = true;
-    setRatingsSchemaStatus("checking");
-    void (async () => {
-      try {
-        const { error } = await supabase
-          .from("batches")
-          .select("rating")
-          .eq("id", activeBatch.id)
-          .maybeSingle();
-        if (!active) return;
-        if (error) {
-          console.error("Could not verify batch rating storage", error);
-          setRatingsSchemaStatus("unavailable");
-          return;
-        }
-        setRatingsSchemaStatus("ready");
-      } catch (error) {
-        console.error("Could not verify batch rating storage", error);
-        if (active) setRatingsSchemaStatus("unavailable");
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [activeBatch?.id]);
-
-  useEffect(() => {
-    if (!activeBatch?.id) return;
-    let active = true;
-    setConditioningSchemaStatus("checking");
-    void (async () => {
-      try {
-        const { error } = await supabase
-          .from("batches")
-          .select("conditioning_startdate, conditioning_notes")
-          .eq("id", activeBatch.id)
-          .maybeSingle();
-        if (!active) return;
-        if (error) {
-          console.error("Could not verify conditioning database fields", error);
-          setConditioningSchemaStatus("unavailable");
-          return;
-        }
-        const { error: entriesError } = await supabase
-          .from("batch_conditioning_entries")
-          .select("id")
-          .limit(1);
-        if (!active) return;
-        if (entriesError) {
-          console.error("Could not verify conditioning activity storage", entriesError);
-          setConditioningSchemaStatus("unavailable");
-          return;
-        }
-        setConditioningSchemaStatus("ready");
-      } catch (error) {
-        console.error("Could not verify conditioning database storage", error);
-        if (active) setConditioningSchemaStatus("unavailable");
-      }
-    })();
-    return () => { active = false; };
-  }, [activeBatch?.id, t]);
+  // The batch is loaded with every column, so a missing field means its migration has not been run.
+  const fieldStatus = (fields: string[]) =>
+    !activeBatch ? "checking" : fields.every((field) => field in activeBatch) ? "ready" : "unavailable";
+  const lifecycleSchemaStatus = fieldStatus([
+    "packaged_volume_l", "packaging_method", "bottle_volume_l", "keg_volume_l", "package_count",
+    "carbonation_method", "target_carbonation_volumes", "priming_sugar_g", "tasting_notes", "packaged_at",
+    "share_outcome_publicly", "share_tasting_notes_publicly", "recipe_id", "recipe_snapshot",
+  ]);
+  const lifecycleSchemaMessage =
+    lifecycleSchemaStatus === "unavailable"
+      ? t("Finish & Bottle is unavailable until the batch lifecycle database migration is applied.")
+      : "";
+  const ratingsSchemaStatus = fieldStatus(["rating"]);
+  const conditioningSchemaStatus = fieldStatus(["conditioning_startdate", "conditioning_notes"]);
 
   const currentAbv =
     activeBatch?.og && latestSG
@@ -249,8 +142,9 @@ export default function KarPage({ params }: { params: { id: string } }) {
       : null;
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user);
+    // The saved session is enough here: the database checks it with every request.
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
       setLoading(false);
     });
   }, []);
@@ -319,14 +213,15 @@ export default function KarPage({ params }: { params: { id: string } }) {
     };
   }, [kar, user, t]);
 
+  // Loaded at the same time as the vessel instead of after it.
   useEffect(() => {
-    if (!kar) return;
+    if (!user) return;
     let active = true;
     setActiveBatch(null);
     supabase
       .from("batches")
       .select("*")
-      .eq("aktivt_kar", kar.id)
+      .eq("aktivt_kar", params.id)
       .in("status", ["Aktiv", "Sekundær", "secondary", "Conditioning"])
       .order("created_at", { ascending: false })
       .maybeSingle()
@@ -340,7 +235,7 @@ export default function KarPage({ params }: { params: { id: string } }) {
     return () => {
       active = false;
     };
-  }, [kar, batchRefreshKey]);
+  }, [user, params.id, batchRefreshKey]);
 
 
 

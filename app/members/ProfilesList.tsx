@@ -87,7 +87,8 @@ export default function ProfilesList({
     if (aFav && !bFav) return -1;
     if (!aFav && bFav) return 1;
 
-    return a.username.localeCompare(b.username);
+    // A fixed language, as the server and the browser would otherwise sort "aa" and "å" differently.
+    return a.username.localeCompare(b.username, "en");
   });
 
   return (
@@ -147,7 +148,7 @@ export default function ProfilesList({
                   src={
                     p.avatar_url && p.avatar_url.length > 5
                       ? p.avatar_url
-                      : "/default-avatar.png"
+                      : "/default-avatar.webp"
                   }
                   alt=""
                   width={48}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuthContext } from "@/app/providers/AuthProvider";
+import { loadProfile } from "@/lib/auth/ownProfile";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 
 /**
@@ -21,13 +22,8 @@ export function useProAccess() {
       try {
         const { data: { session } } = await supabaseBrowser.auth.getSession();
         if (!session) return;
-        const response = await fetch("/api/profile", {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          cache: "no-store",
-        });
-        if (!response.ok) throw new Error(`Could not load plan (${response.status})`);
-        const profile = await response.json();
-        if (active) setHasProAccess(profile.has_pro_access === true);
+        const profile = await loadProfile(session);
+        if (active) setHasProAccess(profile?.has_pro_access === true);
       } catch (error) {
         console.error("Could not verify Pro access", error);
       }

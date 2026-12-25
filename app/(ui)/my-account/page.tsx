@@ -22,6 +22,7 @@ import ExpandArrowButton from "@/app/components/ExpandArrowButton";
 import { saveBrewingPreferences } from "@/app/actions/userPreferences";
 import { translateCommunityError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { AVATAR_TYPES, MAX_AVATAR_SIZE } from "@/lib/profile/avatar";
 
 export default function AccountPage() {
   const router = useRouter();
@@ -38,6 +39,8 @@ export default function AccountPage() {
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarError, setAvatarError] = useState("");
+  const [savingAvatar, setSavingAvatar] = useState(false);
 
   const [pendingAvatar, setPendingAvatar] = useState<string | null>(null);
   const [showcaseBanner, setShowcaseBanner] = useState("");
@@ -58,8 +61,6 @@ export default function AccountPage() {
     number | null
   > | null>(null);
 
-
-  console.log("LOGGED IN USER ID:", user?.id);
 
   async function uploadAvatarClient(file: File) {
   const supabase = supabaseBrowser;
@@ -82,7 +83,7 @@ export default function AccountPage() {
     });
 
   if (error) {
-    console.log("Upload error:", error);
+    console.error("Could not upload profile picture", error);
     return null;
   }
 
@@ -340,7 +341,7 @@ export default function AccountPage() {
               : ""}
           </p>
           <Image
-            src={profile.avatar_url || "/default-avatar.png"}
+            src={profile.avatar_url || "/default-avatar.webp"}
             alt=""
             width={384}
             height={384}
@@ -503,7 +504,7 @@ export default function AccountPage() {
   src={
     pendingAvatar
       ? pendingAvatar
-      : profile.avatar_url || "/default-avatar.png"
+      : profile.avatar_url || "/default-avatar.webp"
   }
   className="w-44 h-44 rounded-full object-cover border border-white/20"
 />
@@ -513,12 +514,18 @@ export default function AccountPage() {
       {/* Hidden file input */}
       <input
   type="file"
-  accept="image/*"
+  accept={AVATAR_TYPES.join(",")}
   id="avatarInput"
   className="hidden"
   onChange={(e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file && (!AVATAR_TYPES.includes(file.type) || file.size > MAX_AVATAR_SIZE)) {
+      setAvatarError(t("Choose a JPEG, PNG, WebP, or GIF picture of up to 5 MB."));
+      return;
+    }
     if (file) {
+      setAvatarError("");
       setAvatarFile(file);
       setPendingAvatar(URL.createObjectURL(file)); // ⭐ midlertidig preview
     }
@@ -583,13 +590,24 @@ export default function AccountPage() {
   {avatarFile && (
     <button
   onClick={async () => {
-    if (!avatarFile) return;
+    if (!avatarFile || savingAvatar) return;
+    setSavingAvatar(true);
+    setAvatarError("");
 
     // 1. Last opp filen på klienten (unikt filnavn)
-    const url = await uploadAvatarClient(avatarFile);
-    if (!url) return;
-    
-    await saveAvatarUrl(url);
+    let url: string | null = null;
+    try {
+      const uploadedUrl = await uploadAvatarClient(avatarFile);
+      url = uploadedUrl && (await saveAvatarUrl(uploadedUrl));
+    } catch (error) {
+      console.error("Could not save profile picture", error);
+    } finally {
+      setSavingAvatar(false);
+    }
+    if (!url) {
+      setAvatarError(t("Could not save your profile picture. Please try again."));
+      return;
+    }
 
     // 3. Tving browseren til å hente ny versjon
     const bustedUrl = `${url}?t=${Date.now()}`;
@@ -601,16 +619,20 @@ export default function AccountPage() {
     setPendingAvatar(null);
     setShowAvatarModal(false);
   }}
-  className="px-3 py-2 bg-green-600 hover:bg-green-700 border border-green-700 rounded-lg font-semibold text-sm"
+  disabled={savingAvatar}
+  className="px-3 py-2 bg-green-600 hover:bg-green-700 border border-green-700 rounded-lg font-semibold text-sm disabled:opacity-60"
 >
-  {t("Save new picture")}
+  {savingAvatar ? t("Saving…") : t("Save new picture")}
 </button>
 
   )}
 
+  {avatarError && <p role="alert" className="text-center text-sm text-red-300">{avatarError}</p>}
+
   {/* Cancel */}
   <button
   onClick={() => {
+    setAvatarError("");
     setAvatarFile(null);
     setPendingAvatar(null); // ⭐ nullstill
     setShowAvatarModal(false);

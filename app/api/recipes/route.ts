@@ -139,7 +139,7 @@ export async function GET() {
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.log("SUPABASE INSERT ERROR:", error);
+      console.error("Could not load recipes", error);
       return NextResponse.json(
         { error: "Kunne ikke hente oppskrifter", details: error.message },
         { status: 500 }

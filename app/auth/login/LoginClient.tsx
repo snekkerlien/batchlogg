@@ -7,6 +7,7 @@ import { supabaseBrowser } from "../../../lib/supabase/supabaseBrowser";
 import FormField from "@/app/components/FormField";
 import AuthRequiredLabel from "../AuthRequiredLabel";
 import AuthShell, { AuthError, authInputClass, authLinkClass, authPrimaryButtonClass } from "../AuthShell";
+import { getSafeRedirect } from "@/lib/navigation/safeRedirect";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { LOGIN_AUTH_CODE_KEYS, LOGIN_AUTH_MESSAGE_KEYS, translateApiError, translateAuthApiError, translateAuthCode } from "@/lib/i18n/apiErrors";
 
@@ -65,7 +66,7 @@ export default function LoginClient() {
         setErrorMsg(result.error ? translateAuthApiError(result.error, t) : t("Could not synchronize your login. Please try again."));
         return;
       }
-      router.replace(redirect || "/dashboard");
+      router.replace(getSafeRedirect(redirect));
     } catch (loginError) {
       console.error("Could not complete login", loginError);
       setErrorMsg(t("Could not log in. Please check your connection and try again."));

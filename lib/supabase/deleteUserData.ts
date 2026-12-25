@@ -1,3 +1,4 @@
+import { getOwnAvatarFile } from "@/lib/profile/avatar";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PICTURE_BUCKET } from "@/lib/brewcam/pictureFiles";
 import { LABEL_DESIGN_BUCKET } from "@/lib/labels/labelDesigns";
@@ -95,30 +96,7 @@ async function getUserAvatarPath(
     throw new Error(`Could not load user profile: ${error.message}`);
   }
 
-  if (!profile?.avatar_url) return null;
-
-  let avatarUrl: URL;
-  try {
-    avatarUrl = new URL(profile.avatar_url);
-  } catch {
-    throw new Error("User profile contains an invalid avatar URL");
-  }
-
-  const projectUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
-  const storagePrefix = "/storage/v1/object/public/avatars/";
-
-  if (
-    avatarUrl.origin !== projectUrl.origin ||
-    !avatarUrl.pathname.startsWith(storagePrefix)
-  ) {
-    return null;
-  }
-
-  try {
-    return decodeURIComponent(avatarUrl.pathname.slice(storagePrefix.length));
-  } catch {
-    throw new Error("User profile contains an invalid avatar storage path");
-  }
+  return getOwnAvatarFile(profile?.avatar_url, userId);
 }
 
 async function getOwnedBatchIds(

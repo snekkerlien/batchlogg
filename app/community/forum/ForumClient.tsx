@@ -38,7 +38,7 @@ function AuthorLink({ author }: { author: ForumAuthor }) {
   const content = (
     <>
       <Image
-        src={author.avatar_url || "/default-avatar.png"}
+        src={author.avatar_url || "/default-avatar.webp"}
         alt=""
         width={24}
         height={24}

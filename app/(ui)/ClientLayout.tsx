@@ -8,18 +8,14 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AnimatePresence, motion } from "framer-motion";
 import { Toaster } from "react-hot-toast";
 import { AuthProvider, useAuthContext } from "../providers/AuthProvider";
 import { useSupabaseSessionSync } from "../../lib/supabase/syncSession";
 import { supabaseBrowser } from "../../lib/supabase/supabaseBrowser";
-import ChangelogNotice from "../components/ChangelogNotice";
-import FirstLoginSetup from "../components/FirstLoginSetup";
-import PremiumWelcome from "../components/PremiumWelcome";
-import BatchGuide from "../components/BatchGuide";
 import SiteAnnouncementBanner from "../components/SiteAnnouncementBanner";
 import MuteCountdownBanner from "../components/MuteCountdownBanner";
 import { UnitsProvider } from "../components/Units";
@@ -34,11 +30,18 @@ import {
   isAccentColor,
 } from "../../lib/theme/accentColor";
 import { isDesktopApp } from "../../lib/desktopApp";
+import { loadProfileOf } from "../../lib/auth/ownProfile";
 import { getErrorMessage, saveDownload } from "../../lib/desktopDownloads";
 import {
   getReducedMotionPreference,
   REDUCED_MOTION_EVENT,
 } from "../../lib/accessibility/reducedMotion";
+
+// These open on top of the page now and then, so the page doesn't wait for their code.
+const ChangelogNotice = dynamic(() => import("../components/ChangelogNotice"), { ssr: false });
+const FirstLoginSetup = dynamic(() => import("../components/FirstLoginSetup"), { ssr: false });
+const PremiumWelcome = dynamic(() => import("../components/PremiumWelcome"), { ssr: false });
+const BatchGuide = dynamic(() => import("../components/BatchGuide"), { ssr: false });
 
 function UserAccentTheme({ children }: { children: ReactNode }) {
   const { user } = useAuthContext();
@@ -66,17 +69,14 @@ function UserAccentTheme({ children }: { children: ReactNode }) {
     applyAccentColor(DEFAULT_ACCENT_COLOR);
 
     async function loadAccentColor() {
-      const { data, error } = await supabaseBrowser
-        .from("profiles")
-        .select("theme_accent_color")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (!current) return;
-      if (error) {
+      let data;
+      try {
+        data = await loadProfileOf(user.id);
+      } catch (error) {
         console.error("Could not load account accent color", error);
         return;
       }
+      if (!current) return;
 
       if (isAccentColor(data?.theme_accent_color)) {
         applyAccentColor(data.theme_accent_color);
@@ -104,6 +104,9 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
   const mainContentRef = useRef<HTMLDivElement>(null);
   const previousPathname = useRef(pathname);
   const trackedPathname = useRef<string | null>(null);
+  const firstPathname = useRef(pathname);
+  const hasNavigated = useRef(false);
+  if (pathname !== firstPathname.current) hasNavigated.current = true;
 
   useEffect(() => {
     let active = true;
@@ -331,24 +334,19 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
           </>
         )}
 
-        <AnimatePresence mode="wait">
-          <motion.div
+        {/* No exit animation: Next.js already shows the new page inside the leaving one, so the page would load twice. */}
+          <div
             ref={mainContentRef}
             key={pathname}
             data-route-path={pathname}
             id="main-content"
             tabIndex={-1}
             aria-labelledby="main-content-label"
-            initial={reducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reducedMotion ? undefined : { opacity: 0, y: -10 }}
-            transition={{ duration: reducedMotion ? 0 : 0.25, ease: "easeOut" }}
-            className="relative z-0 focus:outline-none"
+            className={`relative z-0 focus:outline-none ${hasNavigated.current && !reducedMotion ? "page-enter" : ""}`}
           >
             <span id="main-content-label" className="sr-only"><TranslatedText text="Main content" /></span>
             {children}
-          </motion.div>
-        </AnimatePresence>
+          </div>
         {!isBannedPage && <SiteFooter />}
         </UnitsProvider>
         </LanguageProvider>

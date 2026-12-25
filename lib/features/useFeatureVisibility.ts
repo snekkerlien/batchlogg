@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { loadFeatures } from "@/lib/auth/ownProfile";
 import type { FeatureToggleKey } from "./toggles";
 
 type FeatureVisibility = Record<FeatureToggleKey, boolean>;
@@ -15,11 +16,9 @@ export function useFeatureVisibility(): FeatureVisibility {
 
   useEffect(() => {
     let active = true;
-    async function loadFeatures() {
+    async function load() {
       try {
-        const response = await fetch("/api/features", { cache: "no-store" });
-        if (!response.ok) throw new Error(`Could not load feature visibility (${response.status})`);
-        const result = await response.json();
+        const result = await loadFeatures();
         if (active) {
           setFeatures({
             "business-accounts": result["business-accounts"] === true,
@@ -38,11 +37,11 @@ export function useFeatureVisibility(): FeatureVisibility {
         });
       }
     }
-    void loadFeatures();
-    window.addEventListener("batchlogg-preferences-saved", loadFeatures);
+    void load();
+    window.addEventListener("batchlogg-preferences-saved", load);
     return () => {
       active = false;
-      window.removeEventListener("batchlogg-preferences-saved", loadFeatures);
+      window.removeEventListener("batchlogg-preferences-saved", load);
     };
   }, []);
 

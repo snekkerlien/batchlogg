@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { isDesktopApp } from "@/lib/desktopApp";
+import { loadProfile } from "@/lib/auth/ownProfile";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 export default function HomeAuthActions({
@@ -44,16 +45,9 @@ export default function HomeAuthActions({
         }
 
         if (currentSession) {
-          const response = await fetch("/api/profile", {
-            headers: { Authorization: `Bearer ${currentSession.access_token}` },
-          });
-
+          const profile = await loadProfile(currentSession);
           if (!active) return;
-          if (!response.ok) {
-            throw new Error(`Could not load the signed-in profile (${response.status}).`);
-          }
-          const profile = await response.json();
-          setUsername(profile.username ?? "Unknown");
+          setUsername(profile?.username ?? "Unknown");
         }
       } catch (error) {
         console.error("Could not load the homepage account state", error);

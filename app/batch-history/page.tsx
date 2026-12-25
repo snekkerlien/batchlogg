@@ -1,12 +1,13 @@
 "use client";
 
 import PageLoading from "@/app/components/PageLoading";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { inParts, loadAllRows } from "@/lib/supabase/loadAllRows";
 import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
 import PageHeading from "../components/PageHeading";
@@ -22,6 +23,8 @@ import TimelapsePlayer, { PlayIcon } from "@/app/components/TimelapsePlayer";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { isFinishedBatch } from "@/lib/recipes/fromBatch";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { recallPage, rememberPage } from "@/lib/pageMemory";
+import { useAuthContext } from "@/app/providers/AuthProvider";
 
 function ChartLoading() {
   const { t } = useTranslation();
@@ -32,6 +35,16 @@ const BatchSGChart = dynamic(
   () => import("../components/BatchSGChart"),
   { ssr: false, loading: () => <ChartLoading /> }
 );
+
+async function fetchReadings(batchId?: string): Promise<{ readings: any[]; canViewGraph: boolean }> {
+  const response = await fetch(
+    batchId ? `/api/sg?batchId=${encodeURIComponent(batchId)}` : "/api/sg",
+    { credentials: "include", cache: "no-store" }
+  );
+  const result: { readings?: any[]; canViewGraph?: boolean; error?: string } = await response.json();
+  if (!response.ok) throw new Error(result.error || `Could not load SG readings (${response.status})`);
+  return { readings: result.readings ?? [], canViewGraph: result.canViewGraph === true };
+}
 
 function hasTypeSpecificRecipe(batch: any) {
   return Boolean(
@@ -102,10 +115,21 @@ function BatchHistoryContent() {
   const searchParams = useSearchParams();
   const requestedBatchId = searchParams.get("batchId");
 
-  const [loading, setLoading] = useState(true);
-  const [batches, setBatches] = useState<any[]>([]);
-  const [kars, setKars] = useState<any[]>([]);
+  const { user } = useAuthContext();
+  const userId = user?.id;
+  const [remembered] = useState(() =>
+    recallPage<{ batches: any[]; kars: any[]; savedRecipes: Record<string, string>; canViewSGGraph: boolean }>(
+      userId,
+      "batch-history"
+    )
+  );
+  const [loading, setLoading] = useState(!remembered);
+  const [batches, setBatches] = useState<any[]>(remembered?.batches ?? []);
+  const [kars, setKars] = useState<any[]>(remembered?.kars ?? []);
   const [expanded, setExpanded] = useState<string | null>(null);
+  // Stays filled after closing, so the details are there while the batch folds together.
+  const [openedBefore, setOpenedBefore] = useState<Set<string>>(new Set());
+  const opened = expanded ? new Set(openedBefore).add(expanded) : openedBefore;
   const [batchTypeFilter, setBatchTypeFilter] = useState("All");
   const [batchSearch, setBatchSearch] = useState("");
   const [batchStatusFilter, setBatchStatusFilter] = useState("All");
@@ -114,9 +138,10 @@ function BatchHistoryContent() {
     "newest" | "oldest" | "name" | "finished" | "abv"
   >("newest");
   const [sgReadingsError, setSgReadingsError] = useState("");
-  const [canViewSGGraph, setCanViewSGGraph] = useState(false);
+  const loadedReadings = useRef(new Set<string>());
+  const [canViewSGGraph, setCanViewSGGraph] = useState(remembered?.canViewSGGraph ?? false);
   const [batchLoadError, setBatchLoadError] = useState("");
-  const [savedRecipes, setSavedRecipes] = useState<Record<string, string>>({});
+  const [savedRecipes, setSavedRecipes] = useState<Record<string, string>>(remembered?.savedRecipes ?? {});
   const [recipeLookupError, setRecipeLookupError] = useState(false);
   const [savingRecipeId, setSavingRecipeId] = useState<string | null>(null);
   const [recipeErrors, setRecipeErrors] = useState<Record<string, string>>({});
@@ -140,95 +165,98 @@ function BatchHistoryContent() {
 
       const userId = session.user.id;
 
-      const { data: batchesRaw, error: batchesError } = await supabaseBrowser
-        .from("batches")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false });
+      // Everything that doesn't depend on the batches is loaded at the same time as them.
+      const [batchesRaw, karsResult, savedRecipesRaw, readingsResult] = await Promise.all([
+        loadAllRows((from, to) =>
+          supabaseBrowser
+            .from("batches")
+            .select("*")
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to)
+        ).catch((error) => {
+          console.error("Could not load batch history", error);
+          return null;
+        }),
+        supabaseBrowser.from("kar").select("*").eq("user_id", userId),
+        loadAllRows((from, to) =>
+          supabaseBrowser
+            .from("recipes")
+            .select("id, batch_id")
+            .eq("user_id", userId)
+            .not("batch_id", "is", null)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to)
+        ).catch((error) => {
+          console.error("Could not check recipes saved from batches", error);
+          return null;
+        }),
+        fetchReadings().catch((error) => {
+          console.error("Could not load SG readings for batch timelines", error);
+          return null;
+        }),
+      ]);
 
-      if (batchesError) {
-        console.error("Could not load batch history", batchesError);
+      if (!batchesRaw) {
         setBatchLoadError(t("Batch history could not be loaded."));
         setLoading(false);
         return;
       }
 
-      const { data: karsRaw } = await supabaseBrowser
-        .from("kar")
-        .select("*")
-        .eq("user_id", userId);
-
-      const sortedKars = [...(karsRaw ?? [])].sort(
+      const sortedKars = [...(karsResult.data ?? [])].sort(
         (a, b) => a.nummer - b.nummer
       );
 
-      const batchIds = (batchesRaw ?? []).map((batch) => batch.id);
-      if (batchIds.length > 0) {
-        const { data: recipes, error: recipesError } = await supabaseBrowser
-          .from("recipes")
-          .select("id, batch_id")
-          .eq("user_id", userId)
-          .in("batch_id", batchIds)
-          .order("created_at", { ascending: false });
-        if (recipesError) {
-          console.error("Could not check recipes saved from batches", recipesError);
-          setRecipeLookupError(true);
-        } else {
-          const byBatch: Record<string, string> = {};
-          for (const recipe of recipes ?? []) {
-            if (recipe.batch_id && !byBatch[recipe.batch_id]) {
-              byBatch[recipe.batch_id] = recipe.id;
-            }
-          }
-          setSavedRecipes(byBatch);
-          setRecipeLookupError(false);
-        }
-      }
-      let notesRaw: any[] = [];
-      if (batchIds.length > 0) {
-        const { data } = await supabaseBrowser
-            .from("batch_notes")
-            .select("*")
-            .in("batch_id", batchIds)
-            .order("created_at", { ascending: false });
-        notesRaw = data ?? [];
-      }
-
-      let readingsByBatch = new Map<string, any[]>();
-
-      if (batchIds.length > 0) {
-        const readingsResponse = await fetch("/api/sg", {
-          credentials: "include",
-          cache: "no-store",
-        });
-        const readingsResult: {
-          readings?: any[];
-          canViewGraph?: boolean;
-          error?: string;
-        } = await readingsResponse.json();
-        if (!readingsResponse.ok) {
-          console.error("Could not load SG readings for batch timelines", readingsResult.error);
-          setSgReadingsError(t("SG readings could not be loaded."));
-        } else {
-          setCanViewSGGraph(readingsResult.canViewGraph === true);
-          readingsByBatch = new Map();
-          for (const reading of readingsResult.readings ?? []) {
-            if (!reading.batch_id) continue;
-            const batchReadings = readingsByBatch.get(reading.batch_id) ?? [];
-            batchReadings.push(reading);
-            readingsByBatch.set(reading.batch_id, batchReadings);
+      if (savedRecipesRaw) {
+        const byBatch: Record<string, string> = {};
+        for (const recipe of savedRecipesRaw) {
+          if (recipe.batch_id && !byBatch[recipe.batch_id]) {
+            byBatch[recipe.batch_id] = recipe.id;
           }
         }
+        setSavedRecipes(byBatch);
       }
+      setRecipeLookupError(!savedRecipesRaw);
 
-      const enriched = (batchesRaw ?? []).map((batch) => {
+      const notesRaw = (
+        await Promise.all(
+          inParts(batchesRaw.map((batch) => batch.id)).map((batchIds) =>
+            loadAllRows((from, to) =>
+              supabaseBrowser
+                .from("batch_notes")
+                .select("*")
+                .in("batch_id", batchIds)
+                .order("created_at", { ascending: false })
+                .order("id")
+                .range(from, to)
+            )
+          )
+        ).catch((error) => {
+          console.error("Could not load batch notes", error);
+          return [];
+        })
+      ).flat();
+
+      if (readingsResult) {
+        setCanViewSGGraph(readingsResult.canViewGraph);
+      } else {
+        setSgReadingsError(t("SG readings could not be loaded."));
+      }
+      // Only the newest reading of each active batch. The rest is loaded when a batch is opened.
+      const newestReadings = new Map(
+        (readingsResult?.readings ?? []).map((reading) => [reading.batch_id, reading])
+      );
+
+      const enriched = batchesRaw.map((batch) => {
         const index = sortedKars.findIndex((k) => k.id === batch.aktivt_kar);
         const previousKar = sortedKars.find((k) => k.id === batch.aktivt_kar);
         const previousKarNumber = previousKar
           ? sortedKars.findIndex((k) => k.id === previousKar.id) + 1
           : null;
 
-        const batchNotes = (notesRaw ?? []).filter(
+        const batchNotes = notesRaw.filter(
           (n) => n.batch_id === batch.id
         );
 
@@ -237,17 +265,53 @@ function BatchHistoryContent() {
           vesselNumber: index !== -1 ? index + 1 : null,
           previousVesselNumber: previousKarNumber,
           notesLog: batchNotes,
-          sgReadings: readingsByBatch.get(batch.id) ?? [],
+          sgReadings: newestReadings.has(batch.id) ? [newestReadings.get(batch.id)] : [],
+          sgLoaded: false,
         };
       });
 
-      setBatches(enriched);
+      // A batch can already have been opened, and then has all its readings.
+      setBatches((current) => {
+        const opened = new Map(
+          current.filter((batch) => loadedReadings.current.has(batch.id)).map((batch) => [batch.id, batch.sgReadings])
+        );
+        return enriched.map((batch) =>
+          opened.has(batch.id) ? { ...batch, sgReadings: opened.get(batch.id), sgLoaded: true } : batch
+        );
+      });
       setKars(sortedKars);
       setLoading(false);
     }
 
     load();
   }, [router, t]);
+
+  useEffect(() => {
+    if (loading || batchLoadError) return;
+    rememberPage(userId, "batch-history", { batches, kars, savedRecipes, canViewSGGraph });
+  }, [loading, batchLoadError, userId, batches, kars, savedRecipes, canViewSGGraph]);
+
+  useEffect(() => {
+    if (!expanded || loading || loadedReadings.current.has(expanded)) return;
+    let active = true;
+    fetchReadings(expanded)
+      .then(({ readings, canViewGraph }) => {
+        if (!active) return;
+        loadedReadings.current.add(expanded);
+        setSgReadingsError("");
+        setCanViewSGGraph(canViewGraph);
+        setBatches((current) =>
+          current.map((batch) =>
+            batch.id === expanded ? { ...batch, sgReadings: readings, sgLoaded: true } : batch
+          )
+        );
+      })
+      .catch((error) => {
+        console.error("Could not load SG readings for a batch", error);
+        if (active) setSgReadingsError(t("SG readings could not be loaded."));
+      });
+    return () => { active = false; };
+  }, [expanded, loading, t]);
 
   useEffect(() => {
     let active = true;
@@ -280,6 +344,7 @@ function BatchHistoryContent() {
   }, [expanded, requestedBatchId]);
 
   function toggle(id: string) {
+    setOpenedBefore(opened);
     setExpanded(expanded === id ? null : id);
   }
 
@@ -840,6 +905,8 @@ function BatchHistoryContent() {
                       : "max-h-0"
                   }`}
                 >
+                {/* Closed batches don't have their details, which would make long histories slow. */}
+                {opened.has(batch.id) && (
                 <div className="space-y-4 opacity-90">
                     {expanded === batch.id && (
                       <NoteBacklinks type="batch" itemId={batch.id} />
@@ -962,6 +1029,12 @@ function BatchHistoryContent() {
                         }
                       />
                     </p>
+                    {isSplit && Number(batch.split_transfer_loss_l) > 0 && (
+                      <p className="text-sm">
+                        <strong>{t("Transfer loss:")}</strong>{" "}
+                        <Qty kind="volume" value={batch.split_transfer_loss_l} />
+                      </p>
+                    )}
 
                     <p className="text-sm">
                       <strong>OG:</strong> {Number(batch.og).toFixed(3)}
@@ -988,7 +1061,11 @@ function BatchHistoryContent() {
                       <h3 className="text-xl font-bold mb-3 text-green-300">
                         {t("SG development")}
                       </h3>
-                      {batch.sgReadings.length === 0 ? (
+                      {!batch.sgLoaded ? (
+                       <p className="text-sm text-zinc-400">
+                         {sgReadingsError || t("Loading…")}
+                       </p>
+                      ) : batch.sgReadings.length === 0 ? (
                        <p className="text-sm text-zinc-400">
                          {t("No SG readings recorded.")}
                        </p>
@@ -1025,7 +1102,7 @@ function BatchHistoryContent() {
                           {t("Current ABV")}: {currentAbv}%
                         </p>
                       )}
-                      {!canViewSGGraph && batch.sgReadings.length > 0 && (
+                      {batch.sgLoaded && !canViewSGGraph && batch.sgReadings.length > 0 && (
                         <section
                           aria-label={t("Saved specific gravity readings")}
                           className="mt-4 rounded-lg border border-white/10 bg-black/30 p-4"
@@ -1358,6 +1435,7 @@ function BatchHistoryContent() {
                     </div>
 
                   </div>
+                )}
                 </div>
                 </div>
               );

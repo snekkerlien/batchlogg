@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
 import { hasPremiumAccess } from "@/lib/auth/plan";
+import { loadAllRows } from "@/lib/supabase/loadAllRows";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 import { recordBatchActivity } from "@/lib/brewing/batchActivity";
 import { isBrewingTemperature, MANUAL_TEMPERATURE_SOURCE } from "@/lib/brewing/temperatures";
@@ -11,6 +12,11 @@ export const dynamic = "force-dynamic";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const READING_COLUMNS = "id, batch_id, sg, temperature_c, source, created_at";
+const ACTIVE_STATUSES = ["Aktiv", "Sekundær", "secondary", "Conditioning"];
+
+// With a batchId: every reading of that batch. Without: the newest reading of each of the
+// user's active batches, as a hydrometer can save thousands of readings per batch.
 export async function GET(request: Request) {
   const { supabase, serviceRole } = supabaseServer();
   const {
@@ -19,43 +25,61 @@ export async function GET(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
-  const canViewGraph = await hasPremiumAccess(serviceRole, user.id);
+  const batchId = new URL(request.url).searchParams.get("batchId");
+  if (batchId) {
+    const [canViewGraph, access] = await Promise.all([
+      hasPremiumAccess(serviceRole, user.id),
+      getAccessibleBatches(serviceRole, user.id, [batchId]),
+    ]);
+    if ("error" in access) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
+    try {
+      const readings = await loadAllRows((from, to) =>
+        serviceRole
+          .from("sg_readings")
+          .select(READING_COLUMNS)
+          .eq("batch_id", batchId)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+      );
+      return NextResponse.json({ readings, canViewGraph });
+    } catch (error) {
+      console.error("Could not load SG readings", error);
+      return NextResponse.json({ error: "Could not load SG readings" }, { status: 500 });
+    }
+  }
 
-  const url = new URL(request.url);
-  const batchId = url.searchParams.get("batchId");
-  const { data: ownedBatches, error: batchesError } = batchId
-    ? { data: [{ id: batchId }], error: null }
-    : await serviceRole
-        .from("batches")
-        .select("id")
-        .eq("user_id", user.id)
-        .limit(5000);
+  const [canViewGraph, { data: batches, error: batchesError }] = await Promise.all([
+    hasPremiumAccess(serviceRole, user.id),
+    serviceRole
+      .from("batches")
+      .select("id")
+      .eq("user_id", user.id)
+      .in("status", ACTIVE_STATUSES),
+  ]);
   if (batchesError) {
     console.error("Could not load batches for SG history", batchesError);
     return NextResponse.json({ error: "Could not load SG history" }, { status: 500 });
   }
-
-  const batchIds = [...new Set((ownedBatches ?? []).map((batch) => batch.id))];
-  if (batchIds.length === 0) return NextResponse.json({ readings: [], canViewGraph });
-  const access = await getAccessibleBatches(serviceRole, user.id, batchIds);
-  if ("error" in access) {
-    return NextResponse.json(
-      { error: access.error },
-      { status: access.status }
-    );
-  }
-
-  const { data, error } = await serviceRole
-    .from("sg_readings")
-    .select("id, batch_id, sg, temperature_c, source, created_at")
-    .in("batch_id", batchIds)
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true });
-  if (error) {
-    console.error("Could not load SG readings", error);
+  const newest = await Promise.all(
+    (batches ?? []).map(({ id }) =>
+      serviceRole
+        .from("sg_readings")
+        .select(READING_COLUMNS)
+        .eq("batch_id", id)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+    )
+  );
+  const failed = newest.find(({ error }) => error);
+  if (failed) {
+    console.error("Could not load SG readings", failed.error);
     return NextResponse.json({ error: "Could not load SG readings" }, { status: 500 });
   }
-  return NextResponse.json({ readings: data ?? [], canViewGraph });
+  return NextResponse.json({ readings: newest.flatMap(({ data }) => data ?? []), canViewGraph });
 }
 
 export async function POST(req: Request) {

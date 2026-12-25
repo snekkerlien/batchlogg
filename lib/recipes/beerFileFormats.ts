@@ -154,6 +154,16 @@ function baseRecipe(): ImportedRecipe {
   };
 }
 
+const MINUTES_PER_DAY = 24 * 60;
+
+// BeerXML gives every time in minutes. Older files from Batchlogg have the days here instead,
+// and nobody dry hops for less than an hour, so small numbers are days.
+function beerXmlContactDays(value: unknown) {
+  const time = number(value);
+  if (time === null || time < 60) return time;
+  return Math.round((time / MINUTES_PER_DAY) * 10) / 10;
+}
+
 function fromBeerXmlRecipe(value: unknown): ImportedRecipe {
   const recipe = record(value);
   const imported = baseRecipe();
@@ -195,7 +205,8 @@ function fromBeerXmlRecipe(value: unknown): ImportedRecipe {
     if (use.includes("dry")) {
       imported.dry_hops.push({
         ...importedHop,
-        contact: number(hop.TIME),
+        time: null,
+        contact: beerXmlContactDays(hop.TIME),
       });
     } else {
       imported.hops.push({
@@ -410,7 +421,9 @@ export function recipeToBeerXml(recipe: Record<string, unknown>): string {
       const dryHop = list(recipe.dry_hops).includes(entry);
       const grams = number(hop.amount);
       const kilograms = grams === null ? "" : grams / 1000;
-      return `<HOP><NAME>${xmlEscape(hop.name)}</NAME><VERSION>1</VERSION><ALPHA>${xmlEscape(hop.alpha)}</ALPHA><AMOUNT>${xmlEscape(kilograms)}</AMOUNT><USE>${dryHop ? "Dry Hop" : hop.addition_type === "whirlpool" ? "Aroma" : "Boil"}</USE><TIME>${xmlEscape(hop.time ?? hop.contact)}</TIME></HOP>`;
+      const contactDays = number(hop.contact);
+      const minutes = !dryHop ? hop.time : contactDays === null ? "" : Math.round(contactDays * MINUTES_PER_DAY);
+      return `<HOP><NAME>${xmlEscape(hop.name)}</NAME><VERSION>1</VERSION><ALPHA>${xmlEscape(hop.alpha)}</ALPHA><AMOUNT>${xmlEscape(kilograms)}</AMOUNT><USE>${dryHop ? "Dry Hop" : hop.addition_type === "whirlpool" ? "Aroma" : "Boil"}</USE><TIME>${xmlEscape(minutes)}</TIME></HOP>`;
     }),
     xmlCollection("YEASTS", yeastNames, (name) => `<YEAST><NAME>${xmlEscape(name)}</NAME></YEAST>`),
     `<NOTES>${xmlEscape(recipe.notes)}</NOTES>`,

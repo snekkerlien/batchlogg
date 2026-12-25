@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { loadProfile } from "@/lib/auth/ownProfile";
 
 export const PAGE_GUIDES_PREFERENCE_EVENT = "batchlogg-guides-enabled-changed";
 
@@ -23,16 +24,8 @@ export function usePageGuidesEnabled() {
         return;
       }
 
-      const response = await fetch("/api/profile", {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        throw new Error(`Could not load guide preference (${response.status})`);
-      }
-
-      const profile = await response.json();
-      if (active) setGuidesEnabled(profile.guides_enabled !== false);
+      const profile = await loadProfile(session);
+      if (active) setGuidesEnabled(profile?.guides_enabled !== false);
     }
 
     function handlePreferenceChange(event: Event) {

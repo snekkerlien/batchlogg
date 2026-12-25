@@ -37,7 +37,6 @@ export default async function AdminFeedbackPage({
   } = await supabase.auth.getUser();
   const role = authError ? "member" : await getMembershipRole(supabase, user);
 
-console.log("SSR SUPABASE URL", process.env.NEXT_PUBLIC_SUPABASE_URL);
 
 
   if (!hasPermission(role, "manage_users")) {

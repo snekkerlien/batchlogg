@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import PageHeading from "@/app/components/PageHeading";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { loadProfile } from "@/lib/auth/ownProfile";
 import BackButton from "@/app/batch-history/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
@@ -92,14 +93,8 @@ export default function KegTrackerPage() {
         return;
       }
 
-      const response = await fetch("/api/profile", {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        throw new Error(`Could not verify keg permissions (${response.status})`);
-      }
-      const profile = await response.json();
+      const profile = await loadProfile(session);
+      if (!profile) throw new Error("Could not verify keg permissions (404)");
       if (active) {
         setIsLoggedIn(true);
         setCanManageKegs(
@@ -267,18 +262,6 @@ export default function KegTrackerPage() {
   </>
 ) : isLoggedIn === false ? (
   <>
-    {!selectMode && (
-      <button
-        type="button"
-        onClick={() => {
-          setSelectMode(true);
-          setSelectedIds([]);
-        }}
-        className="absolute top-2 left-4 z-40 px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg font-semibold sm:top-4"
-      >
-        {t("Select kegs")}
-      </button>
-    )}
     <Link
       href="/"
       className="absolute top-2 right-4 px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg font-semibold sm:top-4"
@@ -299,7 +282,7 @@ export default function KegTrackerPage() {
 
         <PageHeading
           title={t("Keg Overview")}
-          subtitle={t("Select a keg to view or update its brew details.")}
+          subtitle={canManageKegs ? t("Select a keg to view or update its brew details.") : t("Select a keg to view its brew details.")}
         />
 
         {loadError && (
@@ -414,7 +397,7 @@ export default function KegTrackerPage() {
             );
           })}
 
-          {!selectMode && (
+          {canManageKegs && !selectMode && (
             <button
               type="button"
               onClick={addKeg}
@@ -427,7 +410,7 @@ export default function KegTrackerPage() {
           )}
         </section>
 
-        {selectMode && (canManageKegs || isLoggedIn === false) && (
+        {selectMode && canManageKegs && (
   <div className="flex justify-center mt-10 mb-6">
     <div className="flex flex-col sm:flex-row gap-4">
 

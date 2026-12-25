@@ -62,6 +62,9 @@ export default function DashboardGuide({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  // The guide lies outside the page, which the server can't render, so it is added afterwards.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const guidesEnabled = usePageGuidesEnabled();
   const dialogRef = useRef<HTMLElement>(null);
   const activeVessels = vessels.filter(
@@ -89,7 +92,7 @@ export default function DashboardGuide({
   return (
     <>
       {guidesEnabled &&
-        typeof document !== "undefined" &&
+        mounted &&
         createPortal(
           <button
             type="button"
@@ -100,7 +103,7 @@ export default function DashboardGuide({
           </button>,
           document.body
         )}
-      {guidesEnabled && open && typeof document !== "undefined" && createPortal(
+      {guidesEnabled && open && mounted && createPortal(
         <div className="fixed inset-0 z-[130] flex items-start justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-6">
           <section
             ref={dialogRef}

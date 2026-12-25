@@ -2,6 +2,7 @@
 
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { deleteUserData } from "@/lib/supabase/deleteUserData";
+import { AVATAR_BUCKET, getOwnAvatarFile } from "@/lib/profile/avatar";
 import { isAccentColor } from "@/lib/theme/accentColor";
 
 export async function saveThemeAccentColor(color: string) {
@@ -43,31 +44,37 @@ export async function saveAvatarUrl(newUrl: string) {
 
   if (!user) return null;
 
-  // Hent gammel avatar-url
-  const { data: oldProfile } = await serviceRole
+  if (!getOwnAvatarFile(newUrl, user.id)) throw new Error("Invalid profile picture");
+
+  const { data: oldProfile, error: profileError } = await serviceRole
     .from("profiles")
     .select("avatar_url")
     .eq("id", user.id)
     .single();
+  if (profileError) throw new Error(`Could not load the profile: ${profileError.message}`);
 
-  // Slett gammel fil hvis den finnes
-  if (oldProfile?.avatar_url) {
-    const parts = oldProfile.avatar_url.split("/");
-    const oldFileName = parts[parts.length - 1];
-
-    await serviceRole.storage.from("avatars").remove([oldFileName]);
-    console.log("[saveAvatarUrl] Gammelt bilde slettet:", oldFileName);
-  }
-
-  // Lagre ny URL i databasen
-  await serviceRole
+  const { error: updateError } = await serviceRole
     .from("profiles")
     .update({ avatar_url: newUrl })
     .eq("id", user.id);
+  if (updateError) throw new Error(`Could not save the profile picture: ${updateError.message}`);
 
-  console.log("[saveAvatarUrl] Ny avatar lagret:", newUrl);
-
+  if (oldProfile.avatar_url !== newUrl) {
+    await removeAvatarFile(serviceRole, oldProfile.avatar_url, user.id);
+  }
   return newUrl;
+}
+
+/** Only ever removes a picture the user uploaded, whatever address their profile holds. */
+async function removeAvatarFile(
+  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
+  avatarUrl: unknown,
+  userId: string
+) {
+  const file = getOwnAvatarFile(avatarUrl, userId);
+  if (!file) return;
+  const { error } = await serviceRole.storage.from(AVATAR_BUCKET).remove([file]);
+  if (error) console.error("Could not remove an old profile picture", error);
 }
 
 
@@ -75,43 +82,26 @@ export async function saveAvatarUrl(newUrl: string) {
    DELETE AVATAR (tilbakestill til default)
    ============================================================ */
 export async function deleteAvatar() {
-  console.log("=== deleteAvatar START ===");
-
-  const { supabase, serviceRole } = await supabaseServer();
-
-
+  const { supabase, serviceRole } = supabaseServer();
   const {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
+  if (!user || userError) throw new Error("Authentication required");
 
-  if (!user || userError) {
-    console.log("[deleteAvatar] Ingen bruker funnet");
-    return;
-  }
-
-  // Hent nåværende avatar
-  const { data: profile } = await serviceRole
+  const { data: profile, error: profileError } = await serviceRole
     .from("profiles")
     .select("avatar_url")
     .eq("id", user.id)
     .single();
+  if (profileError) throw new Error(`Could not load the profile: ${profileError.message}`);
 
-  if (profile?.avatar_url) {
-  const parts = profile.avatar_url.split("/");
-  const fileName = parts[parts.length - 1];
-
-  await serviceRole.storage.from("avatars").remove([fileName]);
-  console.log("[deleteAvatar] Avatar slettet:", fileName);
-}
-
-  // Sett avatar_url til null → frontend viser default-avatar.png
-  await serviceRole
+  const { error: updateError } = await serviceRole
     .from("profiles")
     .update({ avatar_url: null })
     .eq("id", user.id);
-
-  console.log("[deleteAvatar] Avatar_url satt til null");
+  if (updateError) throw new Error(`Could not remove the profile picture: ${updateError.message}`);
+  await removeAvatarFile(serviceRole, profile.avatar_url, user.id);
 }
 
 /* ============================================================

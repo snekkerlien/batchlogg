@@ -340,7 +340,7 @@ function PersonLink({ person }: { person: Person }) {
   return (
     <Link href={`/members/${encodeURIComponent(person.username)}`} className="flex min-w-0 items-center gap-1 sm:gap-3">
       <Image
-        src={person.avatar_url || "/default-avatar.png"}
+        src={person.avatar_url || "/default-avatar.webp"}
         alt=""
         width={40}
         height={40}

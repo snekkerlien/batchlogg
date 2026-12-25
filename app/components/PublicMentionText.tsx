@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { UnitAwareText } from "@/app/components/Units";
 import {
@@ -34,6 +34,9 @@ function PublicMentionLink({
     null
   );
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The preview lies outside the text, which the server can't render, so it is added afterwards.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   function positionPreview() {
     const wrapper = wrapperRef.current;
@@ -84,7 +87,7 @@ function PublicMentionLink({
         @{label}
       </a>
       </span>
-      {typeof document !== "undefined" &&
+      {mounted &&
         createPortal(
       <span
         ref={tooltipRef}

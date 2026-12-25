@@ -7724,5 +7724,15 @@
   "On the BrewCam card in Connect, choose Add a Wi-Fi camera (experimental) as the camera. Connect searches the network. Select Find cameras to search again.": "On the BrewCam card in Connect, choose Add a Wi-Fi camera (experimental) as the camera. Connect searches the network. Select Find cameras to search again.",
   "Choose the camera and enter its username and password. For Tapo, use the Camera Account and not your TP-Link account.": "Choose the camera and enter its username and password. For Tapo, use the Camera Account and not your TP-Link account.",
   "Tick Remember this camera if you want Connect to save the login. Then select Start camera. A saved camera can also start and share by itself when Connect opens.": "Tick Remember this camera if you want Connect to save the login. Then select Start camera. A saved camera can also start and share by itself when Connect opens.",
-  "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras.": "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras."
+  "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras.": "Not found? Choose how to add it in the same list: by IP address for Tapo, Reolink and Imou, or by RTSP address for other cameras.",
+  "Sign in to use BrewCompanion.": "Sign in to use BrewCompanion.",
+  "Write a message of up to 2000 characters.": "Write a message of up to 2000 characters.",
+  "You have reached the limit for BrewCompanion. Please try again later.": "You have reached the limit for BrewCompanion. Please try again later.",
+  "BrewCompanion is unavailable right now. Please try again.": "BrewCompanion is unavailable right now. Please try again.",
+  "Select a keg to view its brew details.": "Select a keg to view its brew details.",
+  "Choose a JPEG, PNG, WebP, or GIF picture of up to 5 MB.": "Choose a JPEG, PNG, WebP, or GIF picture of up to 5 MB.",
+  "Could not save your profile picture. Please try again.": "Could not save your profile picture. Please try again.",
+  "Page not found": "Page not found",
+  "This page doesn't exist, or it is no longer shared.": "This page doesn't exist, or it is no longer shared.",
+  "This page could not be shown. Your saved batches and recipes are not affected.": "This page could not be shown. Your saved batches and recipes are not affected."
 }

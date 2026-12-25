@@ -1,0 +1,20 @@
+{
+  "language.label": "Language",
+  "language.description": "Choose the language used for Batchlogg's interface.",
+  "language.english": "English",
+  "language.norwegianBokmal": "Norwegian Bokmål",
+  "language.comingSoon": "coming soon",
+  "discussionType": "discussion",
+  "replyType": "reply",
+  "academy.math.dilutionVolume.prompt": "You have {volume} {volumeUnit} of wort at 1.060 and dilute it to 1.050. What final volume is needed?",
+  "academy.math.dilutionVolume.explanation": "Gravity-point volume is conserved during dilution. Divide {volume} × 60 by 50 target points per {volumeUnit} to get {finalVolume} {volumeUnit}.",
+  "academy.math.dilutionGravity.prompt": "You add {water} {volumeUnit} of water to {volume} {volumeUnit} of wort at 1.060. What is the approximate new gravity?",
+  "academy.math.dilutionGravity.explanation": "Dilution gives 60 × {volume} ÷ ({volume} + {water}) = {resultingPoints} points, or approximately {gravity}.",
+  "academy.math.scaleMalt.prompt": "A {baseVolume} {volumeUnit} recipe uses {baseMalt} {massUnit} of malt. How much keeps the same malt-to-volume ratio at {targetVolume} {volumeUnit}?",
+  "academy.math.scaleMalt.explanation": "Scale by {targetVolume} ÷ {baseVolume}: {baseMalt} × {targetVolume} ÷ {baseVolume} = {scaledMalt} {massUnit}.",
+  "academy.math.attenuation.prompt": "Wort starts at {originalGravity} and finishes at {finalGravity}. What percentage of the starting gravity did fermentation remove?",
+  "academy.math.attenuation.explanation": "The gravity drop is {originalPoints} - {finalPoints} = {fermentedPoints} points. {fermentedPoints} ÷ {originalPoints} × 100 = {attenuation}%.",
+  "Wikipedia: Brewing — process overview": "Wikipedia — Brewing — process overview",
+  "Reported offline": "Offline (reported by RAPT)",
+  "Reported online": "Online (reported by RAPT)"
+}

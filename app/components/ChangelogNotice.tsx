@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import ReactMarkdown from "react-markdown";
+import dynamic from "next/dynamic";
 import { useAuthContext } from "@/app/providers/AuthProvider";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+
+// Only needed when there is something new to read.
+const ReactMarkdown = dynamic(() => import("react-markdown"), { ssr: false });
 
 interface ChangelogEntry {
   version: string;

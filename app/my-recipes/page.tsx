@@ -4,6 +4,10 @@ import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { supabaseBrowser } from "../../lib/supabase/supabaseBrowser";
+import { inParts, loadAllRows } from "@/lib/supabase/loadAllRows";
+import { loadProfile } from "@/lib/auth/ownProfile";
+import { recallPage, rememberPage } from "@/lib/pageMemory";
+import { useAuthContext } from "@/app/providers/AuthProvider";
 import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
 import PageHeading from "@/app/components/PageHeading";
@@ -70,6 +74,9 @@ type DryHop = {
   year: string;
 };
 
+const RECIPE_COLUMNS =
+  "id, user_id, batch_id, name, og, fg, abv, volume, notes, is_public, copyright_free, created_at, notes_log, had_secondary, secondary_additions, secondary_notes, type, honey_type, honey_amount, fruits, juice_type, sugar_amount, malts, hops, boil_time, steps, additives, full_process, yeast, yeast_package_count, ingredients, ibu, ebc, boil_volume, malt_warnings, dry_hops, source_recipe_id";
+
 const batchFormRoutes: Record<string, string> = {
   beer: "beer",
   braggot: "braggot",
@@ -85,15 +92,19 @@ export default function RecipesPage() {
   const router = useRouter();
   const { t, language } = useTranslation();
   const { label } = useUnits();
-  const [loading, setLoading] = useState(true);
+  const { user: account } = useAuthContext();
+  const [remembered] = useState(() =>
+    recallPage<{ recipes: any[]; isPremium: boolean; emptyVessels: { id: string; nummer: number }[] }>(account?.id, "my-recipes")
+  );
+  const [loading, setLoading] = useState(!remembered);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [recipes, setRecipes] = useState<any[]>([]);
-  const [isPremium, setIsPremium] = useState(false);
-  const [planLoaded, setPlanLoaded] = useState(false);
+  const [recipes, setRecipes] = useState<any[]>(remembered?.recipes ?? []);
+  const [isPremium, setIsPremium] = useState(remembered?.isPremium ?? false);
+  const [planLoaded, setPlanLoaded] = useState(Boolean(remembered));
   const [limitNotice, setLimitNotice] = useState(false);
-  const [emptyVessels, setEmptyVessels] = useState<{ id: string; nummer: number }[]>([]);
-  const [vesselsLoaded, setVesselsLoaded] = useState(false);
+  const [emptyVessels, setEmptyVessels] = useState<{ id: string; nummer: number }[]>(remembered?.emptyVessels ?? []);
+  const [vesselsLoaded, setVesselsLoaded] = useState(Boolean(remembered));
   const [startRecipeId, setStartRecipeId] = useState<string | null>(null);
   const [selectedVesselId, setSelectedVesselId] = useState("");
   const [startingRecipeId, setStartingRecipeId] = useState<string | null>(null);
@@ -133,9 +144,13 @@ export default function RecipesPage() {
 
 
   useEffect(() => {
-  setLoading(true);
+  // Remembered recipes stay on the screen while the newest version is loaded.
+  const keepShown = remembered && loadAttempt === 0;
+  if (!keepShown) {
+    setLoading(true);
+    setPlanLoaded(false);
+  }
   setLoadError("");
-  setPlanLoaded(false);
   async function load() {
     try {
       const {
@@ -149,129 +164,66 @@ export default function RecipesPage() {
         return;
       }
 
-      const profileResponse = await fetch("/api/profile", {
-        cache: "no-store",
-        credentials: "include",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      });
-      const profile = await profileResponse.json();
-      if (!profileResponse.ok) {
-        throw new Error(profile.error || t("Could not load your account plan."));
-      }
+      const [profile, notesRaw, recipesRaw, vesselsResult] = await Promise.all([
+        loadProfile(session),
+        loadAllRows((from, to) =>
+          supabaseBrowser
+            .from("batch_notes")
+            .select("batch_id")
+            .eq("user_id", session.user.id)
+            .order("id")
+            .range(from, to)
+        ),
+        loadAllRows((from, to) =>
+          supabaseBrowser
+            .from("recipes")
+            .select(RECIPE_COLUMNS)
+            .eq("user_id", session.user.id)
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(from, to)
+        ),
+        supabaseBrowser
+          .from("kar")
+          .select("id, nummer")
+          .eq("user_id", session.user.id)
+          .order("created_at", { ascending: true }),
+      ]);
+      if (!profile) throw new Error(t("Could not load your account plan."));
       setIsPremium(profile.has_premium_access === true);
       setPlanLoaded(true);
       setLimitNotice(new URLSearchParams(window.location.search).get("limit") === "reached");
 
       // ⭐ HENT BATCH NOTES
-      const { data: notesRaw, error: notesError } = await supabaseBrowser
-        .from("batch_notes")
-        .select("batch_id")
-        .eq("user_id", session.user.id);
-      if (notesError) throw notesError;
-
       // ⭐ TYPE: Map batch_id → boolean
       const notesMap: Record<string, boolean> =
-        notesRaw?.reduce((acc, n) => {
-          acc[n.batch_id] = true;
-          return acc;
-        }, {} as Record<string, boolean>) || {};
+        Object.fromEntries(notesRaw.map((note) => [note.batch_id, true]));
 
-      // ⭐ HENT RECIPES
-      const { data: recipesRaw, error: recipesError } = await supabaseBrowser
-        .from("recipes")
-        .select(`
-        id,
-        user_id,
-        batch_id,
-        name,
-        og,
-        fg,
-        abv,
-        volume,
-        notes,
-        is_public,
-        copyright_free,
-        created_at,
-        notes_log,
-        had_secondary,
-        secondary_additions,
-        secondary_notes,
-        type,
-        honey_type,
-        honey_amount,
-        fruits,
-        juice_type,
-        sugar_amount,
-        malts,
-        hops,
-        boil_time,
-        steps,
-        additives,
-        full_process,
-        yeast,
-        yeast_package_count,
-        ingredients,
-        ibu,
-        ebc,
-        boil_volume,
-        malt_warnings,
-        dry_hops
-      `)
-        .eq("user_id", session.user.id)
-        .order("created_at", { ascending: false });
-      if (recipesError) throw recipesError;
-
-      let sourceRecipeIds = new Map<string, string>();
-      const recipeIds = (recipesRaw ?? []).map((recipe) => recipe.id);
-      if (recipeIds.length > 0) {
-        const { data: sourceRows, error: sourceError } = await supabaseBrowser
-          .from("recipes")
-          .select("id, source_recipe_id")
-          .in("id", recipeIds);
-        if (sourceError && !["42703", "PGRST204"].includes(sourceError.code ?? "")) {
-          throw sourceError;
-        }
-        if (sourceError) {
-          console.warn("Recipe lineage is unavailable until the recipe source migration is applied.");
-        } else {
-          sourceRecipeIds = new Map(
-            (sourceRows ?? [])
-              .filter((recipe) => recipe.source_recipe_id)
-              .map((recipe) => [recipe.id, recipe.source_recipe_id as string])
-          );
-        }
-      }
-
-      const sourceIds = [...new Set(sourceRecipeIds.values())];
-      let sourceCopyrightStatus = new Map<string, boolean | null>();
-      if (sourceIds.length > 0) {
-        const { data: sourceRecipes, error: sourceRecipesError } = await supabaseBrowser
-          .from("recipes")
-          .select("id, copyright_free")
-          .in("id", sourceIds);
+      const sourceIds = [
+        ...new Set(recipesRaw.flatMap((recipe) => recipe.source_recipe_id ?? [])),
+      ];
+      const sourceCopyrightStatus = new Map<string, boolean>();
+      for (const { data: sourceRecipes, error: sourceRecipesError } of await Promise.all(
+        inParts(sourceIds).map((ids) =>
+          supabaseBrowser.from("recipes").select("id, copyright_free").in("id", ids)
+        )
+      )) {
         if (sourceRecipesError) throw sourceRecipesError;
-        sourceCopyrightStatus = new Map(
-          (sourceRecipes ?? []).map((recipe) => [recipe.id, recipe.copyright_free === true])
-        );
+        for (const recipe of sourceRecipes ?? []) {
+          sourceCopyrightStatus.set(recipe.id, recipe.copyright_free === true);
+        }
       }
 
       // ⭐ LEGG has_notes INN I RECIPES
-      const recipesWithNotes = (recipesRaw ?? []).map((r) => ({
+      const recipesWithNotes = recipesRaw.map((r) => ({
         ...r,
-        source_recipe_id: sourceRecipeIds.get(r.id) ?? null,
-        source_copyright_free: sourceRecipeIds.has(r.id)
-          ? sourceCopyrightStatus.get(sourceRecipeIds.get(r.id)!) ?? null
+        source_copyright_free: r.source_recipe_id
+          ? sourceCopyrightStatus.get(r.source_recipe_id) ?? null
           : null,
         has_notes: notesMap[r.batch_id] || false,
       }));
 
-      const { data: vessels, error: vesselsError } = await supabaseBrowser
-        .from("kar")
-        .select("id, nummer")
-        .eq("user_id", session.user.id)
-        .order("created_at", { ascending: true });
+      const { data: vessels, error: vesselsError } = vesselsResult;
       if (vesselsError) throw vesselsError;
 
       const vesselIds = (vessels ?? []).map((vessel) => vessel.id);
@@ -323,7 +275,12 @@ export default function RecipesPage() {
   }
 
   load();
-}, [loadAttempt, router, t]);
+}, [loadAttempt, router, t, remembered]);
+
+  useEffect(() => {
+    if (loading || loadError || !planLoaded || !vesselsLoaded) return;
+    rememberPage(account?.id, "my-recipes", { recipes, isPremium, emptyVessels });
+  }, [loading, loadError, planLoaded, vesselsLoaded, account?.id, recipes, isPremium, emptyVessels]);
 
   const recipeLimitReached =
     planLoaded && !isPremium && recipes.length >= FREE_RECIPE_LIMIT;
@@ -383,14 +340,17 @@ export default function RecipesPage() {
         return;
       }
 
-      const { data, error: inventoryError } = await supabaseBrowser
-        .from("inventory_items")
-        .select("id, name, amount, unit, minimum_amount, category, subcategory, alpha_acid, ebc, hop_year")
-        .eq("user_id", user.id)
-        .order("name");
-      if (inventoryError) throw inventoryError;
+      const inventory = await loadAllRows((from, to) =>
+        supabaseBrowser
+          .from("inventory_items")
+          .select("id, name, amount, unit, minimum_amount, category, subcategory, alpha_acid, ebc, hop_year")
+          .eq("user_id", user.id)
+          .order("name")
+          .order("id")
+          .range(from, to)
+      );
 
-      const items: InventoryItem[] = (data ?? [])
+      const items: InventoryItem[] = inventory
         .filter((item) => !/\bwater\b/i.test(item.name))
         .map((item) => ({
           ...item,

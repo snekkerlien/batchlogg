@@ -410,7 +410,7 @@ export default function MessagesPage() {
                 </button>
                 {peer ? (
                   <div className="flex items-center gap-3">
-                    <Image src={peer.avatar_url || "/default-avatar.png"} alt="" width={40} height={40} sizes="40px" unoptimized className="h-10 w-10 rounded-full object-cover" />
+                    <Image src={peer.avatar_url || "/default-avatar.webp"} alt="" width={40} height={40} sizes="40px" unoptimized className="h-10 w-10 rounded-full object-cover" />
                     <h2 className="font-semibold">{peer.username}</h2>
                   </div>
                 ) : (
@@ -586,7 +586,7 @@ export default function MessagesPage() {
                       }`}
                       aria-label={`${conversation.username}${conversation.unreadCount > 0 ? `, ${conversation.unreadCount} ${t("unread messages")}` : ""}`}
                     >
-                      <Image src={conversation.avatar_url || "/default-avatar.png"} alt="" width={48} height={48} sizes="48px" unoptimized className="h-12 w-12 rounded-full object-cover" />
+                      <Image src={conversation.avatar_url || "/default-avatar.webp"} alt="" width={48} height={48} sizes="48px" unoptimized className="h-12 w-12 rounded-full object-cover" />
                       <span className="min-w-0 flex-1">
                         <span className={`block ${conversation.unreadCount > 0 ? "font-bold text-white" : "font-semibold"}`}>
                           {conversation.username}

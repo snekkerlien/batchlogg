@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "@/app/components/LanguageProvider";
 import { getMessage, type MessageKey } from "./messages";
@@ -10,9 +10,13 @@ export function useTranslation() {
   const { language: preferredLanguage } = useLanguage();
   const pathname = usePathname();
   const language = getPageLanguage(preferredLanguage, pathname);
+  const currentLanguage = useRef(language);
+  currentLanguage.current = language;
+  // Always the same function, so switching language doesn't make pages load their data again.
+  // A useMemo with translated text needs `language` in its dependencies.
   const t = useCallback(
-    (key: MessageKey) => getMessage(language, key),
-    [language]
+    (key: MessageKey) => getMessage(currentLanguage.current, key),
+    []
   );
   return { t, language };
 }

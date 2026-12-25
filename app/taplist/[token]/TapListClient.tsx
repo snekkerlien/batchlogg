@@ -6,6 +6,7 @@ import KegGraphic, { DEFAULT_BEER_COLOR } from "@/app/components/KegGraphic";
 import PageHeading from "@/app/components/PageHeading";
 import { TAPROOM_ERROR_KEYS, translateApiError } from "@/lib/i18n/apiErrors";
 import { getMessage } from "@/lib/i18n/messages";
+import { useLoadedLanguage } from "@/lib/i18n/useLoadedLanguage";
 import { guestGlassSizes } from "@/lib/taproom/pours";
 import type { TapList } from "@/lib/taproom/tapList";
 
@@ -16,7 +17,16 @@ const LABEL_LINK_MS = 45 * 60_000;
 
 type Notice = { text: string; pourId?: string; failed?: boolean };
 
-export default function TapListClient({ token, initial }: { token: string; initial: TapList }) {
+export default function TapListClient({
+  token,
+  initial,
+  texts,
+}: {
+  token: string;
+  initial: TapList;
+  // Everything the page says, in the language it was opened in.
+  texts: Record<string, string>;
+}) {
   const [tapList, setTapList] = useState(initial);
   const [labelsAt, setLabelsAt] = useState(() => Date.now());
   const [closed, setClosed] = useState(false);
@@ -24,8 +34,13 @@ export default function TapListClient({ token, initial }: { token: string; initi
   const [choosing, setChoosing] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   // Guests rarely have an account, so the page follows the language of the person who shares it.
-  const { language } = tapList;
-  const t = useCallback((key: string) => getMessage(language, key), [language]);
+  const sameLanguage = tapList.language === initial.language;
+  const otherLanguage = useLoadedLanguage(sameLanguage ? "en" : tapList.language);
+  const language = sameLanguage ? initial.language : otherLanguage;
+  const t = useCallback(
+    (key: string) => (sameLanguage ? texts[key] : undefined) ?? getMessage(otherLanguage, key),
+    [sameLanguage, texts, otherLanguage]
+  );
 
   const refresh = useCallback(async () => {
     try {

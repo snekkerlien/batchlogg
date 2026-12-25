@@ -7,8 +7,6 @@ import { validatePublicMentions } from "@/lib/community/mentions";
 import { recordBatchActivity } from "@/lib/brewing/batchActivity";
 
 export async function addNote(formData: FormData): Promise<{ activityWarning: boolean }> {
-  console.log("=== addNote START ===");
-
   const { supabase, serviceRole } = await supabaseServer();
 
   const batchId = formData.get("batch_id")?.toString();
@@ -18,17 +16,9 @@ export async function addNote(formData: FormData): Promise<{ activityWarning: bo
 
   const note = noteRaw.trim(); // ⭐ ren tekst
 
-  console.log("[addNote] Batch ID:", batchId);
-  console.log("[addNote] Note:", note);
-  console.log("[addNote] ImageFile:", imageFile);
-
   const {
     data: { user },
-    error: userError,
   } = await supabase.auth.getUser();
-
-  console.log("[addNote] User:", user);
-  console.log("[addNote] UserError:", userError);
 
   if (!user) throw new Error("Authentication required");
   if (!batchId || !karId) throw new Error("Batch and vessel IDs are required.");
@@ -47,7 +37,6 @@ export async function addNote(formData: FormData): Promise<{ activityWarning: bo
 
   // ⭐ NYTT: Tillat bilde uten tekst, men stopp hvis begge er tomme
   if (!note && !imageFile) {
-    console.log("[addNote] Ingen tekst eller bilde → avbryter");
     return { activityWarning: false };
   }
 
@@ -55,13 +44,7 @@ export async function addNote(formData: FormData): Promise<{ activityWarning: bo
 
   // Last opp bilde hvis det finnes
   if (imageFile && imageFile.size > 0) {
-    try {
-      imageUrl = await uploadNoteImage(imageFile, batchId);
-      console.log("[addNote] Image uploaded:", imageUrl);
-    } catch (err) {
-      console.error("[addNote] Image upload failed", err);
-      throw err;
-    }
+    imageUrl = await uploadNoteImage(serviceRole, imageFile, batchId);
   }
 
   const { error: insertError } = await supabase
@@ -74,8 +57,6 @@ export async function addNote(formData: FormData): Promise<{ activityWarning: bo
       note_type: imageUrl ? "image" : "text",
     });
 
-  console.log("[addNote] InsertError:", insertError);
-
   if (insertError) throw new Error(`Could not save note: ${insertError.message}`);
   const activityRecorded = await recordBatchActivity(
     serviceRole,
@@ -86,6 +67,5 @@ export async function addNote(formData: FormData): Promise<{ activityWarning: bo
   );
   revalidatePath(`/kar/${karId}`);
 
-  console.log("=== addNote END ===");
   return { activityWarning: !activityRecorded };
 }

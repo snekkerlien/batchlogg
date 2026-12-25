@@ -23,7 +23,7 @@ import {
   type UnitSystem,
 } from "@/lib/units";
 import { useAuthContext } from "@/app/providers/AuthProvider";
-import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
+import { loadProfileOf } from "@/lib/auth/ownProfile";
 import { savePreferredUnitSystem } from "@/app/actions/userPreferences";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -74,22 +74,18 @@ export function UnitsProvider({ children }: { children: ReactNode }) {
     let active = true;
     if (!user) return;
 
-    supabaseBrowser
-      .from("profiles")
-      .select("preferred_unit_system")
-      .eq("id", user.id)
-      .maybeSingle()
-      .then(({ data, error }) => {
+    loadProfileOf(user.id)
+      .then((data) => {
         if (!active) return;
-        if (error) {
-          console.error("Could not load preferred unit system", error);
-          setSaveError("Could not load your saved unit preference.");
-          return;
-        }
         if (isUnitSystem(data?.preferred_unit_system)) {
           setSystemState(data.preferred_unit_system);
           window.localStorage.setItem(UNIT_STORAGE_KEY, data.preferred_unit_system);
         }
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.error("Could not load preferred unit system", error);
+        setSaveError("Could not load your saved unit preference.");
       });
 
     return () => {

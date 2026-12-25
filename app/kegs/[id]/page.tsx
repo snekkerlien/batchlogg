@@ -29,7 +29,7 @@ async function fetchKeg(id: string) {
   }
 
   const json = await response.json();
-  return json.keg as Keg | null;
+  return { keg: json.keg as Keg | null, canManage: json.canManage === true };
 }
 
 export default function KegPublicPage() {
@@ -37,6 +37,7 @@ export default function KegPublicPage() {
   const params = useParams();
   const rawId = Array.isArray(params?.id) ? params.id[0] : params?.id;
   const [keg, setKeg] = useState<Keg | null>(null);
+  const [canManage, setCanManage] = useState(false);
   const [brewName, setBrewName] = useState("");
   const [abv, setAbv] = useState("");
   const [brewDate, setBrewDate] = useState("");
@@ -88,8 +89,9 @@ export default function KegPublicPage() {
       setLoadError("");
       setKeg(null);
       try {
-        const item = await fetchKeg(rawId);
+        const { keg: item, canManage: allowed } = await fetchKeg(rawId);
         if (!active) return;
+        setCanManage(allowed);
         setKeg(item ?? null);
         setBrewName(item?.brew_name ?? "");
         setAbv(item?.abv === null || item?.abv === undefined ? "" : String(item.abv));
@@ -297,9 +299,10 @@ export default function KegPublicPage() {
           <span className="mb-2 block text-sm font-medium text-zinc-300">{t("Brew name")}</span>
           <input
             value={brewName}
+            readOnly={!canManage}
             onChange={(event) => setBrewName(event.target.value)}
             className="w-full rounded-lg border border-white/20 bg-black/30 px-3 py-3 outline-none focus:border-green-400"
-            placeholder={t("Example: Hazy IPA")}
+            placeholder={canManage ? t("Example: Hazy IPA") : undefined}
           />
         </label>
 
@@ -320,9 +323,10 @@ export default function KegPublicPage() {
                 max="100"
                 step="0.1"
                 value={abv}
+                readOnly={!canManage}
                 onChange={(event) => setAbv(event.target.value)}
                 className="w-full rounded-lg border border-white/20 bg-black/30 px-3 py-3 outline-none focus:border-green-400"
-                placeholder={t("Example: 5.2")}
+                placeholder={canManage ? t("Example: 5.2") : undefined}
               />
             </label>
 
@@ -331,12 +335,18 @@ export default function KegPublicPage() {
     {t("Date")} {brewDate && <span className="opacity-70 ml-2">{formatAge(brewDate)}</span>}
   </span>
 
-  <DatePickerInput
-    type="date"
-    value={brewDate}
-    onValueChange={setBrewDate}
-    className="w-full rounded-lg border border-white/20 bg-black/30 px-3 py-3 text-white outline-none focus:border-green-400"
-  />
+  {canManage ? (
+    <DatePickerInput
+      type="date"
+      value={brewDate}
+      onValueChange={setBrewDate}
+      className="w-full rounded-lg border border-white/20 bg-black/30 px-3 py-3 text-white outline-none focus:border-green-400"
+    />
+  ) : (
+    <span className="block min-h-[3.125rem] w-full rounded-lg border border-white/20 bg-black/30 px-3 py-3">
+      {brewDate.split("-").reverse().join("/")}
+    </span>
+  )}
 </label>
 
           </div>
@@ -345,15 +355,17 @@ export default function KegPublicPage() {
             <span className="mb-2 block text-sm font-medium text-zinc-300">{t("Notes")}</span>
             <textarea
               value={notes}
+              readOnly={!canManage}
               onChange={(event) => setNotes(event.target.value)}
               rows={6}
               className="w-full rounded-lg border border-white/20 bg-black/30 px-3 py-3 outline-none focus:border-green-400"
-              placeholder={t("Add brewing notes, carbonation, tasting notes, or anything else that matters.")}
+              placeholder={canManage ? t("Add brewing notes, carbonation, tasting notes, or anything else that matters.") : undefined}
             />
           </label>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          {canManage && (<>
           <button
             type="button"
             onClick={saveKeg}
@@ -370,7 +382,7 @@ export default function KegPublicPage() {
           >
             {t("Empty keg")}
           </button>
-
+          </>)}
 
           <button
             type="button"

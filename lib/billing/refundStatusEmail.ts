@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getMessage } from "@/lib/i18n/messages";
+import { getMessage, loadLanguage } from "@/lib/i18n/messages";
 import { isSiteLanguage } from "@/lib/i18n/language";
 import { isRefundRequestStatus, REFUND_STATUS_LABELS } from "./refundStatus";
 
@@ -35,6 +35,7 @@ export async function sendPendingRefundStatusEmails(
       if (userError || profileError) throw new Error("Could not load refund notification recipient");
       if (!userData.user?.email) throw new Error("Refund notification recipient has no email address");
       const language = isSiteLanguage(profile?.preferred_language) ? profile.preferred_language : "en";
+      await loadLanguage(language);
       const status = getMessage(language, REFUND_STATUS_LABELS[notification.status]);
       const appUrl = (process.env.NEXT_PUBLIC_APP_URL ?? "https://batchlogg.com").replace(/\/+$/, "");
       const response = await fetch("https://api.resend.com/emails", {

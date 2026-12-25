@@ -18,7 +18,7 @@ export function Avatar({
   return (
     <span className="relative inline-flex shrink-0">
       <Image
-        src={src || "/default-avatar.png"}
+        src={src || "/default-avatar.webp"}
         alt=""
         width={pixels}
         height={pixels}

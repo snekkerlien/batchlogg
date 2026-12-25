@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { normalizeMembershipRole } from "@/lib/auth/permissions";
+import { isUuid } from "@/lib/connect/readings";
+import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,47 +24,75 @@ function parseAbv(value: unknown): number | null | undefined {
   return parsed;
 }
 
-const serviceRole = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  }
-);
+type ServiceRole = ReturnType<typeof supabaseServer>["serviceRole"];
+
+/** Anyone can look at the kegs, for example from a QR code. Only keg managers can change them. */
+async function getKegAccess() {
+  const { supabase, serviceRole } = supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { serviceRole, signedIn: false, canManage: false };
+
+  const { data: profile, error } = await serviceRole
+    .from("profiles")
+    .select("can_manage_kegs, membership_status")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error) throw error;
+  const role = normalizeMembershipRole(profile?.membership_status);
+  return {
+    serviceRole,
+    signedIn: true,
+    canManage: profile?.can_manage_kegs === true || role === "admin" || role === "developer",
+  };
+}
+
+function failed(message: string, error: unknown) {
+  console.error(message, error);
+  return NextResponse.json({ error: message }, { status: 500 });
+}
 
 export async function GET(request: NextRequest) {
   const id = request.nextUrl.searchParams.get("id");
+  if (id !== null && !isUuid(id)) return NextResponse.json({ keg: null, canManage: false });
 
-  if (id) {
-    const { data, error } = await serviceRole
-      .from("kegs")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
+  let access: Awaited<ReturnType<typeof getKegAccess>>;
+  try {
+    access = await getKegAccess();
+  } catch (error) {
+    return failed("Could not verify keg access", error);
+  }
+  const { serviceRole, canManage } = access;
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ keg: data ?? null });
+  if (id !== null) {
+    const { data, error } = await serviceRole.from("kegs").select("*").eq("id", id).maybeSingle();
+    if (error) return failed("Could not load the keg", error);
+    return NextResponse.json({ keg: data ?? null, canManage });
   }
 
   const { data, error } = await serviceRole
     .from("kegs")
     .select("*")
     .order("created_at", { ascending: true });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ kegs: data ?? [] });
+  if (error) return failed("Could not load kegs", error);
+  return NextResponse.json({ kegs: data ?? [], canManage });
 }
 
 export async function POST(request: NextRequest) {
+  let serviceRole: ServiceRole;
+  try {
+    const access = await getKegAccess();
+    if (!access.canManage) {
+      return access.signedIn
+        ? NextResponse.json({ error: "Only keg managers can change kegs" }, { status: 403 })
+        : NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    serviceRole = access.serviceRole;
+  } catch (error) {
+    return failed("Could not verify keg access", error);
+  }
+
   let body: Record<string, unknown>;
   try {
     body = await request.json();
@@ -83,7 +113,7 @@ export async function POST(request: NextRequest) {
     .select("name");
 
   if (fetchError) {
-    return NextResponse.json({ error: fetchError.message }, { status: 500 });
+    return failed("Could not create the keg", fetchError);
   }
 
   // Extract numbers from names like "Keg 1", "Keg 2", etc.
@@ -114,7 +144,7 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return failed("Could not create the keg", error);
   }
 
   return NextResponse.json({ keg: data });
@@ -122,7 +152,7 @@ export async function POST(request: NextRequest) {
 
 
   if (action === "update") {
-    if (typeof body.id !== "string" || !body.id) {
+    if (!isUuid(body.id)) {
       return NextResponse.json({ error: "Missing keg id" }, { status: 400 });
     }
 
@@ -162,14 +192,14 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return failed("Could not save the keg", error);
     }
 
     return NextResponse.json({ keg: data });
   }
 
   if (action === "delete") {
-    const ids = Array.isArray(body?.ids) ? body.ids : [];
+    const ids = Array.isArray(body?.ids) ? body.ids.filter(isUuid) : [];
 
     if (ids.length === 0) {
       return NextResponse.json({ error: "No keg ids supplied" }, { status: 400 });
@@ -178,7 +208,7 @@ export async function POST(request: NextRequest) {
     const { error } = await serviceRole.from("kegs").delete().in("id", ids);
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return failed("Could not delete the kegs", error);
     }
 
     return NextResponse.json({ success: true });

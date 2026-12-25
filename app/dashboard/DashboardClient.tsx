@@ -18,6 +18,8 @@ import {
 } from "@/lib/accessibility/reducedMotion";
 import { translateBatchError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { recallPage, rememberPage } from "@/lib/pageMemory";
+import { useAuthContext } from "@/app/providers/AuthProvider";
 
 
 interface KarType {
@@ -42,6 +44,12 @@ interface DashboardResponse {
   kar: KarType[];
   sharedKar: (KarType & { ownerUsername: string })[];
 }
+
+export type DashboardContent = DashboardResponse & { loadedAt: number };
+
+const DASHBOARD_FRESH_MS = 10_000;
+// The remembered dashboard is replaced by the new one, which should keep the same greeting.
+let currentMotd = { text: "", at: 0 };
 
 function displayBatchName(
   batchName: string | null | undefined,
@@ -90,8 +98,24 @@ function isCreatedKar(
   );
 }
 
-export default function DashboardClient() {
+export default function DashboardClient({
+  content,
+  preview = false,
+}: {
+  // The dashboard as it was when the page was made.
+  content?: DashboardContent;
+  // Shows a remembered dashboard while the page is on its way, without loading anything.
+  preview?: boolean;
+}) {
   const { t } = useTranslation();
+  const { user } = useAuthContext();
+  const userId = user?.id;
+  const [initial] = useState(() => {
+    // Next.js can also bring back an old page, which may be older than what was last shown.
+    const remembered = recallPage<DashboardContent>(userId, "dashboard");
+    return remembered && (!content || remembered.loadedAt > content.loadedAt) ? remembered : content;
+  });
+  const loadedAt = useRef(initial?.loadedAt ?? 0);
  
   const router = useRouter();
   const addVesselAnimation = useAnimationControls();
@@ -99,13 +123,13 @@ export default function DashboardClient() {
   const addVesselSparkleAnimation = useAnimationControls();
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(true);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initial);
   const [loadError, setLoadError] = useState("");
-  const [username, setUsername] = useState("");
-  const [kar, setKar] = useState<KarType[]>([]);
+  const [username, setUsername] = useState(initial?.username ?? "");
+  const [kar, setKar] = useState<KarType[]>(initial?.kar ?? []);
   const [sharedKar, setSharedKar] = useState<
     (KarType & { ownerUsername: string })[]
-  >([]);
+  >(initial?.sharedKar ?? []);
   const [motd, setMotd] = useState("");
   const [selectMode, setSelectMode] = useState(false);
   const [selectedKars, setSelectedKars] = useState<string[]>([]);
@@ -115,7 +139,7 @@ export default function DashboardClient() {
   >(null);
   const [leavingSharedVessel, setLeavingSharedVessel] = useState(false);
   const [fadeMessage, setFadeMessage] = useState("");
-  const [maxVessels, setMaxVessels] = useState(6);
+  const [maxVessels, setMaxVessels] = useState(initial?.maxVessels ?? 6);
   const [creatingKar, setCreatingKar] = useState(false);
   const [movingBatchId, setMovingBatchId] = useState<string | null>(null);
   const [moveSourceVesselId, setMoveSourceVesselId] = useState<string | null>(null);
@@ -132,8 +156,14 @@ export default function DashboardClient() {
 
 // ⭐ Hent MOTD ved mount
 useEffect(() => {
-  setMotd(getNextMotd());
+  if (Date.now() - currentMotd.at > 5_000) currentMotd = { text: getNextMotd(), at: Date.now() };
+  setMotd(currentMotd.text);
 }, []);
+
+useEffect(() => {
+  if (preview || loading || loadError) return;
+  rememberPage(userId, "dashboard", { username, maxVessels, kar, sharedKar, loadedAt: loadedAt.current });
+}, [preview, loading, loadError, userId, username, maxVessels, kar, sharedKar]);
 
 useEffect(() => {
   const updateMotionPreference = () =>
@@ -151,7 +181,14 @@ useEffect(() => {
 
 // ⭐ Last dashboard-data når router endres
 useEffect(() => {
-  loadDashboardData();
+  if (preview) return;
+  if (!initial) {
+    loadDashboardData();
+  } else if (Math.abs(Date.now() - initial.loadedAt) > DASHBOARD_FRESH_MS) {
+    loadDashboardData(true);
+  } else {
+    lastSilentDashboardLoad.current = Date.now();
+  }
 
   // Page may be kept alive by the router cache/bfcache, so refetch when it becomes visible again
   const refresh = () => {
@@ -217,6 +254,7 @@ useEffect(() => {
         throw new Error("Dashboard response did not include vessel data");
       }
 
+      loadedAt.current = Date.now();
       setUsername(data.username ?? "Unknown");
       setMaxVessels(data.maxVessels);
       setKar(data.kar);

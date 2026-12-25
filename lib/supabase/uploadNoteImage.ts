@@ -1,38 +1,35 @@
-import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { randomUUID } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+const BUCKET = "batch-images";
+export const MAX_BATCH_IMAGE_SIZE = 10 * 1024 * 1024;
+const IMAGE_TYPES = new Map([
+  ["image/jpeg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+  ["image/gif", "gif"],
+  ["image/avif", "avif"],
+  ["image/heic", "heic"],
+  ["image/heif", "heif"],
+]);
 
 /**
- * Laster opp et bilde til Supabase Storage og returnerer en public URL.
- * Brukes av addNote.ts når et notat inneholder et bilde.
+ * Saves a picture for a batch note and returns its public address.
+ * The caller must have checked that the user may add notes to the batch.
  */
+export async function uploadNoteImage(serviceRole: SupabaseClient, file: File, batchId: string) {
+  const extension = IMAGE_TYPES.get(file.type);
+  if (!extension) throw new Error("Unsupported image type");
+  if (file.size > MAX_BATCH_IMAGE_SIZE) throw new Error("The image is too large");
 
-export async function uploadNoteImage(file: File, batchId: string) {
-  console.log("=== uploadNoteImage START ===");
-  console.log("[uploadNoteImage] File:", file);
-  console.log("[uploadNoteImage] Batch ID:", batchId);
-
-  const { supabase } = await supabaseServer();
-
-  // Lag en unik filsti i bucket
-  const filePath = `${batchId}/${Date.now()}-${file.name}`;
-
-  // Last opp filen
-  const { data, error } = await supabase.storage
-    .from("batch-images")
-    .upload(filePath, file);
-
-  console.log("[uploadNoteImage] Upload error:", error);
-
+  // A random name, so the address of a picture can't be guessed.
+  const filePath = `${batchId}/${randomUUID()}.${extension}`;
+  const { error } = await serviceRole.storage
+    .from(BUCKET)
+    .upload(filePath, file, { contentType: file.type });
   if (error) {
-    throw new Error("Kunne ikke laste opp bilde til Supabase Storage");
+    console.error("Could not upload a batch note image", error);
+    throw new Error("Could not upload the image");
   }
-
-  // Hent public URL
-  const { data: urlData } = supabase.storage
-    .from("batch-images")
-    .getPublicUrl(filePath);
-
-  console.log("[uploadNoteImage] Public URL:", urlData?.publicUrl);
-  console.log("=== uploadNoteImage END ===");
-
-  return urlData.publicUrl;
+  return serviceRole.storage.from(BUCKET).getPublicUrl(filePath).data.publicUrl;
 }

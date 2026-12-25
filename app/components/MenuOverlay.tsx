@@ -10,6 +10,7 @@ import PublicNavigationLinks from "@/app/components/PublicNavigationLinks";
 import BackButton from "@/app/components/BackButton";
 import PageHeading from "@/app/components/PageHeading";
 import { useAuthContext } from "@/app/providers/AuthProvider";
+import { loadFeatures, loadProfile, loadRole } from "@/lib/auth/ownProfile";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import MenuIcon from "@/app/components/MenuIcon";
 import MenuShortcutsEditor from "@/app/components/MenuShortcutsEditor";
@@ -195,29 +196,18 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
           return;
         }
 
-        const sessionResponse = await fetch("/api/session", {
-          cache: "no-store",
-          credentials: "include",
-        });
-        if (!sessionResponse.ok) {
-          throw new Error(`Could not load membership role (${sessionResponse.status})`);
-        }
-        const sessionData: { role: string } = await sessionResponse.json();
+        const requests = [loadRole(session.user.id), loadProfile(session), loadFeatures()] as const;
+        // They are awaited one by one below, where a failed one is handled.
+        requests.forEach((request) => void request.catch(() => {}));
+        const sessionData = await requests[0];
         if (active) {
           setIsAdmin(sessionData.role === "admin" || sessionData.role === "developer");
           setIsModerator(sessionData.role === "moderator");
           setIsDeveloper(sessionData.role === "developer");
         }
 
-        const response = await fetch("/api/profile", {
-          headers: { Authorization: `Bearer ${session.access_token}` },
-          cache: "no-store",
-        });
-        if (!response.ok) {
-          throw new Error(`Could not load keg permission (${response.status})`);
-        }
-
-        const profile = await response.json();
+        const profile = await requests[1];
+        if (!profile) throw new Error("Could not load keg permission (404)");
         if (active) {
           lastProfile = {
             userId: session.user.id,
@@ -234,13 +224,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
           );
         }
 
-        const featuresResponse = await fetch("/api/features", {
-          cache: "no-store",
-        });
-        if (!featuresResponse.ok) {
-          throw new Error(`Could not load feature settings (${featuresResponse.status})`);
-        }
-        const features = await featuresResponse.json();
+        const features = await requests[2];
         if (active) {
           setBreweryReviewsEnabled(features["brewery-reviews"] === true);
           setBusinessAccountsEnabled(features["business-accounts"] === true);
@@ -453,7 +437,7 @@ function MenuOverlayContent({ current, editorPage = false }: { current: string; 
   const hiddenPages = resolveHidden(preferences);
   const mainMenu = buildMenu(shortcuts, hiddenPages, primaryItems, groups);
   const accountName = (profile?.userId === user.id && profile?.username) || t("My account");
-  const avatarUrl = (profile?.userId === user.id && profile?.avatarUrl) || "/default-avatar.png";
+  const avatarUrl = (profile?.userId === user.id && profile?.avatarUrl) || "/default-avatar.webp";
 
   function isActiveItem(item: { href: string; key: string }) {
     if (current === "admin" && isModerator && !isAdmin) {
