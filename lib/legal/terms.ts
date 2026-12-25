@@ -1,14 +1,11 @@
 import type { LegalText } from "./document";
-import { OPERATOR } from "./operator";
-
-const { name, address, email } = OPERATOR;
 
 export const TERMS: Record<"en" | "nb", LegalText> = {
   en: {
-    updated: "25 December 2026",
+    updated: "26 December 2026",
     sections: [
       { title: "1. About these terms", blocks: [
-        `These terms are an agreement between you and ${name}, ${address}, ${email} ("we", "Batchlogg"). They apply to the website, the desktop app and Batchlogg Connect. By creating an account, you accept them. Our Privacy Policy explains how we handle personal data.`,
+        `These terms are an agreement between you and the person who runs Batchlogg ("we", "Batchlogg"). Our Privacy Policy says who that is and how to contact us. The terms apply to the website, the desktop app and Batchlogg Connect. By creating an account, you accept them. The Privacy Policy also explains how we handle personal data.`,
       ] },
       { title: "2. Your account", blocks: [{ list: [
         "You must be at least 18.",
@@ -35,7 +32,7 @@ export const TERMS: Record<"en" | "nb", LegalText> = {
           "upload malware",
           "harass others, or use Batchlogg for anything illegal",
         ] },
-        `You are welcome to report security problems to ${email}.`,
+        `You are welcome to report security problems to the email address in our Privacy Policy.`,
       ] },
       { title: "6. Plans and payment", blocks: [
         "Free, Premium and Pro: the Premium page shows what each plan includes and whether it can be bought. Business accounts have their own plans. The full price, including any VAT, is shown before you pay. Stripe handles the payment.",
@@ -45,7 +42,7 @@ export const TERMS: Record<"en" | "nb", LegalText> = {
         "Price changes: we tell you at least 30 days before a new price applies to you, so that you can cancel first.",
       ] },
       { title: "7. Right of withdrawal and refunds", blocks: [
-        `If you are a consumer in Norway or the EU/EEA, you normally have the right to withdraw from the purchase within 14 days without giving a reason. Tell us by using the refund form on the Premium page or by writing to ${email}.`,
+        `If you are a consumer in Norway or the EU/EEA, you normally have the right to withdraw from the purchase within 14 days without giving a reason. Tell us by using the refund form on the Premium page or by writing to the email address in our Privacy Policy.`,
         "If you expressly asked for the plan to start before the 14 days are over, we may keep a part of the price that matches the time you used it, as far as the law allows.",
         "We review other refund requests case by case. A refund request does not cancel your subscription, so cancel it separately. Nothing in these terms limits the rights you have by law.",
       ] },
@@ -68,15 +65,15 @@ export const TERMS: Record<"en" | "nb", LegalText> = {
         "We tell you in Batchlogg or by email at least 30 days before important changes apply. If you do not accept them, you can cancel and delete your account.",
       ] },
       { title: "13. Law and complaints", blocks: [
-        `Norwegian law applies. If you are a consumer living in another country, you also keep the protection of the mandatory rules there. Contact us first if you are unhappy: ${email}. Consumers in Norway can also contact Forbrukertilsynet (forbrukertilsynet.no). Disputes can be brought before the ordinary courts.`,
+        `Norwegian law applies. If you are a consumer living in another country, you also keep the protection of the mandatory rules there. Contact us first if you are unhappy. Consumers in Norway can also contact Forbrukertilsynet (forbrukertilsynet.no). Disputes can be brought before the ordinary courts.`,
       ] },
     ],
   },
   nb: {
-    updated: "25. desember 2026",
+    updated: "26. desember 2026",
     sections: [
       { title: "1. Om vilkårene", blocks: [
-        `Vilkårene er en avtale mellom deg og ${name}, ${address.replace("Norway", "Norge")}, ${email} («vi», «Batchlogg»). De gjelder nettstedet, skrivebordsappen og Batchlogg Connect. Du godtar dem når du oppretter en konto. Personvernerklæringen forklarer hvordan vi behandler personopplysninger.`,
+        `Vilkårene er en avtale mellom deg og den som driver Batchlogg («vi», «Batchlogg»). Personvernerklæringen sier hvem det er og hvordan du kontakter oss. Vilkårene gjelder nettstedet, skrivebordsappen og Batchlogg Connect. Du godtar dem når du oppretter en konto. Personvernerklæringen forklarer også hvordan vi behandler personopplysninger.`,
       ] },
       { title: "2. Kontoen din", blocks: [{ list: [
         "Du må være minst 18 år.",
@@ -103,7 +100,7 @@ export const TERMS: Record<"en" | "nb", LegalText> = {
           "laste opp skadelig programvare",
           "trakassere andre, eller bruke Batchlogg til noe ulovlig",
         ] },
-        `Du kan gjerne melde fra om sikkerhetsproblemer til ${email}.`,
+        `Du kan gjerne melde fra om sikkerhetsproblemer til e-postadressen i personvernerklæringen.`,
       ] },
       { title: "6. Abonnementer og betaling", blocks: [
         "Gratis, Premium og Pro: Premium-siden viser hva hvert abonnement inneholder, og om det kan kjøpes. Bedriftskontoer har egne abonnementer. Hele prisen, inkludert eventuell merverdiavgift, vises før du betaler. Stripe tar seg av betalingen.",
@@ -113,7 +110,7 @@ export const TERMS: Record<"en" | "nb", LegalText> = {
         "Prisendringer: vi sier fra minst 30 dager før en ny pris gjelder for deg, slik at du kan si opp først.",
       ] },
       { title: "7. Angrerett og refusjon", blocks: [
-        `Hvis du er forbruker i Norge eller EU/EØS, har du vanligvis rett til å angre kjøpet innen 14 dager uten å oppgi noen grunn. Si fra med refusjonsskjemaet på Premium-siden eller ved å skrive til ${email}.`,
+        `Hvis du er forbruker i Norge eller EU/EØS, har du vanligvis rett til å angre kjøpet innen 14 dager uten å oppgi noen grunn. Si fra med refusjonsskjemaet på Premium-siden eller ved å skrive til e-postadressen i personvernerklæringen.`,
         "Hvis du uttrykkelig ba om at abonnementet skulle starte før de 14 dagene var gått, kan vi beholde en del av prisen som tilsvarer tiden du brukte det, så langt loven tillater det.",
         "Andre forespørsler om refusjon vurderes hver for seg. En refusjonsforespørsel sier ikke opp abonnementet, så det må du si opp for seg. Ingenting i vilkårene begrenser rettighetene du har etter loven.",
       ] },
@@ -136,7 +133,7 @@ export const TERMS: Record<"en" | "nb", LegalText> = {
         "Vi sier fra i Batchlogg eller på e-post minst 30 dager før viktige endringer gjelder. Hvis du ikke godtar dem, kan du si opp og slette kontoen.",
       ] },
       { title: "13. Lovvalg og klager", blocks: [
-        `Norsk lov gjelder. Hvis du er forbruker og bor i et annet land, beholder du også vernet i de ufravikelige reglene der. Kontakt oss først hvis du er misfornøyd: ${email}. Forbrukere i Norge kan også kontakte Forbrukertilsynet (forbrukertilsynet.no). Tvister kan bringes inn for de alminnelige domstolene.`,
+        `Norsk lov gjelder. Hvis du er forbruker og bor i et annet land, beholder du også vernet i de ufravikelige reglene der. Kontakt oss først hvis du er misfornøyd. Forbrukere i Norge kan også kontakte Forbrukertilsynet (forbrukertilsynet.no). Tvister kan bringes inn for de alminnelige domstolene.`,
       ] },
     ],
   },

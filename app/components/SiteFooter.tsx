@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { OPERATOR } from "@/lib/legal/operator";
 import TranslatedText from "./TranslatedText";
 
 export default function SiteFooter() {
@@ -31,10 +30,7 @@ export default function SiteFooter() {
           <TranslatedText text="Terms of Service" />
         </Link>
       </nav>
-      <address className="text-center not-italic">
-        © {new Date().getFullYear()} Batchlogg · {OPERATOR.name} · {OPERATOR.address} ·{" "}
-        <a href={`mailto:${OPERATOR.email}`} className="underline hover:text-white">{OPERATOR.email}</a>
-      </address>
+      <span>© {new Date().getFullYear()} Batchlogg</span>
     </footer>
   );
 }

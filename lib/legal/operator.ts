@@ -1,6 +1,9 @@
-/** Who runs Batchlogg. Must be easy to find on the site (ehandelsloven § 8, GDPR article 13). */
+/**
+ * Who runs Batchlogg. Only shown in the privacy policy, where GDPR article 13 requires it.
+ * Selling anything also requires an address and organisation number that are easy to find
+ * (ehandelsloven § 8).
+ */
 export const OPERATOR = {
   name: "Mads Snekkerlien",
-  address: "Vesthagan 6B, 1925 Blaker, Norway",
   email: "mads@snekkerlien.no",
 } as const;

@@ -4,6 +4,7 @@
  *
  * Before this is set to true:
  * - the business is registered, and it is decided which countries we sell to and how VAT is handled
+ * - the seller's name, address, email and organisation number are easy to find on the site
  * - prices on /premium and on the business page include VAT, and match the prices in Stripe
  * - checkout shows the seller, renewal, cancellation and the 14-day right of withdrawal,
  *   and the buyer gets a confirmation with the withdrawal form

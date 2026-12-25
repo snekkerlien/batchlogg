@@ -1,14 +1,14 @@
 import type { LegalText } from "./document";
 import { OPERATOR } from "./operator";
 
-const { name, address, email } = OPERATOR;
+const { name, email } = OPERATOR;
 
 export const PRIVACY: Record<"en" | "nb", LegalText> = {
   en: {
-    updated: "25 December 2026",
+    updated: "26 December 2026",
     sections: [
       { title: "1. Who is responsible", blocks: [
-        `${name}, ${address}, is responsible for the personal data in Batchlogg (the data controller). Send privacy questions to ${email}.`,
+        `${name} in Norway is responsible for the personal data in Batchlogg (the data controller). Send privacy questions to ${email}.`,
       ] },
       { title: "2. What we collect", blocks: [
         "Your account: email address, username, sign-in details, profile picture, and settings such as language and units.",
@@ -106,10 +106,10 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
     ],
   },
   nb: {
-    updated: "25. desember 2026",
+    updated: "26. desember 2026",
     sections: [
       { title: "1. Hvem som er ansvarlig", blocks: [
-        `${name}, ${address.replace("Norway", "Norge")}, er ansvarlig for personopplysningene i Batchlogg (behandlingsansvarlig). Send spørsmål om personvern til ${email}.`,
+        `${name} i Norge er ansvarlig for personopplysningene i Batchlogg (behandlingsansvarlig). Send spørsmål om personvern til ${email}.`,
       ] },
       { title: "2. Hva vi samler inn", blocks: [
         "Kontoen din: e-postadresse, brukernavn, innloggingsopplysninger, profilbilde og innstillinger som språk og enheter.",

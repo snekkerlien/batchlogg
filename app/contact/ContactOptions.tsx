@@ -4,7 +4,6 @@ import Link from "next/link";
 import FeedbackForm from "@/app/(ui)/settings/FeedbackForm";
 import { useAuthContext } from "@/app/providers/AuthProvider";
 import IssueTrackerLink from "@/app/components/IssueTrackerLink";
-import { OPERATOR } from "@/lib/legal/operator";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 export default function ContactOptions() {
@@ -40,19 +39,19 @@ export default function ContactOptions() {
           {t("Send a question or report a problem")}
         </h2>
         <p className="mt-3 flex-1 text-sm leading-6 text-white/75">
-          {t("Send an email, or use the public GitHub issue tracker to suggest an improvement or describe a bug.")}
+          {t("Use the public GitHub issue tracker to suggest an improvement or describe a bug. For private questions, use the email address in our Privacy Policy.")}
         </p>
-        <a
-          href={`mailto:${OPERATOR.email}`}
-          className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg border border-green-400/40 bg-green-700/50 px-4 py-2 text-center text-sm font-semibold text-white transition hover:bg-green-700"
-        >
-          {OPERATOR.email}
-        </a>
         <IssueTrackerLink
-          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-center text-sm font-semibold text-white transition hover:bg-white/20"
+          className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg border border-green-400/40 bg-green-700/50 px-4 py-2 text-center text-sm font-semibold text-white transition hover:bg-green-700"
         >
           {t("Open GitHub issue tracker")}
         </IssueTrackerLink>
+        <Link
+          href="/privacy"
+          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-center text-sm font-semibold text-white transition hover:bg-white/20"
+        >
+          {t("Privacy Policy")}
+        </Link>
       </section>
 
       <section className="rounded-xl border border-white/10 bg-white/5 p-5">
