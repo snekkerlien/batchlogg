@@ -11,6 +11,20 @@ export type PageGuideSection = {
   description: string;
 };
 
+export type PageGuideIllustration =
+  | "insights"
+  | "academy"
+  | "calculators"
+  | "calendar"
+  | "history"
+  | "shopping"
+  | "keg"
+  | "people"
+  | "recipe"
+  | "device"
+  | "notes"
+  | "shop";
+
 type PageGuideProps = {
   buttonLabel: string;
   eyebrow: string;
@@ -18,13 +32,7 @@ type PageGuideProps = {
   description: string;
   sectionHeading: string;
   sections: PageGuideSection[];
-  illustration:
-    | "insights"
-    | "academy"
-    | "calculators"
-    | "calendar"
-    | "history"
-    | "shopping";
+  illustration: PageGuideIllustration;
   footer: ReactNode;
 };
 
@@ -41,7 +49,43 @@ function GuideIllustration({
     >
       <circle cx="60" cy="60" r="55" fill="currentColor" opacity=".07" />
       <circle cx="60" cy="60" r="45" fill="none" stroke="currentColor" opacity=".15" />
-      {variant === "calendar" ? (
+      {variant === "keg" ? (
+        <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="36" y="28" width="48" height="66" rx="8" />
+          <path d="M36 44h48M36 78h48M52 28v-6h16v6" />
+          <path d="M45 61c5-5 10 5 15 0s10 5 15 0" />
+        </g>
+      ) : variant === "people" ? (
+        <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="46" cy="46" r="11" fill="currentColor" fillOpacity=".14" />
+          <circle cx="78" cy="50" r="8" />
+          <path d="M26 86c1-15 9-23 20-23s19 8 20 23zM74 67c12-2 20 6 21 19H76" />
+        </g>
+      ) : variant === "recipe" ? (
+        <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M35 24h42l10 10v60H35z" />
+          <path d="M77 24v11h10M45 50h30M45 63h30M45 76h13" />
+          <path d="M72 72v14M65 79h14" />
+        </g>
+      ) : variant === "device" ? (
+        <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="24" y="32" width="54" height="38" rx="5" />
+          <path d="M42 82h18M51 70v12" />
+          <rect x="82" y="54" width="14" height="36" rx="7" fill="currentColor" fillOpacity=".14" />
+          <path d="M36 56l8-8 8 6 13-12M89 62v8" />
+        </g>
+      ) : variant === "notes" ? (
+        <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="34" y="24" width="52" height="72" rx="6" />
+          <path d="M46 24v72M55 42h21M55 54h21M55 66h12" />
+        </g>
+      ) : variant === "shop" ? (
+        <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M30 48l6-20h48l6 20M34 52v42h52V52" />
+          <path d="M30 48a10 10 0 0 0 20 0 10 10 0 0 0 20 0 10 10 0 0 0 20 0" />
+          <path d="M52 94V72h16v22" />
+        </g>
+      ) : variant === "calendar" ? (
         <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
           <rect x="24" y="29" width="72" height="67" rx="7" />
           <path d="M24 47h72M42 22v14M78 22v14" />

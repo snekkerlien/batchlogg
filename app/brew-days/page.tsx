@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import SiteGuide from "@/app/components/SiteGuide";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
@@ -21,6 +22,7 @@ export default async function BrewDaysPage() {
   return (
     <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
       <div className="relative mx-auto w-full max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
+        <SiteGuide page="brewDays" />
         <div className="absolute left-4 top-3 z-20">
           <BackButton />
         </div>

@@ -1,5 +1,10 @@
 import { normalizeOptionalUrl, slugifyBreweryValue } from "@/lib/brewery/access";
-import { breweryProductCategoryLabel, isBeerKitProductCategory } from "@/lib/brewery/productCategories";
+import {
+  breweryProductCategoryLabel,
+  isBeerKitProductCategory,
+  isBeverageProductCategory,
+  MAX_BEVERAGE_ABV,
+} from "@/lib/brewery/productCategories";
 
 export { isBeerKitProductCategory, isBeverageProductCategory } from "@/lib/brewery/productCategories";
 
@@ -40,7 +45,10 @@ export function validateBreweryProduct(body: Record<string, unknown>) {
     productUrl === undefined ||
     (style !== null && (typeof style !== "string" || style.length > 120)) ||
     (packageSize !== null && (typeof packageSize !== "string" || packageSize.length > 120)) ||
-    (abv !== null && (!Number.isFinite(abv) || abv < 0 || abv > 100)) ||
+    (abv !== null &&
+      (!Number.isFinite(abv) ||
+        abv < 0 ||
+        abv > (isBeverageProductCategory(category) ? MAX_BEVERAGE_ABV : 100))) ||
     (batchSizeLiters !== null &&
       (!Number.isFinite(batchSizeLiters) || batchSizeLiters < 0 || batchSizeLiters > 10000)) ||
     (ebc !== null && (!Number.isFinite(ebc) || ebc < 0 || ebc > 1000)) ||

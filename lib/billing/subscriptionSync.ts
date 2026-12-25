@@ -24,6 +24,8 @@ export async function syncSubscription(
   if (profileError) throw new Error(`Could not find subscription owner: ${profileError.message}`);
   const profile = profiles?.[0];
   if (!profile) {
+    // Deleting an account ends its subscription, so the account can be gone by now.
+    if (subscription.status === "canceled") return;
     throw new Error(`No Batchlogg profile is linked to Stripe customer ${customerId}`);
   }
 
@@ -48,7 +50,7 @@ export async function syncSubscription(
     update.account_tier = accountTier;
     update.premium_grant_source = active ? "stripe" : null;
   }
-  update.max_vessels = getMaxVessels(accountTier, profile.membership_status);
+  update.max_vessels = await getMaxVessels(serviceRole, accountTier, profile.membership_status);
 
   const { error: updateError } = await serviceRole
     .from("profiles")

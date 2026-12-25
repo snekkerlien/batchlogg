@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
-import { hasPremiumEntitlement } from "@/lib/auth/plan";
+import { canUsePremium } from "@/lib/auth/plan";
 import { computeBrewMix, type BrewMixEntry } from "@/lib/brewing/brewMix";
 
 export const runtime = "nodejs";
@@ -268,7 +268,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     profile: {
       ...profile,
-      has_premium_access: hasPremiumEntitlement(
+      has_premium_access: await canUsePremium(
+        serviceRole,
         profile.account_tier,
         profile.membership_status
       ),
@@ -335,10 +336,11 @@ export async function PATCH(request: NextRequest) {
       console.error("Could not verify profile showcase access", currentProfileError);
       return NextResponse.json({ error: "Could not verify profile showcase access" }, { status: 500 });
     }
-    const isFree = !hasPremiumEntitlement(
+    const isFree = !(await canUsePremium(
+      serviceRole,
       currentProfile.account_tier,
       currentProfile.membership_status
-    );
+    ));
     if (isFree && featuredRecipeId && currentProfile.featured_recipe_id !== featuredRecipeId) {
       return NextResponse.json(
         { error: "Profile recipe featuring is a Premium feature.", upgradeUrl: "/premium" },

@@ -8,8 +8,10 @@ import PageHeading from "@/app/components/PageHeading";
 import { submitRefundRequest } from "@/app/actions/feedback";
 import { formatStripeAmount } from "@/lib/billing/formatStripeAmount";
 import type { RefundPayment } from "@/lib/billing/refundPayments";
+import { CHECKOUT_READY } from "@/lib/billing/purchases";
 import { REFUND_STATUS_LABELS, type RefundRequestStatus } from "@/lib/billing/refundStatus";
 import { FREE_RECIPE_LIMIT } from "@/lib/recipes/constants";
+import { useFeatureVisibility } from "@/lib/features/useFeatureVisibility";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { translateBillingError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -31,6 +33,7 @@ type RefundRequest = {
 
 export default function PremiumPage() {
   const { t, language, locale } = useTranslation();
+  const { payments } = useFeatureVisibility();
   const [profile, setProfile] = useState<BillingProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -260,7 +263,7 @@ export default function PremiumPage() {
                         : t("Free")}
                   </span>
                 </div>
-                {(profile.has_pro_access ||
+                {payments && (profile.has_pro_access ||
                   (profile.has_premium_access && profile.premium_grant_source === "manual")) && (
                     <p className="mx-auto mt-2 max-w-xl text-sm text-white/65">
                       {profile.has_pro_access
@@ -279,20 +282,33 @@ export default function PremiumPage() {
             ) : null}
           </div>
 
-          {profile?.has_premium_access !== true && (
+          {!payments && (
+            <p className="relative z-10 mx-auto mt-8 max-w-2xl rounded-2xl border border-green-200/20 bg-black/55 p-5 text-center leading-7 text-white/85 sm:p-7">
+              {t("Everything is free for now. Every member can use all Premium and Pro features. We will tell you well before that changes.")}
+            </p>
+          )}
+
+          {payments && profile?.has_premium_access !== true && (
             <div className="relative z-10 mx-auto mt-8 grid max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-black/55 shadow-xl shadow-black/20 backdrop-blur-md md:grid-cols-[1fr_auto]">
               <div className="p-5 sm:p-7">
                 <p className="text-sm font-medium text-green-100/70">{t("Premium membership")}</p>
-                <p className="mt-1 text-4xl font-bold tracking-tight text-white">
-                  $4.99 <span className="text-base font-medium text-white/60">{t("USD / month")}</span>
-                </p>
+                {CHECKOUT_READY ? (
+                  <p className="mt-1 text-4xl font-bold tracking-tight text-white">
+                    $4.99 <span className="text-base font-medium text-white/60">{t("USD / month")}</span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-2xl font-bold tracking-tight text-white">{t("Coming soon")}</p>
+                )}
                 <p className="mt-3 max-w-xl text-sm leading-6 text-white/65">
                   {t("Support an independent, community-driven project. Member feedback helps shape what we build next.")}
                 </p>
                 <p className="mt-3 text-xs leading-5 text-white/50">
-                  {t("Before applicable VAT. VAT is calculated from your billing address, and the final total is shown before payment.")}
+                  {CHECKOUT_READY
+                    ? t("The price includes VAT.")
+                    : t("Paid plans are not open for purchase yet. The full price, including VAT, will be shown here first.")}
                 </p>
               </div>
+              {CHECKOUT_READY && (
               <div className="flex items-center justify-center border-t border-white/10 p-5 md:border-l md:border-t-0 md:px-7">
                 {profile && !profile.has_premium_access && !loading ? (
                   <button
@@ -312,25 +328,33 @@ export default function PremiumPage() {
                   </Link>
                 ) : null}
               </div>
+              )}
             </div>
           )}
 
-          {profile?.has_pro_access !== true && (
+          {payments && profile?.has_pro_access !== true && (
             <div className="relative z-10 mx-auto mt-4 grid max-w-4xl overflow-hidden rounded-2xl border border-white/10 bg-black/55 shadow-xl shadow-black/20 backdrop-blur-md md:grid-cols-[1fr_auto]">
               <div className="p-5 sm:p-7">
                 <p className="text-sm font-medium text-green-100/70">{t("Pro membership")}</p>
-                <p className="mt-1 text-4xl font-bold tracking-tight text-white">
-                  $11.99 <span className="text-base font-medium text-white/60">{t("USD / month")}</span>
-                </p>
+                {CHECKOUT_READY ? (
+                  <p className="mt-1 text-4xl font-bold tracking-tight text-white">
+                    $11.99 <span className="text-base font-medium text-white/60">{t("USD / month")}</span>
+                  </p>
+                ) : (
+                  <p className="mt-1 text-2xl font-bold tracking-tight text-white">{t("Coming soon")}</p>
+                )}
                 <p className="mt-3 max-w-xl text-sm leading-6 text-white/65">
                   {t("Everything in Premium, plus Batchlogg Connect: automatic hydrometer readings from Tilt, iSpindel and GravityMon, and live BrewCam video on your batches.")}
                 </p>
                 <p className="mt-3 text-xs leading-5 text-white/50">
-                  {profile?.account_tier === "premium" && profile.premium_grant_source === "stripe"
+                  {!CHECKOUT_READY
+                    ? t("Paid plans are not open for purchase yet. The full price, including VAT, will be shown here first.")
+                    : profile?.account_tier === "premium" && profile.premium_grant_source === "stripe"
                     ? t("Your Premium subscription switches to Pro right away. You pay the prorated difference for the rest of this billing period today.")
-                    : t("Before applicable VAT. VAT is calculated from your billing address, and the final total is shown before payment.")}
+                    : t("The price includes VAT.")}
                 </p>
               </div>
+              {CHECKOUT_READY && (
               <div className="flex items-center justify-center border-t border-white/10 p-5 md:border-l md:border-t-0 md:px-7">
                 {profile && !loading && !(profile.account_tier === "premium" && profile.premium_grant_source !== "stripe") ? (
                   <button
@@ -354,6 +378,7 @@ export default function PremiumPage() {
                   </Link>
                 ) : null}
               </div>
+              )}
             </div>
           )}
         </section>

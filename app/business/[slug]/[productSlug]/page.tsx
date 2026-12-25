@@ -15,7 +15,7 @@ import { breweryProductCategoryLabel } from "@/lib/brewery/productCategories";
 
 export const dynamic = "force-dynamic";
 
-const beverageCategories = ["beer", "cider", "mead", "wine", "spirits", "non-alcoholic"];
+const beverageCategories = ["non-alcoholic"];
 
 export default async function BreweryProductPage({
   params,

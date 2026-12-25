@@ -4,7 +4,8 @@ export type FeatureToggleKey =
   | "business-accounts"
   | "brewery-reviews"
   | "brewing-academy"
-  | "taproom";
+  | "taproom"
+  | "payments";
 
 export interface FeatureToggle {
   id: string;

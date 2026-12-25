@@ -1,6 +1,7 @@
 "use client";
 
 import PageLoading from "@/app/components/PageLoading";
+import { CHECKOUT_READY } from "@/lib/billing/purchases";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
@@ -445,9 +446,9 @@ export default function BreweryManageClient() {
                             {t("One subscription covers your business and its entire product catalogue. Batchlogg is an independent, community-driven project, and active users have a real say in what we build next. Their feedback helps shape our priorities as the platform grows; your subscription supports that ongoing work.")}
                           </p>
                           <p className="mt-2 text-xs leading-5 text-white/55">
-                            {t("Prices are in USD, before applicable taxes. Any applicable tax is calculated at checkout, and the final total is shown before payment.")}
+                            {CHECKOUT_READY ? t("The price includes VAT.") : t("Paid plans are not open for purchase yet. The full price, including VAT, will be shown here first.")}
                           </p>
-                          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          {CHECKOUT_READY && <div className="mt-4 grid gap-3 sm:grid-cols-2">
                             <button type="button" disabled={busy} onClick={() => void openBilling("checkout", "monthly")} className="rounded-lg border border-white/20 bg-white/10 px-5 py-3 text-left font-semibold hover:bg-white/15 disabled:opacity-50">
                               <span className="block text-lg">$49 <span className="text-sm font-normal text-white/65">{t("/ month")}</span></span>
                               <span className="mt-1 block text-xs font-normal text-white/60">{busy ? t("Opening checkout…") : t("Pay monthly")}</span>
@@ -456,7 +457,7 @@ export default function BreweryManageClient() {
                               <span className="flex flex-wrap items-center gap-2 text-lg">$499 <span className="text-sm font-normal text-white/75">{t("/ year")}</span><span className="rounded-full bg-green-300/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-100">{t("Save $89")}</span></span>
                               <span className="mt-1 block text-xs font-normal text-white/75">{busy ? t("Opening checkout…") : t("Pay annually")}</span>
                             </button>
-                          </div>
+                          </div>}
                         </div>
                       </div>
                     </div>

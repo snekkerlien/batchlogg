@@ -66,7 +66,7 @@ export async function POST(req: Request) {
   };
   const { data: updatedProfile, error: updateError } = await serviceRole
     .from("profiles")
-    .update(profileData)
+    .update({ ...profileData, is_public: false })
     .eq("id", user.id)
     .select("id")
     .maybeSingle();
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
       id: user.id,
       ...profileData,
       avatar_url: null,
-      is_public: true,
+      is_public: false,
       can_manage_kegs: false,
       onboarding_completed: false,
     });

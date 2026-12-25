@@ -22,6 +22,11 @@ are hidden from non-developers. Disabled business pages return a generic
 not-found response; rating achievements and notifications remain hidden until
 reviews are enabled. Developer accounts retain access for testing.
 
+"Payments" works the other way around: while it is off, every member can use
+everything in Pro and nothing can be bought. While it is on, the plans and
+their limits apply. Buying also needs `CHECKOUT_READY` in
+`lib/billing/purchases.ts`. If the switch can't be read, it counts as off.
+
 The brewery API endpoints are not yet gated by the toggles. Hiding UI and
 pages is not a security boundary: do not rely on these toggles as complete
 API access control.

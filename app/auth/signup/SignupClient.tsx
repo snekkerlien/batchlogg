@@ -307,6 +307,12 @@ export default function SignupClient() {
                       : t("Could not check username availability.")}
               </p>
             )}
+            <p className="text-sm leading-6 text-white/65">
+              {t("By creating an account, you confirm that you are at least 18 and accept the terms.")}{" "}
+              <a href="/terms" target="_blank" rel="noreferrer" className={authLinkClass}>{t("Terms of Service")}</a>
+              {" · "}
+              <a href="/privacy" target="_blank" rel="noreferrer" className={authLinkClass}>{t("Privacy Policy")}</a>
+            </p>
             <button
               type="submit"
               disabled={checkingUsername || creatingAccount || availabilityStatus === "taken"}

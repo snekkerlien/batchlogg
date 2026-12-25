@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { hasPremiumEntitlement, hasProEntitlement } from "@/lib/auth/permissions";
+import { isFeatureEnabled } from "@/lib/features/toggles";
 
 export { hasPremiumEntitlement, hasProEntitlement } from "@/lib/auth/permissions";
 
@@ -21,6 +22,16 @@ export function planTierLabel(value: unknown) {
   return tier === "pro" ? "Pro" : tier === "premium" ? "Premium" : "Free";
 }
 
+/** What the user can use now. While payments are off, that is everything in Pro. */
+export async function canUsePro(client: SupabaseClient, accountTier: unknown, membershipStatus: unknown) {
+  return hasProEntitlement(accountTier, membershipStatus) || !(await isFeatureEnabled(client, "payments"));
+}
+
+/** Like canUsePro, for what is in Premium. */
+export async function canUsePremium(client: SupabaseClient, accountTier: unknown, membershipStatus: unknown) {
+  return hasPremiumEntitlement(accountTier, membershipStatus) || !(await isFeatureEnabled(client, "payments"));
+}
+
 export async function hasProAccess(
   serviceRole: SupabaseClient,
   userId: string
@@ -39,7 +50,7 @@ export async function hasProAccess(
     throw new Error("Could not verify Pro access: profile not found");
   }
 
-  return hasProEntitlement(data.account_tier, data.membership_status);
+  return canUsePro(serviceRole, data.account_tier, data.membership_status);
 }
 
 export async function hasPremiumAccess(
@@ -61,7 +72,7 @@ export async function hasPremiumAccess(
     throw new Error("Could not verify Premium access: profile not found");
   }
 
-  return hasPremiumEntitlement(data.account_tier, data.membership_status);
+  return canUsePremium(serviceRole, data.account_tier, data.membership_status);
 }
 
 export async function premiumGateResponse(

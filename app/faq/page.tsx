@@ -199,7 +199,7 @@ const topics = [
       },
       {
         question: "How do I delete my account and data?",
-        answers: ["In Settings, choose Delete my account and confirm with your password. Deletion is permanent. Cancel any paid subscription separately before deleting your account."],
+        answers: ["In Settings, choose Delete my account and confirm with your password. Deletion is permanent, and a paid subscription ends right away."],
         links: [{ href: "/settings", label: "Settings" }, { href: "/premium", label: "View plans and billing" }],
       },
       {

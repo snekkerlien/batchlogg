@@ -180,7 +180,7 @@ export default function RecipesGuide() {
                         {t("Start a batch")}
                       </strong>
                       <p className="mt-1">
-                        {t("Choose a recipe and an empty vessel to start brewing. You can review any inventory warnings before continuing.")}
+                        {t("Choose a recipe and an empty vessel to start brewing. You can review any inventory warnings before continuing. Change the volume to scale the ingredients, or choose Plan brew to pick a date and reserve a vessel.")}
                       </p>
                     </li>
                     <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4 sm:col-span-2">

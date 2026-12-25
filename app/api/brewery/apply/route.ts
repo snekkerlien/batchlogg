@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBreweryContext, normalizeOptionalUrl, slugifyBreweryValue } from "@/lib/brewery/access";
 import { isBusinessType } from "@/lib/brewery/business";
+import { getMembershipRole } from "@/lib/auth/permissions";
+import { isFeatureEnabled } from "@/lib/features/toggles";
 import { sendStaffNotification } from "@/lib/notifications/email";
 
 export const runtime = "nodejs";
@@ -61,6 +63,12 @@ export async function POST(request: NextRequest) {
 
   try {
     const { user, serviceRole } = await getBreweryContext();
+    if (
+      !(await isFeatureEnabled(serviceRole, "business-accounts")) &&
+      (await getMembershipRole(serviceRole, user)) !== "developer"
+    ) {
+      return NextResponse.json({ error: "Business accounts are not open for applications yet." }, { status: 403 });
+    }
     const { data: ownedAccount, error: ownerLookupError } = await serviceRole
       .from("brewery_accounts")
       .select("id")

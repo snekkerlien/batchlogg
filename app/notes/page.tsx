@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import SiteGuide from "@/app/components/SiteGuide";
 import NotesClient from "./NotesClient";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
@@ -24,6 +25,7 @@ export default async function NotesPage({
     <main className="min-h-screen px-4 py-10 text-white sm:px-6">
       <div className="mx-auto max-w-6xl">
         <NotesClient initialNoteId={searchParams?.id ?? null} />
+        <SiteGuide page="notes" />
       </div>
     </main>
   );

@@ -1,14 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hasPremiumEntitlement } from "@/lib/auth/plan";
+import { canUsePremium } from "@/lib/auth/plan";
 
 export const FREE_MAX_VESSELS = 2;
 export const PREMIUM_MAX_VESSELS = 20;
 
-export function getMaxVessels(
+export async function getMaxVessels(
+  client: SupabaseClient,
   accountTier: string | null | undefined,
   membershipStatus?: string | null
 ) {
-  return hasPremiumEntitlement(accountTier, membershipStatus)
+  return (await canUsePremium(client, accountTier, membershipStatus))
     ? PREMIUM_MAX_VESSELS
     : FREE_MAX_VESSELS;
 }
@@ -30,7 +31,7 @@ export async function syncUserVesselLimit(
     throw new Error("Could not load vessel limit: profile not found");
   }
 
-  const maxVessels = getMaxVessels(profile.account_tier, profile.membership_status);
+  const maxVessels = await getMaxVessels(serviceRole, profile.account_tier, profile.membership_status);
   if (profile.max_vessels === maxVessels) return maxVessels;
 
   const { error: updateError } = await serviceRole

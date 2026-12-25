@@ -1333,7 +1333,8 @@ export default function SettingsPage() {
           <div className="bg-zinc-900 p-6 rounded-xl w-full max-w-md border border-white/10">
             <h2 className="text-xl font-bold mb-4">{t("Delete account")}</h2>
             <p className="text-sm text-zinc-300 mb-4">
-              {t("This action is permanent. All your batches, recipes, vessels and your profile will be deleted forever.")}
+              {t("This action is permanent. All your batches, recipes, vessels and your profile will be deleted forever.")}{" "}
+              {t("A paid subscription ends right away.")}
             </p>
             <label className="block text-sm text-zinc-400 mb-2">
               {t("Confirm with your password")}

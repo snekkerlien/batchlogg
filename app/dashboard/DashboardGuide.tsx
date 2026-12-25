@@ -195,7 +195,7 @@ export default function DashboardGuide({
                   <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                     <strong className="text-sm font-semibold text-green-200">{t("Vessels")}</strong>
                     <p className="mt-1">
-                      {t("Open a vessel to view its batch, or start a brew in an empty one.")}
+                      {t("Open a vessel to view its batch, or start a brew in an empty one. A dashed outline means the vessel is reserved for a planned brew.")}
                     </p>
                   </li>
                   <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">

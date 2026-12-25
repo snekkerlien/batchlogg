@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireVisibleFeature } from "@/lib/features/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import SiteGuide from "@/app/components/SiteGuide";
 import TaproomClient from "./TaproomClient";
 
 export const metadata: Metadata = {
@@ -23,6 +24,7 @@ export default async function TaproomPage() {
   return (
     <main className="min-h-screen px-6 py-12 text-white">
       <TaproomClient />
+      <SiteGuide page="taproom" />
     </main>
   );
 }

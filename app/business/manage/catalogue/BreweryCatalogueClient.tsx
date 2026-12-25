@@ -15,7 +15,7 @@ import { getErrorMessage, saveDownload } from "@/lib/desktopDownloads";
 import { translateBreweryProductError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { useFeatureVisibility } from "@/lib/features/useFeatureVisibility";
-import { BREWERY_PRODUCT_CATEGORIES } from "@/lib/brewery/productCategories";
+import { BREWERY_PRODUCT_CATEGORIES, isBeverageProductCategory } from "@/lib/brewery/productCategories";
 
 const inputClass = "mt-1 w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-white";
 const publicAppOrigin = new URL(
@@ -25,7 +25,7 @@ const categories = BREWERY_PRODUCT_CATEGORIES;
 // The most products the server deletes in one request.
 const DELETE_AT_ONCE = 100;
 const beverageCategories = categories.filter(([value]) =>
-  ["beer", "cider", "mead", "wine", "spirits", "non-alcoholic"].includes(value)
+  isBeverageProductCategory(value)
 );
 const beerKitCategories = categories.filter(([value]) =>
   ["all-grain-kit", "fresh-wort-kit", "malt-extract-kit"].includes(value)
@@ -622,13 +622,13 @@ export default function BreweryCatalogueClient() {
                         <button
                           type="button"
                           onClick={() => {
-                            setProduct({ ...initialProduct, category: "beer" });
+                            setProduct({ ...initialProduct, category: "non-alcoholic" });
                             setProductKind("beverage");
                           }}
                           className="rounded-xl border border-white/15 bg-white/5 p-5 text-left transition hover:border-green-400/50 hover:bg-white/10"
                         >
                           <span className="block font-semibold text-green-100">{t("Beverage")}</span>
-                          <span className="mt-1 block text-sm text-white/60">{t("List drinks you serve or sell, such as beer, cider, wine, spirits, or non-alcoholic drinks.")}</span>
+                          <span className="mt-1 block text-sm text-white/60">{t("List non-alcoholic drinks, up to 2.5% ABV. Stronger drinks can’t be listed, because Norway bans advertising alcohol.")}</span>
                         </button>
                       </div>
                     </>

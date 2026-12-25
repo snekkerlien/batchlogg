@@ -1,5 +1,7 @@
 import { getOwnAvatarFile } from "@/lib/profile/avatar";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cancelUserSubscriptions } from "@/lib/billing/cancelSubscriptions";
+import { getStripeClient } from "@/lib/billing/stripe";
 import { PICTURE_BUCKET } from "@/lib/brewcam/pictureFiles";
 import { LABEL_DESIGN_BUCKET } from "@/lib/labels/labelDesigns";
 
@@ -321,6 +323,9 @@ export async function deleteUserData(
   serviceRole: SupabaseClient,
   userId: string,
 ) {
+  // First, so a failure leaves the account in place instead of a charge without an account.
+  await cancelUserSubscriptions(serviceRole, userId, getStripeClient);
+
   const [
     avatarPath,
     batchIds,

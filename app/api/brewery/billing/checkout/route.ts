@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getBreweryContext } from "@/lib/brewery/access";
+import { CHECKOUT_READY } from "@/lib/billing/purchases";
+import { isFeatureEnabled } from "@/lib/features/toggles";
 import { getBillingBaseUrl, getStripeClient } from "@/lib/billing/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  if (!CHECKOUT_READY) {
+    return NextResponse.json({ error: "Paid plans are not open for purchase yet." }, { status: 503 });
+  }
+
   try {
     let body: unknown;
     try {
@@ -21,7 +27,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Choose a monthly or annual billing plan." }, { status: 400 });
     }
 
-    const { user, account, isOwner } = await getBreweryContext();
+    const { user, account, isOwner, serviceRole } = await getBreweryContext();
+    if (!(await isFeatureEnabled(serviceRole, "payments"))) {
+      return NextResponse.json({ error: "Paid plans are not open for purchase yet." }, { status: 503 });
+    }
     if (!account) return NextResponse.json({ error: "Submit a business application first." }, { status: 404 });
     if (!isOwner) return NextResponse.json({ error: "Only the business owner can manage billing." }, { status: 403 });
     if (account.status !== "approved") return NextResponse.json({ error: "Your business application must be approved before checkout." }, { status: 403 });

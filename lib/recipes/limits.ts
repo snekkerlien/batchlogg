@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hasPremiumEntitlement } from "@/lib/auth/plan";
+import { canUsePremium } from "@/lib/auth/plan";
 import { FREE_RECIPE_LIMIT } from "@/lib/recipes/constants";
 
 export { FREE_RECIPE_LIMIT } from "@/lib/recipes/constants";
@@ -35,7 +35,7 @@ export async function getRecipeLimitStatus(
 
   return {
     count: count ?? 0,
-    isPremium: hasPremiumEntitlement(profile.account_tier, profile.membership_status),
+    isPremium: await canUsePremium(serviceRole, profile.account_tier, profile.membership_status),
   };
 }
 

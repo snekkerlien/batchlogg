@@ -2,7 +2,15 @@
 
 import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
+import { CHECKOUT_READY } from "@/lib/billing/purchases";
 import type { FeatureToggle, FeatureToggleKey } from "@/lib/features/toggles";
+
+const paymentsOnMessage = `Turn payments on?
+
+Members without a paid or granted plan go back to the Free limits right away. Nothing they saved is deleted. Tell them well before you do this.${CHECKOUT_READY ? "" : "\n\nCheckout is not ready, so nobody can buy a plan yet."}`;
+const paymentsOffMessage = `Turn payments off?
+
+Every member can use everything in Pro, and nobody can buy a plan. Subscriptions that are already running are still charged until they are cancelled.`;
 
 export default function FeatureRolloutClient() {
   const [toggles, setToggles] = useState<FeatureToggle[]>([]);
@@ -33,6 +41,7 @@ export default function FeatureRolloutClient() {
   }
 
   async function handleToggle(toggleKey: FeatureToggleKey, newValue: boolean) {
+    if (toggleKey === "payments" && !window.confirm(newValue ? paymentsOnMessage : paymentsOffMessage)) return;
     setSaving((prev) => ({ ...prev, [toggleKey]: true }));
 
     try {
@@ -123,6 +132,7 @@ export default function FeatureRolloutClient() {
         <ul className="text-sm text-white/60 space-y-1 list-disc list-inside">
           <li>Developers can access disabled features for testing.</li>
           <li>Enable a feature when you are ready to release it.</li>
+          <li>Payments is different: while it is off, every member can use everything in Pro.</li>
           <li>Changes are recorded in the audit log.</li>
         </ul>
       </div>

@@ -171,6 +171,7 @@ export function translateApiError(
 }
 
 export const BILLING_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Paid plans are not open for purchase yet.",
   "Authentication required",
   "Premium checkout is not configured yet",
   "Profile not found",
@@ -197,6 +198,8 @@ export function translateBillingError(message: string, t: (key: string) => strin
 }
 
 export const BUSINESS_MANAGEMENT_ERROR_KEYS: Record<string, string> = Object.fromEntries([
+  "Business accounts are not open for applications yet.",
+  "Paid plans are not open for purchase yet.",
   "A business with that public name is already registered.",
   "An active business account is required to edit this page.",
   "An active business account is required to manage the team.",

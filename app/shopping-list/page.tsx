@@ -598,7 +598,7 @@ export default function ShoppingListPage() {
             sections={[
               {
                 title: t("Add recipe ingredients"),
-                description: t("Choose a recipe to add everything it needs. Repeated ingredients are combined."),
+                description: t("Choose a recipe to add everything it needs. Repeated ingredients are combined. Change the volume first if you want a smaller or larger batch."),
               },
               {
                 title: t("Add items manually"),

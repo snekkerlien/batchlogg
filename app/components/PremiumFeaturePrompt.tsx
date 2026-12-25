@@ -1,5 +1,6 @@
 import Link from "next/link";
 import TranslatedText from "@/app/components/TranslatedText";
+import { CHECKOUT_READY } from "@/lib/billing/purchases";
 
 export default function PremiumFeaturePrompt({
   feature,
@@ -31,13 +32,12 @@ export default function PremiumFeaturePrompt({
         >
           <TranslatedText text="See Premium plan" />
         </Link>
-        <span className="text-sm text-white/70">
-          <TranslatedText text="$4.99 USD/month, before applicable VAT" />
-        </span>
+        {!CHECKOUT_READY && (
+          <span className="text-sm text-white/70">
+            <TranslatedText text="Coming soon" />
+          </span>
+        )}
       </div>
-      <p className="mt-2 text-xs text-white/50">
-        <TranslatedText text="Applicable VAT is calculated at checkout; you’ll see the final total before payment." />
-      </p>
     </aside>
   );
 }

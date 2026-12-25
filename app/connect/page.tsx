@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import SiteGuide from "@/app/components/SiteGuide";
 import PublicPageNavigation from "@/app/components/PublicPageNavigation";
+import ProRequirement from "@/app/components/ProRequirement";
 import TranslatedText from "@/app/components/TranslatedText";
 
 export const metadata: Metadata = {
@@ -19,6 +21,7 @@ export default function ConnectPage() {
   return (
     <main className="flex min-h-screen justify-center px-4 py-8 text-white sm:px-6 sm:py-12">
       <article className="relative h-fit w-full max-w-4xl rounded-3xl border border-white/10 bg-zinc-950/85 p-4 pt-16 shadow-2xl backdrop-blur-md sm:p-8 sm:pt-16">
+        <SiteGuide page="connect" />
         <div className="absolute left-4 right-4 top-4 sm:left-8 sm:right-8">
           <PublicPageNavigation current="connect" />
         </div>
@@ -44,7 +47,7 @@ export default function ConnectPage() {
               <TranslatedText text="Windows companion app" />
             </span>
             <span className="rounded-full border border-green-200/20 bg-green-300/[0.08] px-3 py-1.5 text-green-100">
-              <TranslatedText text="Requires Pro access" />
+              <ProRequirement />
             </span>
           </div>
         </section>

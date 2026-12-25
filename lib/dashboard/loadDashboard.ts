@@ -191,7 +191,8 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
 
   return {
     username: profileResult.data?.username ?? "Unknown",
-    maxVessels: getMaxVessels(
+    maxVessels: await getMaxVessels(
+      serviceRole,
       profileResult.data?.account_tier,
       profileResult.data?.membership_status
     ),

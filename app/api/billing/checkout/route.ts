@@ -1,6 +1,7 @@
 import type Stripe from "stripe";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { CHECKOUT_READY } from "@/lib/billing/purchases";
 import { getBillingBaseUrl, getStripeClient } from "@/lib/billing/stripe";
 import {
   getPlanPriceId,
@@ -8,6 +9,7 @@ import {
   isPaidPlan,
   type PaidPlan,
 } from "@/lib/billing/plans";
+import { isFeatureEnabled } from "@/lib/features/toggles";
 import { syncSubscription } from "@/lib/billing/subscriptionSync";
 
 export const runtime = "nodejs";
@@ -33,6 +35,9 @@ export async function POST(request: NextRequest) {
   } = await supabase.auth.getUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  }
+  if (!CHECKOUT_READY || !(await isFeatureEnabled(serviceRole, "payments"))) {
+    return NextResponse.json({ error: "Paid plans are not open for purchase yet." }, { status: 503 });
   }
 
   const plan = await readPlan(request);
