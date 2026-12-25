@@ -47,7 +47,7 @@ function localDateKey(timestamp: string) {
 }
 
 export default function DryHopPlanner({ batch, ownsBatch, showColdCrash, onChange }: Props) {
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const saved = batch.dry_hop_startdate?.slice(0, 10) ?? "";
   const [startDate, setStartDate] = useState(saved);
   const [saving, setSaving] = useState(false);
@@ -73,7 +73,7 @@ export default function DryHopPlanner({ batch, ownsBatch, showColdCrash, onChang
   });
 
   function formatDate(date: string) {
-    return new Date(`${date}T12:00:00`).toLocaleDateString(language === "nb" ? "nb-NO" : undefined, {
+    return new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
       weekday: "short",
       month: "short",
       day: "numeric",

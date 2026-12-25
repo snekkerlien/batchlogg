@@ -67,6 +67,11 @@ export function yeastSelectionKey(index: number) {
   return index === 0 ? "yeast" : `yeast:${index}`;
 }
 
+/** The number of packages of the yeast behind a key, or null when it is unknown. */
+export function yeastCount(yeasts: Yeast[], key: string) {
+  return yeasts.find((_, index) => yeastSelectionKey(index) === key)?.count ?? null;
+}
+
 export function isYeastSelectionKey(key: string) {
   return key === "yeast" || key.startsWith("yeast:");
 }

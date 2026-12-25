@@ -40,7 +40,7 @@ function getVisibleError(error: unknown, fallback: string): string {
 }
 
 export default function BottleAging({ batchId }: { batchId: string }) {
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const [aging, setAging] = useState<Aging | null>(null);
   const [tastings, setTastings] = useState<Tasting[]>([]);
   const [reminderAtSaved, setReminderAtSaved] = useState<string | null>(null);
@@ -241,13 +241,13 @@ export default function BottleAging({ batchId }: { batchId: string }) {
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <div className="rounded-lg border border-white/10 bg-black/20 p-4">
               <dt className="text-xs uppercase tracking-wide text-white/50">{t("Aging since")}</dt>
-              <dd className="mt-1 text-white/90">{new Date(aging.started_at).toLocaleDateString(language === "nb" ? "nb-NO" : undefined)}</dd>
+              <dd className="mt-1 text-white/90">{new Date(aging.started_at).toLocaleDateString(locale)}</dd>
             </div>
             <div className="rounded-lg border border-white/10 bg-black/20 p-4">
               <dt className="text-xs uppercase tracking-wide text-white/50">{t("Target tasting")}</dt>
               <dd className="mt-1 text-white/90">
                 {aging.target_tasting_date
-                  ? new Date(`${aging.target_tasting_date}T00:00:00`).toLocaleDateString(language === "nb" ? "nb-NO" : undefined)
+                  ? new Date(`${aging.target_tasting_date}T00:00:00`).toLocaleDateString(locale)
                   : t("No target date set")}
               </dd>
             </div>
@@ -256,13 +256,13 @@ export default function BottleAging({ batchId }: { batchId: string }) {
           {aging.reminder_id && !aging.completed_at && (
             <p className="mt-3 text-sm text-green-200">
               {t("Bottle-aging reminder scheduled")}
-              {reminderAtSaved ? ` ${t("for")} ${new Date(reminderAtSaved).toLocaleString(language === "nb" ? "nb-NO" : undefined)}` : ""}.
+              {reminderAtSaved ? ` ${t("for")} ${new Date(reminderAtSaved).toLocaleString(locale)}` : ""}.
             </p>
           )}
 
           {aging.completed_at ? (
             <p className="mt-4 rounded-lg border border-green-300/20 bg-green-300/5 p-3 text-sm text-green-100">
-              {t("Bottle aging marked complete on")} {new Date(aging.completed_at).toLocaleDateString(language === "nb" ? "nb-NO" : undefined)}.
+              {t("Bottle aging marked complete on")} {new Date(aging.completed_at).toLocaleDateString(locale)}.
             </p>
           ) : (
             <>
@@ -320,7 +320,7 @@ export default function BottleAging({ batchId }: { batchId: string }) {
                 {tastings.map((tasting) => (
                   <li key={tasting.id} className="rounded-lg border border-white/10 bg-black/20 p-4">
                     <time dateTime={tasting.tasted_at} className="text-sm font-semibold text-green-200">
-                      {new Date(`${tasting.tasted_at}T00:00:00`).toLocaleDateString(language === "nb" ? "nb-NO" : undefined)}
+                      {new Date(`${tasting.tasted_at}T00:00:00`).toLocaleDateString(locale)}
                     </time>
                     <p className="mt-2 whitespace-pre-wrap text-sm text-white/80">{tasting.notes}</p>
                   </li>

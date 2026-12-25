@@ -56,6 +56,8 @@ export default function YeastFields({ recipe, label, placeholder, required = fal
                   <InventoryIngredientSelect
                     selectionKey={yeastSelectionKey(index)}
                     trackAmount
+                    defaultAmount={row.count}
+                    defaultAmountUnit="pcs"
                     value={row.name}
                     onChange={(name) => change(row.id, { name })}
                     placeholder={t("Yeast strain")}

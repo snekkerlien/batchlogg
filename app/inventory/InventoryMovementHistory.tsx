@@ -24,12 +24,12 @@ const movementLabels: Record<InventoryMovement["movement_type"], string> = {
   removed: "Item removed",
 };
 
-function formatQuantity(value: number) {
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(value);
+function formatQuantity(value: number, locale: string) {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(value);
 }
 
 export default function InventoryMovementHistory() {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -123,7 +123,7 @@ export default function InventoryMovementHistory() {
                     <p className="font-medium">{movement.item_name}</p>
                     <p className="text-xs text-white/60">
                       {t(movementLabels[movement.movement_type])} ·{" "}
-                      {new Date(movement.created_at).toLocaleString()}
+                      {new Date(movement.created_at).toLocaleString(locale)}
                     </p>
                     {movement.batch_id && (
                       <Link
@@ -137,10 +137,10 @@ export default function InventoryMovementHistory() {
                   <div className="shrink-0 text-sm sm:text-right">
                     <p className={`font-semibold ${changeColor}`}>
                       {sign}
-                      {formatQuantity(quantityChange)} {movement.unit}
+                      {formatQuantity(quantityChange, locale)} {movement.unit}
                     </p>
                     <p className="text-xs text-white/60">
-                      {t("Balance")}: {formatQuantity(Number(movement.balance_after))}{" "}
+                      {t("Balance")}: {formatQuantity(Number(movement.balance_after), locale)}{" "}
                       {movement.unit}
                     </p>
                   </div>

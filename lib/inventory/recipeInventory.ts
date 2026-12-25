@@ -6,7 +6,7 @@ import {
 import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { normalizeIngredientName, roundAmount } from "@/lib/inventory/shoppingList";
 import { getOtherRecipeIngredients } from "@/lib/recipes/otherRecipe";
-import { readYeasts, yeastFormRows, yeastSelectionKey } from "@/lib/recipes/yeasts";
+import { readYeasts, yeastCount, yeastFormRows, yeastSelectionKey } from "@/lib/recipes/yeasts";
 
 export type InventoryItem = {
   id: string;
@@ -359,7 +359,11 @@ export function getSavedRecipeShoppingRequirements(
   recipe: Record<string, unknown>,
   items: InventoryItem[]
 ): { name: string; amount: number | null; unit: string }[] {
-  const requirements = recipeRequirementsFromSavedRecipe(recipe, { includeUnmeasured: true });
+  const yeasts = readYeasts(recipe);
+  const requirements = recipeRequirementsFromSavedRecipe(recipe, { includeUnmeasured: true })?.map((requirement) => {
+    const packages = yeastCount(yeasts, requirement.selectionKey);
+    return packages === null ? requirement : { ...requirement, amount: packages, unit: "pcs" };
+  });
   if (!requirements) {
     throw new Error("Could not read recipe ingredients for the shopping list.");
   }

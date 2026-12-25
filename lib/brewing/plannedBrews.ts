@@ -8,7 +8,7 @@ import {
 } from "@/lib/inventory/recipeInventory";
 import { normalizeIngredientName, roundAmount } from "@/lib/inventory/shoppingList";
 import { scaleRecipe } from "@/lib/recipes/scaleRecipe";
-import { isYeastSelectionKey, readYeasts, yeastSelectionKey } from "@/lib/recipes/yeasts";
+import { isYeastSelectionKey, readYeasts, yeastCount } from "@/lib/recipes/yeasts";
 
 export const FREE_MAX_PLANNED_BREWS = 1;
 export const MAX_PLANNED_VOLUME_L = 100_000;
@@ -63,7 +63,7 @@ function planRequirements(plan: PlannedBrew): RecipeInventoryRequirement[] {
   return (recipeRequirementsFromSavedRecipe(scaleRecipe(plan.recipe, Number(plan.volume_l))) ?? [])
     .map((requirement) => {
       if (isYeastSelectionKey(requirement.selectionKey)) {
-        return { ...requirement, amount: yeasts.find((yeast, index) => yeastSelectionKey(index) === requirement.selectionKey)?.count ?? null };
+        return { ...requirement, amount: yeastCount(yeasts, requirement.selectionKey) };
       }
       // Recipes keep honey in kilograms.
       if (requirement.selectionKey === "honey") return { ...requirement, unit: "kg" };

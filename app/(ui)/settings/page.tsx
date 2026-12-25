@@ -86,7 +86,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const { language, setLanguage, saveError: languageSaveError } = useLanguage();
   const [savingLanguage, setSavingLanguage] = useState(false);
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const preferencesSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingPreferencesSavesRef = useRef(0);
@@ -1212,7 +1212,7 @@ export default function SettingsPage() {
                           <dd>
                             {Number.isNaN(Date.parse(restorePreview.exportedAt))
                               ? restorePreview.exportedAt
-                              : new Date(restorePreview.exportedAt).toLocaleString()}
+                              : new Date(restorePreview.exportedAt).toLocaleString(locale)}
                           </dd>
                         </div>
                       )}

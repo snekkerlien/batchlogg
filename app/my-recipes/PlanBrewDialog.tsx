@@ -9,6 +9,7 @@ import { allocatePlans, isCalendarDate, type PlannedBrew, type StockItem } from 
 import { PLANNED_BREW_ERROR_KEYS, translateApiError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import PlanStockSummary from "./PlanStockSummary";
+import VesselOptions from "./VesselOptions";
 
 const FIELD = "w-full rounded border border-white/20 bg-black/40 p-3 focus:border-green-400 focus:outline-none";
 
@@ -129,7 +130,7 @@ export default function PlanBrewDialog({ recipe, plan, plans, items, vessels, on
           <span className="block text-sm font-semibold">{t("Vessel (optional)")}</span>
           <select value={vesselId} onChange={(event) => setVesselId(event.target.value)} className={`${FIELD} bg-zinc-900`}>
             <option value="">{t("Decide later")}</option>
-            {vessels.map((vessel) => <option key={vessel.id} value={vessel.id}>{t("Vessel")} {vessel.nummer}</option>)}
+            <VesselOptions vessels={vessels} plans={plans} planId={plan?.id} />
           </select>
         </label>
         {stock && (stock.needs.length > 0 || stock.unclear.length > 0) && (

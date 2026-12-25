@@ -20,10 +20,10 @@ export type DashboardGuideVessel = {
   ownerUsername?: string;
 };
 
-function formatDateTime(value: string, t: (key: string) => string): string {
+function formatDateTime(value: string, t: (key: string) => string, locale: string): string {
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp)
-    ? new Date(timestamp).toLocaleString(undefined, {
+    ? new Date(timestamp).toLocaleString(locale, {
         dateStyle: "medium",
         timeStyle: "short",
       })
@@ -60,7 +60,7 @@ export default function DashboardGuide({
 }: {
   vessels: DashboardGuideVessel[];
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [open, setOpen] = useState(false);
   // The guide lies outside the page, which the server can't render, so it is added afterwards.
   const [mounted, setMounted] = useState(false);
@@ -288,7 +288,7 @@ export default function DashboardGuide({
                               {reminder && (
                                 <dd className="mt-1 text-xs text-white/50">
                                   {due ? t("Due") : t("Scheduled")}{" "}
-                                  {formatDateTime(reminder.remind_at, t)}
+                                  {formatDateTime(reminder.remind_at, t, locale)}
                                 </dd>
                               )}
                             </div>
@@ -306,7 +306,7 @@ export default function DashboardGuide({
                                       className="ml-2 text-xs text-white/50"
                                       dateTime={vessel.latestReading.created_at}
                                     >
-                                      {formatDateTime(vessel.latestReading.created_at, t)}
+                                      {formatDateTime(vessel.latestReading.created_at, t, locale)}
                                     </time>
                                   </>
                                 ) : (

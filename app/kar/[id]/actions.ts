@@ -238,6 +238,8 @@ export async function createBatch(formData: FormData) {
     throw new Error(`Kunne ikke kontrollere karet: ${vesselError.message}`);
   }
   if (!vessel) throw new Error("Vessel not found or access denied.");
+  // The vessel page tells contributors that only the owner can start a batch.
+  if (vessel.user_id !== userId) redirect(`/kar/${karId}`);
 
   const { data: activeBatch, error: activeBatchError } = await supabase
     .from("batches")
@@ -1343,12 +1345,15 @@ export async function cancelBatch(formData: FormData) {
     .maybeSingle();
   if (vesselError) throw new Error(`Could not verify vessel: ${vesselError.message}`);
   if (!vessel) throw new Error("Vessel not found or access denied");
+  if (vessel.user_id !== user.id) throw new Error("Only the vessel owner can cancel this batch");
 
-  const { data: batch, error: batchLookupError } = await supabase
+  // A contributor may have started the batch earlier, so what the owner can reach isn't enough here.
+  const { data: batch, error: batchLookupError } = await serviceRole
     .from("batches")
     .select("id")
     .eq("id", batchId)
     .eq("aktivt_kar", karId)
+    .in("status", ["Aktiv", "Sekundær", "secondary", "Conditioning"])
     .maybeSingle();
 
   if (batchLookupError) {
@@ -1358,7 +1363,7 @@ export async function cancelBatch(formData: FormData) {
     throw new Error("Batch not found or access denied");
   }
 
-  const { error: notesError } = await supabase
+  const { error: notesError } = await serviceRole
     .from("batch_notes")
     .delete()
     .eq("batch_id", batch.id);
@@ -1367,7 +1372,7 @@ export async function cancelBatch(formData: FormData) {
   }
 
   const labelFiles = await findLabelFiles(serviceRole, "batch", [batch.id]);
-  const { data: deletedBatch, error: deleteBatchError } = await supabase
+  const { data: deletedBatch, error: deleteBatchError } = await serviceRole
     .from("batches")
     .delete()
     .eq("id", batch.id)
@@ -1382,14 +1387,12 @@ export async function cancelBatch(formData: FormData) {
   await removePictureFiles(serviceRole, [deletedBatch.id]);
   await removeDeletedLabelFiles(serviceRole, "batch", labelFiles);
 
-  if (vessel.user_id === user.id) {
-    const { error: updateKarError } = await supabase
-      .from("kar")
-      .update({ status: "Ledig" })
-      .eq("id", karId);
-    if (updateKarError) {
-      throw new Error(`Could not update vessel status: ${updateKarError.message}`);
-    }
+  const { error: updateKarError } = await supabase
+    .from("kar")
+    .update({ status: "Ledig" })
+    .eq("id", karId);
+  if (updateKarError) {
+    throw new Error(`Could not update vessel status: ${updateKarError.message}`);
   }
 
   revalidatePath("/dashboard");
@@ -1751,12 +1754,14 @@ export async function moveBatchToVessel(formData: FormData) {
     .maybeSingle();
   if (!batch) throw new Error("Batch not found or access denied");
 
-  const { data: target } = await supabase
+  const { data: vessels, error: vesselsError } = await supabase
     .from("kar")
     .select("id, user_id")
-    .eq("id", targetKarId)
-    .maybeSingle();
-  if (!target) throw new Error("Target vessel not found");
+    .eq("user_id", user.id)
+    .in("id", [karId, targetKarId]);
+  if (vesselsError) throw new Error(`Could not verify vessels: ${vesselsError.message}`);
+  const target = vessels?.find((vessel) => vessel.id === targetKarId);
+  if (!target || vessels?.length !== 2) throw new Error("Only your own vessels can be used for this move");
 
   const { data: occupied } = await supabase
     .from("batches")

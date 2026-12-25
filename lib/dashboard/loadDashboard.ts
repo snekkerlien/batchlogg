@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { loadPlannedBrewEntries } from "@/lib/calendar/plannedBrews";
 import { getMaxVessels } from "@/lib/vessels/limits";
 
 /** Everything on the dashboard. `supabase` must be signed in as the user. */
 export async function loadDashboard(supabase: SupabaseClient, serviceRole: SupabaseClient, userId: string) {
-  const [profileResult, karResult, sharesResult] = await Promise.all([
+  const [profileResult, karResult, sharesResult, plannedBrews] = await Promise.all([
     serviceRole
       .from("profiles")
       .select("username, account_tier, membership_status, batch_reminders_enabled")
@@ -18,7 +19,11 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
       .from("kar_contributors")
       .select("kar_id")
       .eq("user_id", userId),
+    loadPlannedBrewEntries(serviceRole, userId),
   ]);
+
+  // The vessels are still useful without their reservations.
+  if (plannedBrews.error) console.error("Could not load planned brews for the dashboard", plannedBrews.error);
 
   if (profileResult.error) {
     throw new Error(profileResult.error.message);
@@ -61,6 +66,17 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
   if (sharedVesselsError) {
     throw new Error(sharedVesselsError.message);
   }
+
+  // Others only see that a vessel is reserved and when, not what the owner is going to brew.
+  const { data: sharedPlans, error: sharedPlansError } =
+    sharedIds.length > 0
+      ? await serviceRole
+          .from("planned_brews")
+          .select("kar_id, user_id, planned_date")
+          .in("kar_id", (sharedVessels ?? []).map((vessel) => vessel.id))
+          .order("planned_date")
+      : { data: [], error: null };
+  if (sharedPlansError) console.error("Could not load reservations of shared vessels", sharedPlansError);
 
   const allVessels = [...vessels, ...(sharedVessels ?? [])];
   const vesselIds = allVessels.map((vessel) => vessel.id);
@@ -181,6 +197,7 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
     ),
     kar: vessels.map((vessel, index) => {
       const batch = batchByVessel.get(vessel.id);
+      const reservation = plannedBrews.entries.find((plan) => plan.vesselId === vessel.id);
       return {
         id: vessel.id,
         nummer: index + 1,
@@ -201,11 +218,14 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
         nextReminder: batch
           ? nextReminderByBatch.get(batch.id) ?? null
           : null,
+        // The first brew planned in this vessel.
+        reservation: reservation ? { date: reservation.date, name: reservation.name } : null,
         isShared: ownedSharedIds.has(vessel.id),
       };
     }),
     sharedKar: (sharedVessels ?? []).map((vessel) => {
       const batch = batchByVessel.get(vessel.id);
+      const reservation = sharedPlans?.find((plan) => plan.kar_id === vessel.id && plan.user_id === vessel.user_id);
       return {
         id: vessel.id,
         nummer: vessel.nummer,
@@ -226,6 +246,7 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
         nextReminder: batch
           ? nextReminderByBatch.get(batch.id) ?? null
           : null,
+        reservation: reservation ? { date: reservation.planned_date } : null,
         ownerUsername: ownerNames.get(vessel.user_id) ?? "Another user",
         isShared: true,
       };

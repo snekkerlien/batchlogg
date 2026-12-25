@@ -1,4 +1,5 @@
 import { supabaseServer } from "../../../../lib/supabase/supabaseServerFinal";
+import LocalDate from "@/app/components/LocalDate";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import TranslatedText from "@/app/components/TranslatedText";
 
@@ -24,7 +25,7 @@ export default async function Logg({ batchId }: { batchId: string }) {
           className="p-4 bg-white/10 border border-white/20 rounded-xl"
         >
           <p className="text-sm opacity-60">
-            {new Date(n.created_at).toLocaleString("no-NO")}
+            <LocalDate value={n.created_at} time />
           </p>
 
           {n.note_type === "image" && n.image_url ? (

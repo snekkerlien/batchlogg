@@ -22,6 +22,7 @@ import RecipesGuide from "./RecipesGuide";
 import RecipeImport from "./RecipeImport";
 import PlanBrewDialog from "./PlanBrewDialog";
 import PlannedBrews from "./PlannedBrews";
+import VesselOptions from "./VesselOptions";
 import { usePlannedBrews } from "./usePlannedBrews";
 import RecipeLabelPreview from "./RecipeLabelPreview";
 import RecipeAdditiveFields from "./new/RecipeAdditiveFields";
@@ -51,7 +52,7 @@ import {
   type InventoryItem,
 } from "@/lib/inventory/recipeInventory";
 import { FREE_RECIPE_LIMIT } from "@/lib/recipes/constants";
-import { scaleRecipe } from "@/lib/recipes/scaleRecipe";
+import { parseBatchVolume, scaleRecipe } from "@/lib/recipes/scaleRecipe";
 import type { PlannedBrew } from "@/lib/brewing/plannedBrews";
 
 
@@ -124,11 +125,14 @@ export default function RecipesPage() {
   const [vesselsLoaded, setVesselsLoaded] = useState(Boolean(remembered));
   const [startRecipeId, setStartRecipeId] = useState<string | null>(null);
   const [selectedVesselId, setSelectedVesselId] = useState("");
+  // Null until the brewer changes it. Until then it is the volume in the recipe.
+  const [startVolume, setStartVolume] = useState<string | null>(null);
   const [startingRecipeId, setStartingRecipeId] = useState<string | null>(null);
   const [batchInventoryDialog, setBatchInventoryDialog] = useState<{
     recipe: Record<string, unknown>;
     vesselId: string;
     planId?: string;
+    volume?: number;
     issues?: string[];
     error?: string;
   } | null>(null);
@@ -324,7 +328,8 @@ export default function RecipesPage() {
     recipe: Record<string, unknown>,
     vesselId: string,
     planId?: string,
-    skipInventory = false
+    skipInventory = false,
+    volume?: number
   ) {
     const routeType = batchFormRoutes[String(recipe.type ?? "").toLowerCase()];
     if (!routeType) return;
@@ -333,15 +338,17 @@ export default function RecipesPage() {
       recipe: String(recipe.id),
     });
     if (planId) searchParams.set("plan", planId);
+    else if (volume) searchParams.set("volume", String(volume));
     if (skipInventory) searchParams.set("skip_inventory", "true");
     router.push(
       `/kar/${vesselId}/new/${routeType}?${searchParams.toString()}`
     );
   }
 
-  async function continueWithRecipe(savedRecipe: Record<string, unknown>, vesselId: string, plan?: PlannedBrew) {
+  async function continueWithRecipe(savedRecipe: Record<string, unknown>, vesselId: string, plan?: PlannedBrew, volume?: number) {
     if (!vesselId || startingRecipeId) return;
-    const recipe = plan ? scaleRecipe(savedRecipe, Number(plan.volume_l)) : savedRecipe;
+    const batchVolume = plan ? Number(plan.volume_l) : volume;
+    const recipe = batchVolume ? scaleRecipe(savedRecipe, batchVolume) : savedRecipe;
     setStartingRecipeId(String(recipe.id));
     setRecipeStartErrors((previous) => ({ ...previous, [String(recipe.id)]: "" }));
 
@@ -361,7 +368,7 @@ export default function RecipesPage() {
       if (profileError) throw profileError;
 
       if (profile?.use_inventory_for_batches !== true) {
-        openRecipeBatch(recipe, vesselId, plan?.id);
+        openRecipeBatch(recipe, vesselId, plan?.id, false, volume);
         return;
       }
 
@@ -384,11 +391,11 @@ export default function RecipesPage() {
         }));
       const issues = getSavedRecipeInventoryIssues(recipe, items, false, true);
       if (issues.length > 0) {
-        setBatchInventoryDialog({ recipe, vesselId, planId: plan?.id, issues });
+        setBatchInventoryDialog({ recipe, vesselId, planId: plan?.id, volume, issues });
         return;
       }
 
-      openRecipeBatch(recipe, vesselId, plan?.id);
+      openRecipeBatch(recipe, vesselId, plan?.id, false, volume);
     } catch (error) {
       console.error("Could not check recipe ingredients against inventory", error);
       setRecipeStartErrors((previous) => ({
@@ -922,7 +929,8 @@ function removeDryHop(index: number) {
     onClick={() => {
       setExpanded(r.id);
       setStartRecipeId(r.id);
-      setSelectedVesselId("");
+      setSelectedVesselId(emptyVessels.find((vessel) => vessel.id === recipePlan?.kar_id)?.id ?? "");
+      setStartVolume(null);
       setRecipeStartErrors((previous) => ({ ...previous, [r.id]: "" }));
     }}
     className="rounded-lg border border-green-500 bg-green-700 px-3 py-2 text-sm font-semibold hover:bg-green-600"
@@ -1084,6 +1092,25 @@ function removeDryHop(index: number) {
                             .replace("{volume}", formatQuantity("volume", recipePlan.volume_l, system) ?? "")}
                         </p>
                       )}
+                      {startRecipeId === r.id && !recipePlan && Number(r.volume) > 0 && (
+                        <div className="w-full">
+                          <label className="flex flex-wrap items-center gap-3">
+                            <span className="text-sm font-semibold">{t("Volume")} (<UnitSymbol kind="volume" />)</span>
+                            <UnitInput
+                              kind="volume"
+                              min={0.1}
+                              value={startVolume ?? String(r.volume)}
+                              onValueChange={setStartVolume}
+                              className="w-32 rounded border border-white/20 bg-black/40 p-3"
+                            />
+                          </label>
+                          {startVolume !== null && Number(startVolume) > 0 && Number(startVolume) !== Number(r.volume) && (
+                            <p className="mt-2 text-xs leading-5 text-white/60">
+                              {t("The ingredients follow the volume. Additives and yeast keep the amounts in the recipe.")}
+                            </p>
+                          )}
+                        </div>
+                      )}
                       {startRecipeId === r.id ? (
                         <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row">
                           <select
@@ -1099,11 +1126,7 @@ function removeDryHop(index: number) {
                                   : t("No empty vessels available")
                                 : t("Loading vessels…")}
                             </option>
-                            {emptyVessels.map((vessel) => (
-                              <option key={vessel.id} value={vessel.id}>
-                                {t("Vessel")} {vessel.nummer}
-                              </option>
-                            ))}
+                            <VesselOptions vessels={emptyVessels} plans={planned.plans} planId={recipePlan?.id} />
                           </select>
                           <button
                             type="button"
@@ -1111,9 +1134,10 @@ function removeDryHop(index: number) {
                               !selectedVesselId ||
                               !vesselsLoaded ||
                               startingRecipeId !== null ||
+                              (!recipePlan && startVolume !== null && !parseBatchVolume(startVolume)) ||
                               !batchFormRoutes[r.type?.toLowerCase()]
                             }
-                            onClick={() => void continueWithRecipe(r, selectedVesselId, recipePlan)}
+                            onClick={() => void continueWithRecipe(r, selectedVesselId, recipePlan, parseBatchVolume(startVolume) ?? undefined)}
                             className="px-4 py-3 bg-green-700 hover:bg-green-600 border border-green-500 rounded-lg font-semibold disabled:opacity-50"
                           >
                             {startingRecipeId === r.id ? t("Checking inventory...") : t("Continue with recipe")}
@@ -1929,7 +1953,8 @@ function removeDryHop(index: number) {
                 batchInventoryDialog.recipe,
                 batchInventoryDialog.vesselId,
                 batchInventoryDialog.planId,
-                true
+                true,
+                batchInventoryDialog.volume
               );
               setBatchInventoryDialog(null);
             }}

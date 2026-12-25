@@ -26,7 +26,7 @@ export default function LearningProgress({
 }: {
   games: Game[];
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [progress, setProgress] = useState<ProgressRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [signedIn, setSignedIn] = useState(true);
@@ -189,7 +189,7 @@ export default function LearningProgress({
                   </Link>
                   <span className="shrink-0 text-xs text-white/50">
                     {t("best")} {row.best_score}/7 ·{" "}
-                    {new Intl.DateTimeFormat(undefined, {
+                    {new Intl.DateTimeFormat(locale, {
                       month: "short",
                       day: "numeric",
                     }).format(new Date(row.last_played_at))} · {row.attempt_count}{" "}

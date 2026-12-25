@@ -164,7 +164,7 @@ export default function BatchSGChart({
         <Line
           data={{
             labels: readings.map((reading) =>
-              new Date(reading.created_at).toLocaleDateString()
+              new Date(reading.created_at).toLocaleDateString(locale)
             ),
             datasets: [
               {

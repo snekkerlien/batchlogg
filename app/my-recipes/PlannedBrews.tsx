@@ -11,6 +11,7 @@ import { PLANNED_BREW_ERROR_KEYS, SHOPPING_LIST_ERROR_KEYS, translateApiError } 
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { localDate } from "./PlanBrewDialog";
 import PlanStockSummary from "./PlanStockSummary";
+import VesselOptions from "./VesselOptions";
 
 type Vessel = { id: string; nummer: number };
 
@@ -156,7 +157,7 @@ export default function PlannedBrews({ plans, stock, vessels, emptyVessels, isPr
                     className="min-w-0 flex-1 rounded border border-white/20 bg-zinc-900 p-2.5"
                   >
                     <option value="">{emptyVessels.length ? t("Select an empty vessel") : t("No empty vessels available")}</option>
-                    {emptyVessels.map((item) => <option key={item.id} value={item.id}>{t("Vessel")} {item.nummer}</option>)}
+                    <VesselOptions vessels={emptyVessels} plans={plans} planId={plan.id} />
                   </select>
                   <button type="button" disabled={!choosing.vesselId || startingRecipeId !== null} onClick={() => onStart(plan, choosing.vesselId)}
                     className="rounded-lg border border-green-500 bg-green-700 px-4 py-2 text-sm font-semibold hover:bg-green-600 disabled:opacity-50">

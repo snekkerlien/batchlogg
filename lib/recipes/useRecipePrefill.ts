@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { translateRecipeError } from "@/lib/i18n/apiErrors";
-import { scaleRecipe } from "@/lib/recipes/scaleRecipe";
+import { parseBatchVolume, scaleRecipe } from "@/lib/recipes/scaleRecipe";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 
 export type SavedRecipe = Record<string, any> & {
@@ -17,10 +17,11 @@ function normalizeRecipeType(type: unknown) {
   return normalized === "hard seltzer" ? "seltzer" : normalized;
 }
 
-/** The volume of the planned brew that is being started, when there is one. */
-async function loadPlannedVolume(recipeId: string) {
-  const planId = new URLSearchParams(window.location.search).get("plan");
-  if (!planId) return null;
+/** The volume of the planned brew that is being started, or the one chosen when starting the recipe. */
+async function loadChosenVolume(recipeId: string) {
+  const searchParams = new URLSearchParams(window.location.search);
+  const planId = searchParams.get("plan");
+  if (!planId) return parseBatchVolume(searchParams.get("volume"));
   const { data, error } = await supabaseBrowser
     .from("planned_brews")
     .select("volume_l")
@@ -50,9 +51,9 @@ export function useRecipePrefill(recipeId?: string, expectedType?: string) {
     setLoading(true);
     setError("");
 
-    const plannedVolume = loadPlannedVolume(recipeId);
+    const chosenVolume = loadChosenVolume(recipeId);
     // Handled below, but it may fail before the recipe has arrived.
-    plannedVolume.catch(() => {});
+    chosenVolume.catch(() => {});
     fetch(`/api/recipes/${encodeURIComponent(recipeId)}`, {
       signal: controller.signal,
     })
@@ -69,7 +70,7 @@ export function useRecipePrefill(recipeId?: string, expectedType?: string) {
         if (!typeMatches) {
           throw new Error("This recipe does not match the batch type.");
         }
-        const volume = await plannedVolume;
+        const volume = await chosenVolume;
         if (controller.signal.aborted) return;
         setRecipe(volume ? scaleRecipe(loadedRecipe, volume) : loadedRecipe);
       })

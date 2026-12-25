@@ -13,7 +13,7 @@ type Activity = {
 };
 
 export default function VesselActivity({ karId }: { karId: string }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [premiumRequired, setPremiumRequired] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -67,7 +67,7 @@ export default function VesselActivity({ karId }: { karId: string }) {
               {activities.map((activity) => (
                 <li key={activity.id} className="rounded-lg border border-white/10 bg-black/20 p-3">
                   <p className="text-xs text-white/50">
-                    {activity.username} · {new Date(activity.created_at).toLocaleString()}
+                    {activity.username} · {new Date(activity.created_at).toLocaleString(locale)}
                   </p>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-white/80">{activity.content}</p>
                 </li>

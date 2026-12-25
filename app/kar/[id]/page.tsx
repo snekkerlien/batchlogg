@@ -13,6 +13,7 @@ import BrewCamViewer from "./BrewCamViewer";
 import BatchTimelapse from "./BatchTimelapse";
 import PrintLink from "@/app/components/PrintLink";
 import ReplayLink from "@/app/components/ReplayLink";
+import ReservedVessel from "./ReservedVessel";
 import VesselContributors from "./VesselContributors";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import BackButton from "@/app/components/BackButton";
@@ -58,7 +59,7 @@ import { readBrewProcess } from "@/lib/recipes/brewProcess";
 import { useProAccess } from "@/lib/auth/useProAccess";
 
 function BatchChartLoading() {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   return <p className="text-sm text-white/60">{t("Loading chart…")}</p>;
 }
 
@@ -75,7 +76,7 @@ function localDateValue() {
 
 export default function KarPage({ params }: { params: { id: string } }) {
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const hasProAccess = useProAccess();
   const searchParams = useSearchParams();
   const inventoryError = searchParams.get("inventory_error");
@@ -768,11 +769,17 @@ const sharingSection = isOwner ? (
     <p className="text-center opacity-70 mb-6">
       {t("This vessel is currently empty.")}
     </p>
+    <ReservedVessel vesselId={String(kar.id)} />
     {historyBatch && canContribute && (
       <BatchLabelDesign batchId={String(historyBatch.id)} />
     )}
 
-    {canContribute && (
+    {!isOwner && (
+      <p className="mb-10 text-center text-sm text-white/65">
+        {t("Only the owner can start a batch in this vessel.")}
+      </p>
+    )}
+    {isOwner && (
       <div className="text-center mb-10">
         <button
   onClick={() => setOpenStyleSelect(true)}
@@ -990,7 +997,7 @@ const sharingSection = isOwner ? (
         </div>
       )}
       <p className="mt-4 text-sm text-white/50">
-        {t("Created")}: {new Date(activeBatch.created_at).toLocaleDateString()}
+        {t("Created")}: {new Date(activeBatch.created_at).toLocaleDateString(locale)}
       </p>
     </div>
   </>
@@ -1256,7 +1263,7 @@ const sharingSection = isOwner ? (
         </div>
       )}
       <p className="mt-4 text-sm text-white/50">
-        {t("Created")}: {new Date(activeBatch.created_at).toLocaleDateString()}
+        {t("Created")}: {new Date(activeBatch.created_at).toLocaleDateString(locale)}
       </p>
     </div>
     </>
@@ -1744,7 +1751,7 @@ const sharingSection = isOwner ? (
 )}
 
 {/* Cancel batch */}
-{canContribute && hasActive && (
+{isOwner && hasActive && (
   <>
     <form
       ref={cancelBatchFormRef}

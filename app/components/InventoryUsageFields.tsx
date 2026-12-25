@@ -475,7 +475,8 @@ export function InventoryIngredientSelect({
     const converted = selectedId && defaultAmountUnit && selectedUnit
       ? convertIngredientAmount(defaultValue, defaultAmountUnit, selectedUnit)
       : defaultValue;
-    if (converted !== null) setAmount(String(converted));
+    // Packages can't be turned into grams, so the brewer has to fill that in.
+    setAmount(converted === null ? "" : String(converted));
   }, [defaultAmount, defaultAmountUnit, selectedId, selectedUnit]);
 
   if (!enabled && enabledOnly) return null;

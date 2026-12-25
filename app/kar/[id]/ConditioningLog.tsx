@@ -90,7 +90,7 @@ function Field({
   placeholder?: string;
   help?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   return (
     <label className="flex min-w-0 flex-col gap-1.5 text-sm">
       <span>{t(label)}{required ? " *" : ""}</span>
@@ -196,7 +196,8 @@ function formatDetailValue(
   key: string,
   value: string,
   details: Record<string, string>,
-  t: (key: string) => string
+  t: (key: string) => string,
+  locale: string
 ) {
   if (key === "amount" || key === "volume") {
     const unit = details.unit ? ` ${details.unit}` : key === "volume" ? " L" : "";
@@ -204,7 +205,7 @@ function formatDetailValue(
   }
   if (key === "volume_loss_l") return `${value} L`;
   if (key === "wait_hours") return `${value} ${t("hours")}`;
-  if (key === "target_date") return new Date(`${value}T12:00:00`).toLocaleDateString();
+  if (key === "target_date") return new Date(`${value}T12:00:00`).toLocaleDateString(locale);
   return value;
 }
 
@@ -217,7 +218,7 @@ export default function ConditioningLog({
   karId: string;
   canContribute: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [entryType, setEntryType] = useState<EntryType>("rack");
   const [occurredAt, setOccurredAt] = useState(localDateTime);
@@ -370,7 +371,7 @@ export default function ConditioningLog({
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h4 className="font-semibold text-white">{t(entryLabels[entry.entry_type] ?? "Conditioning action")}</h4>
                   <time className="text-sm text-white/55" dateTime={entry.occurred_at}>
-                    {new Date(entry.occurred_at).toLocaleString()}
+                    {new Date(entry.occurred_at).toLocaleString(locale)}
                   </time>
                 </div>
                 {detailRows.length > 0 && (
@@ -379,7 +380,7 @@ export default function ConditioningLog({
                       <div key={key}>
                         <dt className="text-xs text-white/50">{detailLabels[key] ? t(detailLabels[key]) : key}</dt>
                         <dd className="whitespace-pre-wrap text-white/85">
-                          {formatDetailValue(key, value, details, t)}
+                          {formatDetailValue(key, value, details, t, locale)}
                         </dd>
                       </div>
                     ))}

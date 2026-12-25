@@ -85,7 +85,7 @@ function reminderDateKey(value: string) {
 
 export default function CalendarPage() {
   const router = useRouter();
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const { system } = useUnits();
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [batches, setBatches] = useState<CalendarBatch[]>([]);
@@ -235,7 +235,7 @@ export default function CalendarPage() {
       href: reminder.kar_id
         ? `/kar/${reminder.kar_id}#batch-reminders-content`
         : `/batch-history?batchId=${encodeURIComponent(reminder.batch_id)}`,
-      detail: `${reminder.batch_name} · ${new Date(reminder.remind_at).toLocaleTimeString([], {
+      detail: `${reminder.batch_name} · ${new Date(reminder.remind_at).toLocaleTimeString(locale, {
         hour: "numeric",
         minute: "2-digit",
       })}`,
@@ -560,8 +560,8 @@ export default function CalendarPage() {
             {isPremium !== true
               ? t("Upcoming 7 days")
               : view === "agenda"
-                ? `${agendaDays[0].toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} – ${agendaDays[6].toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`
-                : month.toLocaleDateString(undefined, { month: "long", year: "numeric" })
+                ? `${agendaDays[0].toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" })} – ${agendaDays[6].toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" })}`
+                : month.toLocaleDateString(locale, { month: "long", year: "numeric" })
             }
           </h2>
 
@@ -585,7 +585,7 @@ export default function CalendarPage() {
                   <section key={key} aria-labelledby={`agenda-${key}`} className={`rounded-lg border p-4 ${key === today ? "border-green-400/40 bg-green-400/5" : "border-white/10 bg-white/5"}`}>
                     <h3 id={`agenda-${key}`} className="font-semibold text-green-200">
                       {key === today ? `${t("Today")} · ` : ""}
-                      <time dateTime={key}>{day.toLocaleDateString(language === "nb" ? "nb-NO" : undefined, { weekday: "long", month: "short", day: "numeric" })}</time>
+                      <time dateTime={key}>{day.toLocaleDateString(locale, { weekday: "long", month: "short", day: "numeric" })}</time>
                     </h3>
                     {dayEvents.length === 0 ? (
                       <p className="mt-2 text-sm text-white/50">{t("Nothing scheduled.")}</p>
@@ -661,7 +661,7 @@ export default function CalendarPage() {
                   key={key}
                   onClick={() => setSelectedDate(key)}
                   aria-pressed={selectedDate === key}
-                  aria-label={`${day.toLocaleDateString(language === "nb" ? "nb-NO" : undefined, {
+                  aria-label={`${day.toLocaleDateString(locale, {
                     weekday: "long",
                     month: "long",
                     day: "numeric",
@@ -723,7 +723,7 @@ export default function CalendarPage() {
         {!error && !loading && <section aria-live="polite" className="mt-6 rounded-lg border border-white/10 bg-white/5 p-4">
           {view === "month" && <>
           <h2 className="text-lg font-semibold text-green-300">
-            {new Date(`${selectedDate}T12:00:00`).toLocaleDateString(undefined, {
+            {new Date(`${selectedDate}T12:00:00`).toLocaleDateString(locale, {
               weekday: "long",
               month: "long",
               day: "numeric",

@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   // Fetch vessel ID before deleting
   const { data: batchToDelete, error: lookupError } = await supabase
     .from("batches")
-    .select("id, aktivt_kar")
+    .select("id, user_id, aktivt_kar, status")
     .eq("id", id)
     .maybeSingle();
   if (lookupError) {
@@ -28,6 +28,23 @@ export async function POST(req: Request) {
   }
   if (!batchToDelete) {
     return NextResponse.json({ error: "Batch not found or access denied" }, { status: 404 });
+  }
+
+  if (batchToDelete.user_id !== session.user.id) {
+    return NextResponse.json({ error: "Batch not found or access denied" }, { status: 404 });
+  }
+  if (batchToDelete.aktivt_kar && ["Aktiv", "Sekundær", "secondary", "Conditioning"].includes(batchToDelete.status)) {
+    const { data: vessel, error: vesselError } = await serviceRole
+      .from("kar")
+      .select("user_id")
+      .eq("id", batchToDelete.aktivt_kar)
+      .maybeSingle();
+    if (vesselError) {
+      return NextResponse.json({ error: vesselError.message }, { status: 500 });
+    }
+    if (vessel && vessel.user_id !== session.user.id) {
+      return NextResponse.json({ error: "Only the vessel owner can cancel this batch" }, { status: 403 });
+    }
   }
 
   const labelFiles = await findLabelFiles(serviceRole, "batch", [batchToDelete.id]);

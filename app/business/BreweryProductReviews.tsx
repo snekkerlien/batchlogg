@@ -33,7 +33,7 @@ export default function BreweryProductReviews({
   loginHref: string;
 }) {
   const { user, loading: authLoading } = useAuthContext();
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [average, setAverage] = useState<number | null>(null);
   const [ratingBreakdown, setRatingBreakdown] = useState<RatingBreakdown[]>([]);
@@ -339,7 +339,7 @@ export default function BreweryProductReviews({
               </div>
               <p className="mt-2 whitespace-pre-line text-sm leading-6 text-white/75">{review.body}</p>
               <div className="mt-3 flex justify-between gap-3 text-xs text-white/45">
-                <span>{review.username} · {new Date(review.created_at).toLocaleDateString(language === "nb" ? "nb-NO" : undefined)}</span>
+                <span>{review.username} · {new Date(review.created_at).toLocaleDateString(locale)}</span>
                 <div className="flex gap-3">
                   <button
                     type="button"

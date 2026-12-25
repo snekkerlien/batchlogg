@@ -35,6 +35,8 @@ interface KarType {
     message: string;
     remind_at: string;
   } | null;
+  /** Without a name when someone else owns the vessel. */
+  reservation?: { date: string; name?: string | null } | null;
   isShared: boolean;
 }
 
@@ -107,7 +109,7 @@ export default function DashboardClient({
   // Shows a remembered dashboard while the page is on its way, without loading anything.
   preview?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const { user } = useAuthContext();
   const userId = user?.id;
   const [initial] = useState(() => {
@@ -648,6 +650,7 @@ useEffect(() => {
                   ? "ring-2 ring-green-400/60 cursor-pointer"
                   : ""
               }
+              ${k.reservation && k.status === "Ledig" ? "outline-dashed outline-1 -outline-offset-1 outline-green-400/50" : ""}
               ${selectMode && !moveSourceVesselId ? "cursor-pointer" : ""}
               hover:bg-white/10
             `}
@@ -699,8 +702,16 @@ useEffect(() => {
             <span
               className="relative z-10 mt-2 text-center text-xs font-semibold leading-tight text-zinc-400"
             >
-              {vesselStageLabel(k.status, t)}
+              {k.reservation && k.status === "Ledig"
+                ? <span className="line-clamp-2 break-words">{k.reservation.name || t("Unnamed recipe")}</span>
+                : vesselStageLabel(k.status, t)}
             </span>
+            {k.reservation && (
+              <span className="relative z-10 mt-1 text-center text-xs font-semibold leading-tight text-green-200">
+                {t("Reserved for {date}").replace("{date}", new Date(`${k.reservation.date}T12:00:00`)
+                  .toLocaleDateString(locale, { day: "numeric", month: "short" }).replace(" ", "\u00a0"))}
+              </span>
+            )}
           </motion.a>
           {selectMode &&
             k.activeBatchId &&
@@ -855,7 +866,7 @@ useEffect(() => {
               <div key={vessel.id} className="flex w-36 flex-col items-center gap-2">
                 <a
                   href={`/kar/${vessel.id}`}
-                  className="relative flex h-36 w-36 flex-col items-center justify-center overflow-hidden rounded-xl border-0 bg-white/5 p-3 text-center transition hover:bg-white/10"
+                  className={`relative flex h-36 w-36 flex-col items-center justify-center overflow-hidden rounded-xl border-0 bg-white/5 p-3 text-center transition hover:bg-white/10 ${vessel.reservation && vessel.status === "Ledig" ? "outline-dashed outline-1 -outline-offset-1 outline-green-400/50" : ""}`}
                 >
                 <span
                   aria-hidden="true"
@@ -893,6 +904,12 @@ useEffect(() => {
                 <span className="relative z-10 mt-2 text-xs text-zinc-300">
                   {vesselStageLabel(vessel.status, t)}
                 </span>
+                {vessel.reservation && (
+                  <span className="relative z-10 mt-1 text-xs font-semibold leading-tight text-green-200">
+                    {t("Reserved for {date}").replace("{date}", new Date(`${vessel.reservation.date}T12:00:00`)
+                      .toLocaleDateString(locale, { day: "numeric", month: "short" }).replace(" ", "\u00a0"))}
+                  </span>
+                )}
                 <span className="relative z-10 mt-1 line-clamp-1 text-xs text-zinc-400">
                   {t("Shared by")} {vessel.ownerUsername}
                 </span>

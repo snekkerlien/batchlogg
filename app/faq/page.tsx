@@ -60,8 +60,13 @@ const topics = [
       },
       {
         question: "How do I plan a brew?",
-        answers: ["Open My recipes and choose Plan brew on a recipe. Pick a date and a volume, and a vessel if you like. If you use inventory when creating batches, the ingredients are reserved and you can see what is missing. Choose Start batch on the planned brew when it is time to brew. The free plan includes one planned brew at a time."],
+        answers: ["Open My recipes and choose Plan brew on a recipe. Pick a date and a volume, and a vessel if you like. The vessel is then shown as reserved on your dashboard. If you use inventory when creating batches, the ingredients are reserved and you can see what is missing. Choose Start batch on the planned brew when it is time to brew. The free plan includes one planned brew at a time."],
         links: [{ href: "/my-recipes", label: "My recipes" }, { href: "/calendar", label: "Calendar" }],
+      },
+      {
+        question: "Can I brew a different volume than the recipe?",
+        answers: ["Yes. Choose the volume when you start a batch from a recipe, plan a brew or add a recipe to your shopping list. Malt, hops and other main ingredients follow the volume. Yeast and additives keep the amounts in the recipe, so check them yourself. The recipe must have a volume, and the saved recipe is not changed."],
+        links: [{ href: "/my-recipes", label: "My recipes" }, { href: "/shopping-list", label: "Shopping list" }],
       },
       {
         question: "How do I track ingredients used in a batch?",
@@ -90,7 +95,7 @@ const topics = [
       },
       {
         question: "How do I use the shopping list?",
-        answers: ["With Premium, open the shopping list to add items yourself or add all ingredients from a saved recipe. Select Subtract what I have in inventory to see only what you need to buy. Check items off as you shop."],
+        answers: ["With Premium, open the shopping list to add items yourself or add all ingredients from a saved recipe. Change the volume before you add a recipe, and the amounts follow. Select Subtract what I have in inventory to see only what you need to buy. Check items off as you shop."],
         links: [{ href: "/shopping-list", label: "Shopping list" }, { href: "/premium", label: "View plans and billing" }],
       },
       {
@@ -105,7 +110,7 @@ const topics = [
       },
       {
         question: "How do shared vessels work?",
-        answers: ["With Premium, open your vessel and add friends as contributors. They can manage batches, notes, and gravity readings. Only the vessel owner can manage sharing or delete the vessel."],
+        answers: ["With Premium, open your vessel and add friends as contributors. They can work with the active batch, and add notes and gravity readings. Only the vessel owner can start or cancel a batch, manage sharing or delete the vessel. If the owner has planned a brew in the vessel, contributors see the date but not the recipe."],
         links: [{ href: "/dashboard", label: "Dashboard" }, { href: "/premium", label: "View plans and billing" }],
       },
     ],

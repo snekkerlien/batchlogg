@@ -24,7 +24,7 @@ export default function RecipeVersionsPage({
   params: { id: string };
 }) {
   const router = useRouter();
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const [recipeName, setRecipeName] = useState("");
   const [currentRecipe, setCurrentRecipe] = useState<RecipeSnapshot | null>(null);
   const [versions, setVersions] = useState<RecipeVersion[]>([]);
@@ -132,7 +132,7 @@ export default function RecipeVersionsPage({
                         <option value="current">{t("Current recipe")}</option>
                         {versions.map((version) => (
                           <option key={version.id} value={version.id}>
-                            {t("Version")} {version.version_number} · {new Date(version.created_at).toLocaleDateString(language === "nb" ? "nb-NO" : undefined)}
+                            {t("Version")} {version.version_number} · {new Date(version.created_at).toLocaleDateString(locale)}
                           </option>
                         ))}
                       </select>

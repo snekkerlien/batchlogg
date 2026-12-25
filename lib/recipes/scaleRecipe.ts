@@ -4,6 +4,13 @@ import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 
 const NUMBER_FIELDS = ["honey_amount", "sugar_amount", "base_liquid_amount", "boil_volume"];
 
+/** A volume in litres that someone chose for a recipe, or null when it can't be used. */
+export function parseBatchVolume(value: unknown) {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const volume = Number(value);
+  return volume > 0 && volume <= 100_000 ? volume : null;
+}
+
 function scaleAmount(amount: unknown, unit: unknown, factor: number) {
   if (typeof amount !== "string" && typeof amount !== "number") return amount;
   const number = Number(String(amount).replace(",", "."));

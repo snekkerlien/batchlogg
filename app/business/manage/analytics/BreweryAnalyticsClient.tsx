@@ -69,7 +69,7 @@ function MetricCard({ label, value, detail }: { label: string; value: string | n
 }
 
 export default function BreweryAnalyticsClient() {
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const features = useFeatureVisibility();
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [period, setPeriod] = useState<Period>("30d");
@@ -138,9 +138,9 @@ export default function BreweryAnalyticsClient() {
           <div className="space-y-6">
             {loading && <p role="status" className="text-center text-sm text-white/50">{t("Updating analytics…")}</p>}
             <section aria-label={`${data.periodDays} ${t("day summary")}`} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <MetricCard label={t("Product page visits")} value={data.summary.pageViews.toLocaleString()} detail={`${t("Last")} ${data.periodDays} ${t("days")}`} />
-              <MetricCard label={t("QR scans")} value={data.summary.qrScans.toLocaleString()} detail={`${t("Last")} ${data.periodDays} ${t("days")}`} />
-              <MetricCard label={t("Shop clicks")} value={data.summary.outboundClicks.toLocaleString()} detail={`${t("Last")} ${data.periodDays} ${t("days")}`} />
+              <MetricCard label={t("Product page visits")} value={data.summary.pageViews.toLocaleString(locale)} detail={`${t("Last")} ${data.periodDays} ${t("days")}`} />
+              <MetricCard label={t("QR scans")} value={data.summary.qrScans.toLocaleString(locale)} detail={`${t("Last")} ${data.periodDays} ${t("days")}`} />
+              <MetricCard label={t("Shop clicks")} value={data.summary.outboundClicks.toLocaleString(locale)} detail={`${t("Last")} ${data.periodDays} ${t("days")}`} />
               <MetricCard label={t("Shop click rate")} value={data.summary.shopClickRate == null ? "—" : `${data.summary.shopClickRate.toFixed(1)}%`} detail={t("Clicks divided by product page visits")} />
               <MetricCard label={t("Published products")} value={data.summary.publishedProducts} detail={t("Visible to customers")} />
               {features["brewery-reviews"] && <MetricCard label={t("Customer rating")} value={data.summary.averageRating == null ? "—" : `${data.summary.averageRating.toFixed(1)} / 5`} detail={`${data.summary.reviewCount} ${t(data.summary.reviewCount === 1 ? "published review" : "published reviews overall")}`} />}
@@ -156,7 +156,7 @@ export default function BreweryAnalyticsClient() {
                 <div className="mt-5 flex h-44 items-end gap-1 border-b border-white/10 pb-6">
                   {data.daily.map((day, index) => {
                     const total = day.pageViews + day.qrScans + day.outboundClicks;
-                    const dateLabel = new Date(`${day.date}T00:00:00Z`).toLocaleDateString(language === "nb" ? "nb-NO" : undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+                    const dateLabel = new Date(`${day.date}T00:00:00Z`).toLocaleDateString(locale, { month: "short", day: "numeric", timeZone: "UTC" });
                     return (
                       <div key={day.date} className="relative flex h-full min-w-0 flex-1 flex-col justify-end" title={`${dateLabel}: ${day.pageViews} ${t("page visits")}, ${day.qrScans} ${t("QR scans")}, ${day.outboundClicks} ${t("shop clicks")}`}>
                         {total > 0 && (
@@ -213,7 +213,7 @@ export default function BreweryAnalyticsClient() {
                             {product.outboundClicks} {t(product.outboundClicks === 1 ? "shop click" : "shop clicks")} · {product.shopClickRate == null ? t("No page visits") : `${product.shopClickRate.toFixed(1)}% ${t("click rate")}`}
                           </p>
                         </div>
-                        <p className="shrink-0 text-right text-sm text-white/70">{(product.pageViews + product.qrScans).toLocaleString()} {t("visits")}</p>
+                        <p className="shrink-0 text-right text-sm text-white/70">{(product.pageViews + product.qrScans).toLocaleString(locale)} {t("visits")}</p>
                       </li>
                     ))}
                   </ol>
@@ -234,7 +234,7 @@ export default function BreweryAnalyticsClient() {
                       </div>
                       {review.title && <p className="mt-2 text-sm font-medium text-white/85">{review.title}</p>}
                       <p className="mt-1 whitespace-pre-line text-sm leading-6 text-white/65">{review.body}</p>
-                      <time dateTime={review.createdAt} className="mt-2 block text-xs text-white/40">{new Date(review.createdAt).toLocaleDateString(language === "nb" ? "nb-NO" : undefined)}</time>
+                      <time dateTime={review.createdAt} className="mt-2 block text-xs text-white/40">{new Date(review.createdAt).toLocaleDateString(locale)}</time>
                     </li>
                   ))}
                 </ul>

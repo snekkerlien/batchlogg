@@ -13,6 +13,9 @@ import PageGuide from "@/app/components/PageGuide";
 import PremiumPreview from "@/app/components/PremiumPreview";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { SHOPPING_LIST_ERROR_KEYS, translateApiError } from "@/lib/i18n/apiErrors";
+import { UnitInput, UnitSymbol, useUnits } from "@/app/components/Units";
+import { formatQuantity } from "@/lib/units";
+import { parseBatchVolume, scaleRecipe } from "@/lib/recipes/scaleRecipe";
 import { isKnownRecipeType } from "@/lib/recipes/recipeTypes";
 import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { availableStock } from "@/lib/inventory/dryHopStock";
@@ -74,6 +77,7 @@ const PREVIEW_RECIPES: Recipe[] = [
     id: "sample-pale-ale",
     name: "Sunset Pale Ale",
     type: "Beer",
+    volume: 20,
     malts: [{ name: "Maris Otter", amount: 4, unit: "kg" }],
     hops: [{ name: "Citra", amount: 25 }, { name: "Citra", amount: 35 }],
   },
@@ -81,6 +85,7 @@ const PREVIEW_RECIPES: Recipe[] = [
     id: "sample-porter",
     name: "Midnight Porter",
     type: "Beer",
+    volume: 20,
     malts: [
       { name: "Maris Otter", amount: 4.5, unit: "kg" },
       { name: "Crisp Chocolate Malt", amount: 0.35, unit: "kg" },
@@ -129,11 +134,14 @@ async function requestShoppingList(
 export default function ShoppingListPage() {
   const router = useRouter();
   const { t } = useTranslation();
+  const { system } = useUnits();
   const [accountItems, setAccountItems] = useState<ShoppingItem[]>([]);
   const [previewItems, setPreviewItems] = useState(PREVIEW_ITEMS);
   const [accountRecipes, setAccountRecipes] = useState<Recipe[]>([]);
   const [accountInventory, setAccountInventory] = useState<(InventoryItem & { reservedFor?: Record<string, number> })[]>([]);
   const [recipeId, setRecipeId] = useState("");
+  // Null until the brewer changes it. Until then it is the volume in the recipe.
+  const [recipeVolume, setRecipeVolume] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newAmount, setNewAmount] = useState("");
   const [newUnit, setNewUnit] = useState("");
@@ -160,6 +168,11 @@ export default function ShoppingListPage() {
   const setItems = premiumRequired ? setPreviewItems : setAccountItems;
   const recipes = premiumRequired ? PREVIEW_RECIPES : accountRecipes;
   const inventory = premiumRequired ? PREVIEW_INVENTORY : accountInventory;
+  const chosenRecipe = recipes.find((recipe) => recipe.id === recipeId);
+  // A recipe without a volume can't be scaled.
+  const savedVolume = parseBatchVolume(chosenRecipe?.volume);
+  const chosenVolume = recipeVolume === null ? savedVolume : parseBatchVolume(recipeVolume);
+  const isScaled = savedVolume !== null && chosenVolume !== null && chosenVolume !== savedVolume;
 
   function applyAddedShoppingItems(result: {
     items?: ShoppingItem[];
@@ -322,8 +335,8 @@ export default function ShoppingListPage() {
   }
 
   async function addRecipeIngredients() {
-    const recipe = recipes.find((item) => item.id === recipeId);
-    if (!recipe) return;
+    if (!chosenRecipe) return;
+    const recipe = isScaled ? scaleRecipe(chosenRecipe, chosenVolume) : chosenRecipe;
     setBusy(true);
     setError("");
     setMessage("");
@@ -340,7 +353,7 @@ export default function ShoppingListPage() {
         return;
       }
       await addItems(ingredients);
-      setMessage(`${t("Added")} ${ingredients.length} ${ingredients.length === 1 ? t("ingredient") : t("ingredients")} ${t("from")} ${recipe.name}.`);
+      setMessage(`${t("Added")} ${ingredients.length} ${ingredients.length === 1 ? t("ingredient") : t("ingredients")} ${t("from")} ${recipe.name}${isScaled ? ` (${formatQuantity("volume", chosenVolume, system)})` : ""}.`);
     } catch (addError) {
       console.error("Could not add recipe ingredients to shopping list", addError);
       setError(addError instanceof Error ? addError.message : t("Could not add recipe ingredients."));
@@ -690,12 +703,15 @@ export default function ShoppingListPage() {
                       </ul>
                     </div>
                   )}
-                  <div className="flex flex-col gap-3 sm:flex-row">
-                    <label className="flex-1">
-                      <span className="sr-only">{t("Choose recipe")}</span>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <label className="min-w-0 flex-1">
+                      <span className="mb-1.5 block text-sm font-semibold">{t("Choose recipe")}</span>
                       <select
                         value={recipeId}
-                        onChange={(event) => setRecipeId(event.target.value)}
+                        onChange={(event) => {
+                          setRecipeId(event.target.value);
+                          setRecipeVolume(null);
+                        }}
                         className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
                       >
                         <option value="">{t("Choose a recipe")}</option>
@@ -706,15 +722,32 @@ export default function ShoppingListPage() {
                         ))}
                       </select>
                     </label>
+                    {savedVolume !== null && (
+                      <label className="sm:w-32">
+                        <span className="mb-1.5 block text-sm font-semibold">{t("Volume")} (<UnitSymbol kind="volume" />)</span>
+                        <UnitInput
+                          kind="volume"
+                          min={0.1}
+                          value={recipeVolume ?? String(savedVolume)}
+                          onValueChange={setRecipeVolume}
+                          className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+                        />
+                      </label>
+                    )}
                     <button
                       type="button"
                       onClick={() => void addRecipeIngredients()}
-                      disabled={!recipeId || busy}
+                      disabled={!chosenRecipe || busy || (savedVolume !== null && chosenVolume === null)}
                       className="rounded-lg border border-green-500/50 bg-green-800 px-4 py-3 font-semibold hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {busy ? t("Adding…") : t("Add all ingredients")}
                     </button>
                   </div>
+                  {isScaled && (
+                    <p className="mt-3 text-xs leading-5 text-white/60">
+                      {t("The ingredients follow the volume. Additives and yeast keep the amounts in the recipe.")}
+                    </p>
+                  )}
                   {recipes.length === 0 && (
                     <p className="mt-3 text-sm text-white/60">
                       {t("You don’t have any saved recipes yet.")} <Link href="/my-recipes" className="text-green-300 underline">{t("Create a recipe")}</Link>.

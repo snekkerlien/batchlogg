@@ -4,6 +4,7 @@ import PublicPageNavigation from "@/app/components/PublicPageNavigation";
 import ActiveBatchOverview from "@/app/kar/[id]/ActiveBatchOverview";
 import BatchRecipeCard from "@/app/kar/[id]/BatchRecipeCard";
 import PublicMentionText from "@/app/components/PublicMentionText";
+import LocalDate from "@/app/components/LocalDate";
 import TranslatedText from "@/app/components/TranslatedText";
 import { formatSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
@@ -160,7 +161,7 @@ export default async function PublicMentionedBatchPage({
                 {[...gravityReadings].reverse().map((reading) => (
                   <li key={reading.id} className="flex justify-between gap-4">
                     <time dateTime={reading.created_at}>
-                      {new Date(reading.created_at).toLocaleString()}
+                      <LocalDate value={reading.created_at} time />
                     </time>
                     <span className="font-mono">{Number(reading.sg).toFixed(3)}</span>
                   </li>
@@ -234,7 +235,7 @@ export default async function PublicMentionedBatchPage({
                           <TranslatedText text={conditioningEntryLabels[entry.entry_type] ?? "Conditioning action"} />
                         </h4>
                         <time className="text-sm text-white/55" dateTime={entry.occurred_at}>
-                          {new Date(entry.occurred_at).toLocaleString()}
+                          <LocalDate value={entry.occurred_at} time />
                         </time>
                       </div>
                       {detailRows.length > 0 && (
@@ -254,7 +255,7 @@ export default async function PublicMentionedBatchPage({
                                     : key === "wait_hours"
                                       ? <>{value} <TranslatedText text="hours" /></>
                                       : key === "target_date"
-                                        ? new Date(`${value}T12:00:00`).toLocaleDateString()
+                                        ? <LocalDate value={`${value}T12:00:00Z`} />
                                         : value}
                               </dd>
                             </div>

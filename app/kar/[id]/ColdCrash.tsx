@@ -196,14 +196,14 @@ export default function ColdCrashCard({
   ownsBatch: boolean;
   onChange: (changes: ColdCrashChanges) => void;
 }) {
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const { save, saving, error } = useColdCrash(batch.id, onChange);
   const [editing, setEditing] = useState(false);
   const [fields, setFields] = useState(() => initialFields(batch));
   const crash = resolveColdCrash(batch);
 
   function formatDate(date: string) {
-    return new Date(`${date}T12:00:00`).toLocaleDateString(language === "nb" ? "nb-NO" : undefined, {
+    return new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
       weekday: "short",
       month: "short",
       day: "numeric",

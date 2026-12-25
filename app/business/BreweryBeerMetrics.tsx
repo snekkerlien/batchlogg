@@ -13,7 +13,7 @@ export default function BreweryBeerMetrics({
   ibu: number | null;
   compact?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const color = ebc == null || !Number.isFinite(Number(ebc)) ? null : Number(ebc);
   const bitterness = ibu == null || !Number.isFinite(Number(ibu)) ? null : Number(ibu);
   if (color === null && bitterness === null) return null;
@@ -26,7 +26,7 @@ export default function BreweryBeerMetrics({
           <div>
             <dt className="text-xs text-white/55">{t("Color")}</dt>
             <dd className="mt-0.5 font-semibold text-white">
-              {color.toLocaleString()} EBC
+              {color.toLocaleString(locale)} EBC
             </dd>
           </div>
         </div>

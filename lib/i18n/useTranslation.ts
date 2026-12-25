@@ -18,5 +18,7 @@ export function useTranslation() {
     (key: MessageKey) => getMessage(currentLanguage.current, key),
     []
   );
-  return { t, language };
+  // For dates and numbers. Without it they follow the browser, which can have another language.
+  const locale = language === "nb" ? "nb-NO" : "en-GB";
+  return { t, language, locale };
 }

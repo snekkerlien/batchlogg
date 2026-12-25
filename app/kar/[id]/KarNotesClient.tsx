@@ -30,7 +30,7 @@ export function KarNotesClient({
   notes: NoteType[];
   onNoteAdded: () => Promise<void>;
 }) {
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const [noteText, setNoteText] = useState("");
   const [noteStatus, setNoteStatus] = useState("");
   const [savingNote, setSavingNote] = useState(false);
@@ -192,7 +192,7 @@ export function KarNotesClient({
             className="p-4 bg-white/5 border border-white/10 rounded-lg"
           >
             <p className="opacity-80 mb-2">
-              {new Date(note.created_at).toLocaleString(language === "nb" ? "nb-NO" : undefined)}
+              {new Date(note.created_at).toLocaleString(locale)}
             </p>
 
             {note.note && (

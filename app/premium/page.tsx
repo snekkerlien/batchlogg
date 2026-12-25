@@ -30,7 +30,7 @@ type RefundRequest = {
 };
 
 export default function PremiumPage() {
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const [profile, setProfile] = useState<BillingProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -397,7 +397,7 @@ export default function PremiumPage() {
                     {request.payment && (
                       <span className="ml-2 text-sm font-normal text-white/60">
                         {formatStripeAmount(request.payment.amount, request.payment.currency, language)}{" · "}
-                        {new Date(request.payment.paid_at).toLocaleDateString(language)}
+                        {new Date(request.payment.paid_at).toLocaleDateString(locale)}
                         {request.payment.refunded_amount > 0 && (
                           <>{" · "}{t("Already refunded: {amount}").replace("{amount}", formatStripeAmount(request.payment.refunded_amount, request.payment.currency, language))}</>
                         )}
@@ -408,7 +408,7 @@ export default function PremiumPage() {
                     {t(REFUND_STATUS_LABELS[request.status])}
                   </span>
                   <time className="text-sm text-white/50">
-                    {new Date(request.created_at).toLocaleDateString()}
+                    {new Date(request.created_at).toLocaleDateString(locale)}
                   </time>
                 </li>
               ))}
@@ -464,7 +464,7 @@ export default function PremiumPage() {
                       <option value="">{t("Choose a payment")}</option>
                       {refundPayments.map((payment) => (
                         <option key={payment.id} value={payment.id} disabled={!payment.selectable || payment.existingRequest}>
-                          {new Date(payment.paidAt * 1000).toLocaleDateString(language)}{" · "}
+                          {new Date(payment.paidAt * 1000).toLocaleDateString(locale)}{" · "}
                           {formatStripeAmount(payment.amount, payment.currency, language)}{" · "}
                           {payment.id.slice(-8)}
                           {payment.existingRequest

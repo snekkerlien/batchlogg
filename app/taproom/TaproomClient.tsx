@@ -194,7 +194,7 @@ function GasGraphic({ percent, low, label }: { percent: number; low: boolean; la
 }
 
 export default function TaproomClient() {
-  const { t, language } = useTranslation();
+  const { t, language, locale } = useTranslation();
   const hasProAccess = useProAccess();
   const [containers, setContainers] = useState<Container[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -1030,7 +1030,7 @@ export default function TaproomClient() {
                   <p className="mt-1 text-xs text-white/50">
                     {editedContainer.level_source === "scale" ? t("Level measured by KegScale") : t("Level updated by hand")}
                     {" · "}
-                    {new Date(editedContainer.level_updated_at).toLocaleString()}
+                    {new Date(editedContainer.level_updated_at).toLocaleString(locale)}
                   </p>
                 )}
               </div>

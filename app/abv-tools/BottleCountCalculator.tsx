@@ -10,7 +10,7 @@ import { useTranslation } from "@/lib/i18n/useTranslation";
 
 export default function BottleCountCalculator() {
   const { system } = useUnits();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [batchVolume, setBatchVolume] = useState("");
   const [bottleVolume, setBottleVolume] = useState("");
   const error = getCalculatorInputError([
@@ -69,7 +69,7 @@ export default function BottleCountCalculator() {
       >
         <div className="space-y-2 text-center">
           <p className="text-xl font-bold">
-            {t("Full bottles")}: {result?.fullBottleCount.toLocaleString()}
+            {t("Full bottles")}: {result?.fullBottleCount.toLocaleString(locale)}
           </p>
           <p className="text-sm text-white/75">
             {t("Leftover volume")}: <Qty kind="volume" value={result?.leftoverVolumeL} />

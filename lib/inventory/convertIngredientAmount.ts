@@ -7,6 +7,7 @@ export function convertIngredientAmount(
     unit.trim().toLocaleLowerCase().replace(/[.\s]/g, "");
   const from = normalizeUnit(fromUnit);
   const to = normalizeUnit(toUnit);
+  const pieces = { family: "count", factor: 1 };
   const unitFactors: Record<string, { family: string; factor: number }> = {
     kg: { family: "mass", factor: 1000 },
     g: { family: "mass", factor: 1 },
@@ -19,11 +20,10 @@ export function convertIngredientAmount(
     gal: { family: "volume", factor: 3785.411784 },
     gallon: { family: "volume", factor: 3785.411784 },
     gallons: { family: "volume", factor: 3785.411784 },
-    pcs: { family: "count", factor: 1 },
-    pc: { family: "count", factor: 1 },
-    piece: { family: "count", factor: 1 },
-    pieces: { family: "count", factor: 1 },
-    each: { family: "count", factor: 1 },
+    pcs: pieces, pc: pieces, piece: pieces, pieces: pieces, each: pieces, stk: pieces,
+    // What yeast is often counted in, in English and Norwegian.
+    pack: pieces, packs: pieces, packet: pieces, packets: pieces, package: pieces, packages: pieces, pkg: pieces,
+    sachet: pieces, sachets: pieces, pk: pieces, pakke: pieces, pakker: pieces, pose: pieces, poser: pieces,
   };
 
   if (from === to) return amount;
