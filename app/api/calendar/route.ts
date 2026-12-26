@@ -1,3 +1,4 @@
+import { loadTastingReminderIds } from "@/lib/brewing/tastingReminders";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { hasPremiumAccess } from "@/lib/auth/plan";
@@ -147,6 +148,7 @@ export async function GET(request: NextRequest) {
   }
 
   const reminderBatchById = new Map((reminderBatches ?? []).map((batch) => [batch.id, batch]));
+  const tastingReminderIds = await loadTastingReminderIds(serviceRole, user.id, (reminders ?? []).map((reminder) => reminder.id));
   return NextResponse.json({
     isPremium,
     batches: [...batchesById.values()],
@@ -156,7 +158,7 @@ export async function GET(request: NextRequest) {
     plannedBrews: plannedBrews.filter((entry) => entry.date >= from && entry.date < to),
     reminders: (reminders ?? []).flatMap((reminder) => {
       const batch = reminderBatchById.get(reminder.batch_id);
-      return batch ? [{ ...reminder, batch_name: batch.name || "Batch", kar_id: batch.aktivt_kar }] : [];
+      return batch ? [{ ...reminder, batch_name: batch.name || "Batch", kar_id: batch.aktivt_kar, tasting: tastingReminderIds.has(reminder.id) }] : [];
     }),
   });
 }

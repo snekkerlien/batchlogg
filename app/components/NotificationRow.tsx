@@ -38,6 +38,8 @@ export interface BatchReminderNotification {
   created_at: string;
   read_at: string | null;
   batch_name: string;
+  /** Set to taste a finished batch. */
+  tasting: boolean;
 }
 
 export interface SocialNotification {

@@ -14,6 +14,7 @@ import PageHeading from "../components/PageHeading";
 import PageGuide from "@/app/components/PageGuide";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
 import BatchOutcomeSharing from "@/app/components/BatchOutcomeSharing";
+import BatchTastings from "@/app/components/BatchTastings";
 import NoteBacklinks from "@/app/components/NoteBacklinks";
 import SGReadingsList from "@/app/components/SGReadingsList";
 import { Qty, UnitAwareText } from "@/app/components/Units";
@@ -116,6 +117,8 @@ function BatchHistoryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedBatchId = searchParams.get("batchId");
+  // A tasting reminder goes straight to the form for a new note.
+  const requestedTasting = searchParams.get("tasting") === "1";
 
   const { user } = useAuthContext();
   const userId = user?.id;
@@ -337,13 +340,14 @@ function BatchHistoryContent() {
 
   useEffect(() => {
     if (!requestedBatchId || expanded !== requestedBatchId) return;
-    const frame = window.requestAnimationFrame(() => {
+    // The tasting notes are far down in the batch, which has to finish unfolding first.
+    const timeout = window.setTimeout(() => {
       document
-        .getElementById(`batch-record-${requestedBatchId}`)
+        .getElementById(`${requestedTasting ? "batch-tastings" : "batch-record"}-${requestedBatchId}`)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [expanded, requestedBatchId]);
+    }, requestedTasting ? 400 : 0);
+    return () => window.clearTimeout(timeout);
+  }, [expanded, requestedBatchId, requestedTasting]);
 
   function toggle(id: string) {
     setOpenedBefore(opened);
@@ -526,6 +530,10 @@ function BatchHistoryContent() {
             {
               title: t("Open a batch record"),
               description: t("Each card brings together its fermentation status, gravity readings, notes, recipe, and finishing details when available."),
+            },
+            {
+              title: t("Add tasting notes"),
+              description: t("Open a finished batch to write a dated tasting note, and add new ones as it matures. You can edit or delete them later."),
             },
           ]}
           illustration="history"
@@ -1217,13 +1225,16 @@ function BatchHistoryContent() {
                             {Number(batch.priming_sugar_g).toFixed(1)} g
                           </p>
                         )}
-                        {batch.tasting_notes && (
-                          <p className="whitespace-pre-line text-sm">
-                            <strong>{t("Tasting notes")}:</strong>{" "}
-                            <UnitAwareText text={batch.tasting_notes} />
-                          </p>
-                        )}
                       </section>
+                    )}
+
+                    {isFinished && (
+                      <div id={`batch-tastings-${batch.id}`} className="scroll-mt-24 rounded-lg border border-white/10 bg-black/20 p-4">
+                        <BatchTastings
+                          batchId={String(batch.id)}
+                          startOpen={requestedTasting && String(batch.id) === requestedBatchId}
+                        />
+                      </div>
                     )}
 
                     {isFinished && (

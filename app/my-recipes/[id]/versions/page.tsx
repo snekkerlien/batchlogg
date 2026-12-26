@@ -92,7 +92,7 @@ export default function RecipeVersionsPage({
 
   return (
     <main className="min-h-screen px-4 pb-10 pt-12 text-white sm:px-6">
-      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8">
+      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
         <div className="absolute left-4 top-3"><BackButton /></div>
         <div className="absolute right-4 top-3"><MenuOverlay current="recipes" /></div>
         <PageHeading title={t("Recipe history")} subtitle={recipeName || t("Compare saved recipe versions.")} />

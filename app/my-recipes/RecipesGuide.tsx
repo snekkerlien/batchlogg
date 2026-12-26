@@ -172,7 +172,7 @@ export default function RecipesGuide() {
                         {t("Find and compare")}
                       </strong>
                       <p className="mt-1">
-                        {t("Search, filter by beverage type, or sort your recipes. Open a recipe to see its details.")}
+                        {t("Search, filter by beverage type, or sort your recipes. Open a recipe to see its details, and how each finished batch measured and tasted.")}
                       </p>
                     </li>
                     <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">

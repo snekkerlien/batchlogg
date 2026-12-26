@@ -28,7 +28,10 @@ import NavigationProgress from "../components/NavigationProgress";
 import {
   applyAccentColor,
   DEFAULT_ACCENT_COLOR,
+  forgetAccentColor,
   isAccentColor,
+  rememberAccentColor,
+  rememberedAccentUser,
 } from "../../lib/theme/accentColor";
 import { isDesktopApp } from "../../lib/desktopApp";
 import { loadProfileOf } from "../../lib/auth/ownProfile";
@@ -45,7 +48,7 @@ const PremiumWelcome = dynamic(() => import("../components/PremiumWelcome"), { s
 const BatchGuide = dynamic(() => import("../components/BatchGuide"), { ssr: false });
 
 function UserAccentTheme({ children }: { children: ReactNode }) {
-  const { user } = useAuthContext();
+  const { user, loading } = useAuthContext();
   const [preferencesRevision, setPreferencesRevision] = useState(0);
 
   useEffect(() => {
@@ -59,15 +62,17 @@ function UserAccentTheme({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const root = document.documentElement;
+    // Until it's known who is signed in, the remembered color stays.
+    if (loading) return;
     let current = true;
 
     if (!user) {
       applyAccentColor(DEFAULT_ACCENT_COLOR);
+      forgetAccentColor();
       return;
     }
 
-    applyAccentColor(DEFAULT_ACCENT_COLOR);
+    if (rememberedAccentUser() !== user.id) applyAccentColor(DEFAULT_ACCENT_COLOR);
 
     async function loadAccentColor() {
       let data;
@@ -79,9 +84,11 @@ function UserAccentTheme({ children }: { children: ReactNode }) {
       }
       if (!current) return;
 
-      if (isAccentColor(data?.theme_accent_color)) {
-        applyAccentColor(data.theme_accent_color);
-      }
+      const accentColor = isAccentColor(data?.theme_accent_color)
+        ? data.theme_accent_color
+        : DEFAULT_ACCENT_COLOR;
+      applyAccentColor(accentColor);
+      rememberAccentColor(user.id, accentColor);
     }
 
     void loadAccentColor();
@@ -89,7 +96,7 @@ function UserAccentTheme({ children }: { children: ReactNode }) {
     return () => {
       current = false;
     };
-  }, [user?.id, preferencesRevision]);
+  }, [user?.id, loading, preferencesRevision]);
 
   return <>{children}</>;
 }

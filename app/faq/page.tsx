@@ -89,6 +89,11 @@ const topics = [
         links: [{ href: "/dashboard", label: "Dashboard" }, { href: "/batch-history", label: "Batch history" }],
       },
       {
+        question: "Where can I write tasting notes?",
+        answers: ["Open a finished batch in Batch history or its results page and choose Add tasting note. In the Taproom you can add one under a keg that is linked to a batch. Each note has a date, so you can follow how the taste changes, and you can edit or delete it later. Open the recipe to compare the notes from all its batches. Only you can see them, except the note written when finishing the batch if you choose to share it."],
+        links: [{ href: "/batch-history", label: "Batch history" }, { href: "/taproom", label: "Taproom" }],
+      },
+      {
         question: "How does the brew calendar work?",
         answers: ["The calendar shows batch milestones and reminders. The free plan includes an agenda for the upcoming seven days. Premium adds a full calendar and calendar export."],
         links: [{ href: "/calendar", label: "Brew calendar" }, { href: "/premium", label: "View plans and billing" }],
@@ -110,7 +115,7 @@ const topics = [
       },
       {
         question: "How do shared vessels work?",
-        answers: ["With Premium, open your vessel and add friends as contributors. They can work with the active batch, and add notes and gravity readings. Only the vessel owner can start or cancel a batch, manage sharing or delete the vessel. If the owner has planned a brew in the vessel, contributors see the date but not the recipe."],
+        answers: ["With Premium, open a vessel with an active batch and choose Share vessel with friends under Vessel settings, at the bottom of the page. Friends can work with the batch, and add notes and gravity readings. Only the vessel owner can start or cancel a batch, manage sharing or delete the vessel. Friends are removed from the vessel when the batch is finished or cancelled."],
         links: [{ href: "/dashboard", label: "Dashboard" }, { href: "/premium", label: "View plans and billing" }],
       },
     ],
@@ -220,7 +225,7 @@ export default function FAQPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-green-200/65">
             <TranslatedText text="Help center" />
           </p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <h1 className="mt-3 text-3xl font-bold tracking-tight text-green-300 sm:text-4xl">
             <TranslatedText text="Frequently asked questions" />
           </h1>
           <p className="mt-4 text-sm leading-6 text-white/65 sm:text-base">

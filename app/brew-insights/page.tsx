@@ -787,7 +787,7 @@ export default function BrewInsightsPage() {
           },
           {
             title: t("Review finished batches"),
-            description: t("Open a batch’s results to revisit its recorded measurements and outcome."),
+            description: t("Open a batch’s results to see its measurements and outcome, add tasting notes, or set a tasting reminder under Bottle aging."),
           },
           {
             title: t("Export your data"),

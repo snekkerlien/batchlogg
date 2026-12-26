@@ -60,7 +60,7 @@ export default async function DownloadAppPage() {
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-white/70 shadow-[0_0_12px_rgba(255,255,255,0.35)]" />
               <TranslatedText text="Batchlogg Desktop" />
             </p>
-            <h1 id="download-app-heading" className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <h1 id="download-app-heading" className="text-3xl font-bold tracking-tight text-green-300 sm:text-4xl">
               <TranslatedText text="Your brewing workspace, on desktop" />
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-white/70 sm:text-base sm:leading-7">

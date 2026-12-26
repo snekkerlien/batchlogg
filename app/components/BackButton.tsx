@@ -15,7 +15,7 @@ export default function BackButton({ href }: { href?: string } = {}) {
   const label = isAdminPath ? "Go back" : t("Go back");
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 max-[359px]:gap-1">
       <button
         type="button"
         aria-label={label}
@@ -29,7 +29,7 @@ export default function BackButton({ href }: { href?: string } = {}) {
             router.replace("/dashboard");
           }
         }}
-        className="flex items-center justify-center rounded-lg border border-white/20 bg-white/10 px-3 py-2 hover:bg-white/20"
+        className="flex items-center justify-center rounded-lg border border-white/20 bg-white/10 px-3 py-2 hover:bg-white/20 max-[359px]:px-2"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -52,7 +52,7 @@ export default function BackButton({ href }: { href?: string } = {}) {
           href="/dashboard"
           aria-label={t("Dashboard")}
           title={t("Dashboard")}
-          className="flex items-center justify-center rounded-lg border border-white/20 bg-white/10 px-3 py-2 hover:bg-white/20"
+          className="flex items-center justify-center rounded-lg border border-white/20 bg-white/10 px-3 py-2 hover:bg-white/20 max-[359px]:px-2"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"

@@ -10,18 +10,30 @@ import YeastDetails from "@/app/components/YeastDetails";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
+const BEER_METHODS: Record<string, string> = {
+  all_grain: "All-grain",
+  fresh_wort_kit: "Fresh wort kit",
+  malt_extract_kit: "Malt extract kit",
+};
+
+/** The beer style, or how it was brewed when no style was chosen. */
+export function beerSubtypeLabel(
+  batch: Partial<Pick<Batch, "type" | "beer_style" | "beer_subtype">>,
+  t: (key: string) => string
+): string | undefined {
+  if (batch.type !== "Beer") return undefined;
+  const method = batch.beer_subtype ? BEER_METHODS[batch.beer_subtype] : undefined;
+  return batch.beer_style?.trim() || (method && t(method));
+}
+
 function brewTypeLabel(
   batch: Pick<Batch, "type"> & Partial<Pick<Batch, "beer_subtype">>,
   t: (key: string) => string
 ): string {
   if (batch.type !== "Beer") return batch.type;
 
-  const subtypeLabels: Record<string, string> = {
-    all_grain: t("All-grain"),
-    fresh_wort_kit: t("Fresh wort kit"),
-    malt_extract_kit: t("Malt extract kit"),
-  };
-  return `${t("Beer")}${batch.beer_subtype ? ` — ${subtypeLabels[batch.beer_subtype] ?? batch.beer_subtype}` : ""}`;
+  const method = batch.beer_subtype ? BEER_METHODS[batch.beer_subtype] : undefined;
+  return `${t("Beer")}${batch.beer_subtype ? ` — ${method ? t(method) : batch.beer_subtype}` : ""}`;
 }
 
 function hasText(value: string | null | undefined): value is string {

@@ -27,6 +27,7 @@ const GUIDES = {
     sections: [
       { title: "Add kegs and gas", description: "Add a keg and link it to a batch, or add a gas cylinder. Kegged batches are suggested for you." },
       { title: "Log what you pour", description: "Log each glass, and the level goes down by itself." },
+      { title: "Write down how it tastes", description: "Select Add tasting note under a keg that is linked to a batch. The note is saved with the batch." },
       { title: "Weigh to get the level", description: "Enter the empty weight and the weight now, and Batchlogg works out what is left. The empty weight is stamped on most kegs." },
       { title: "Use a KegScale", description: "A KegMaster KegScale updates the level for you while Batchlogg Connect is running." },
       { title: "Share your tap list", description: "Open Share my tap list for a link and a QR code. You choose whether guests can log their own glass, and a new link stops the old one." },

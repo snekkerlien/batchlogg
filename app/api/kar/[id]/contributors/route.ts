@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { ACTIVE_BATCH_STATUSES } from "@/lib/brewDayHandoff";
 import { hasPremiumAccess, premiumGateResponse } from "@/lib/auth/plan";
 
 type RouteContext = { params: { id: string } };
@@ -120,6 +121,21 @@ export async function POST(request: Request, { params }: RouteContext) {
   try {
     if (!(await getOwner(params.id, user.id, serviceRole))) {
       return NextResponse.json({ error: "Vessel not found." }, { status: 404 });
+    }
+
+    // Friends are removed when the batch ends, so an empty vessel can't be shared.
+    const { data: activeBatches, error: batchError } = await serviceRole
+      .from("batches")
+      .select("id")
+      .eq("aktivt_kar", params.id)
+      .in("status", ACTIVE_BATCH_STATUSES)
+      .limit(1);
+    if (batchError) throw new Error(`Could not check for an active batch: ${batchError.message}`);
+    if (!activeBatches.length) {
+      return NextResponse.json(
+        { error: "Start a batch in this vessel before sharing it." },
+        { status: 409 }
+      );
     }
 
     if (body.userId === user.id) {

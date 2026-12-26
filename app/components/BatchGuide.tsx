@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { dismissBatchGuide, getGuideBatch, type GuideBatch } from "@/app/actions/batchGuide";
 import { Qty } from "@/app/components/Units";
+import { tastingHref } from "@/lib/brewing/tastings";
 import { isBatchGuideMilestone, type BatchGuideMilestone } from "@/lib/brewing/batchGuide";
 import { usePageGuidesEnabled } from "@/lib/accessibility/usePageGuidesEnabled";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -32,12 +33,13 @@ const content: Record<BatchGuideMilestone, {
     title: "Your fermentation journey starts here.",
     description: "You have turned a plan into a batch. Now give the little details a home, so your next brew can build on this one.",
     heading: "What happens in primary?",
-    guidance: "This is the first fermentation stage. Your brew-day details and original gravity are saved; the batch page is where you can follow its progress with readings, notes, and photos.",
+    guidance: "This is the first fermentation stage. Your brew-day details and original gravity are saved. The top of the vessel page shows the current stage and lets you replay the batch so far. Below it you add readings, notes, and photos.",
     takeaway: "There is no fixed countdown. Secondary is optional, and moving stages in Batchlogg is a record of your process, not a signal that fermentation is complete.",
     actions: [
       { title: "Capture brew day", description: "Add a note or photo while the details are fresh.", target: "#batch-notes-content" },
       { title: "Log a gravity reading", description: "Build a record of how this batch develops.", target: "#sg-log" },
       { title: "Set your next check-in", description: "Choose a reminder that fits your process.", target: "#batch-reminders-content" },
+      { title: "Set up the vessel", description: "Share it with friends, show it on your profile, or print a QR code for it.", target: "#vessel-settings" },
     ],
   },
   secondary: {
@@ -72,9 +74,10 @@ const content: Record<BatchGuideMilestone, {
     description: "From brew day to Finish & Bottle, the details you recorded are there to help you learn, remember, and brew again.",
     heading: "Finished does not mean forgotten.",
     guidance: "Finishing saves the batch's results and frees the vessel. Batch history keeps the record, while the batch results page brings your measurements and recorded outcome together.",
-    takeaway: "Revisit your tasting notes and brewing record when planning the next batch. What would you keep, and what would you try differently?",
+    takeaway: "Taste it again as it matures, and add a dated tasting note each time. When you open the recipe later, you see the notes from each of its batches side by side with the numbers.",
     actions: [
       { title: "Review this batch", description: "See the measurements and outcome you recorded.", target: "results" },
+      { title: "Write a tasting note", description: "Describe how it looks, smells and tastes. You can add more later.", target: "tasting" },
       { title: "Revisit the brewing record", description: "Find notes, photos, and bottling details in history.", target: "history" },
       { title: "Plan your next batch", description: "Take what you learned back to your recipes.", target: "/my-recipes" },
     ],
@@ -242,8 +245,11 @@ export default function BatchGuide() {
   }, [isOpen]);
 
   function actionHref(target: string) {
+    // Only the owner of the vessel has its settings.
+    if (target === "#vessel-settings" && !document.getElementById("vessel-settings")) return null;
     if (target.startsWith("#")) return vesselId && batch ? `${pathname}${target}` : null;
     if (target === "results") return batch && finishedBatchId ? `/brew-insights/${batch.id}` : null;
+    if (target === "tasting") return batch && finishedBatchId ? tastingHref(batch.id) : null;
     if (target === "history") return batch ? `/batch-history?batchId=${encodeURIComponent(batch.id)}` : "/batch-history";
     return target;
   }
@@ -311,7 +317,7 @@ export default function BatchGuide() {
                 </>
               )}
 
-              <ol aria-label={t("Batch journey stages")} className="my-6 grid grid-cols-3 gap-2">
+              <ol aria-label={t("Batch journey stages")} className="my-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {milestones.map((item, index) => (
                   <li key={item.id}>
                     <button type="button" disabled={saving} aria-current={stage === item.id ? "step" : undefined}
@@ -342,6 +348,15 @@ export default function BatchGuide() {
                 </div>
               )}
 
+              {stage === "overview" && vesselId && !loading && !batchError && !batch && (
+                <div className="rounded-xl border border-green-300/15 bg-green-950/20 p-4">
+                  <h3 className="font-semibold text-green-200">{t("This vessel is empty")}</h3>
+                  <p className="mt-2 text-sm leading-7 text-white/65">
+                    {t("Choose Register batch to enter a brew yourself, or Start from a saved recipe to have the details filled in. A brew you have planned for this vessel is shown here too.")}
+                  </p>
+                </div>
+              )}
+
               {current && (
                 <>
                   <h3 className="font-semibold text-white/90">{t(current.heading)}</h3>
@@ -358,7 +373,7 @@ export default function BatchGuide() {
                     </aside>
                   )}
                   <h3 className="mb-3 mt-7 text-xs font-semibold uppercase tracking-widest text-white/45">{t("Make your next move")}</h3>
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     {current.actions.flatMap((action) => {
                       const href = actionHref(action.target);
                       return href ? [{ ...action, href }] : [];

@@ -197,7 +197,7 @@ export default function PremiumWelcome() {
               ✦
             </div>
             <div>
-              <h1 id="premium-welcome-title" className="text-2xl font-bold sm:text-3xl">
+              <h1 id="premium-welcome-title" className="text-2xl font-bold text-green-300 sm:text-3xl">
                 {t("Welcome to Premium.")}
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">

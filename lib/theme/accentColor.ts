@@ -388,3 +388,38 @@ export function applyAccentColor(accentColor: string): void {
     root.style.setProperty(property, value);
   }
 }
+
+const ACCENT_STORAGE_KEY = "batchlogg-accent";
+
+/** Runs before the page is drawn, so it opens in the chosen color instead of starting out green. */
+export const ACCENT_STARTUP_SCRIPT = `try{var a=JSON.parse(localStorage.getItem("${ACCENT_STORAGE_KEY}")||"{}").style||{};for(var k in a)if(k.indexOf("--user-accent")===0)document.documentElement.style.setProperty(k,a[k])}catch(e){}`;
+
+/** Whose color this browser remembers, or null. */
+export function rememberedAccentUser(): string | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(ACCENT_STORAGE_KEY) ?? "null");
+    return typeof saved?.userId === "string" ? saved.userId : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the color for the next page load. Without storage the page only starts out green. */
+export function rememberAccentColor(userId: string, accentColor: string): void {
+  try {
+    window.localStorage.setItem(
+      ACCENT_STORAGE_KEY,
+      JSON.stringify({ userId, style: getAccessibleAccentStyle(accentColor) })
+    );
+  } catch (error) {
+    console.warn("Could not remember the accent color", error);
+  }
+}
+
+export function forgetAccentColor(): void {
+  try {
+    window.localStorage.removeItem(ACCENT_STORAGE_KEY);
+  } catch (error) {
+    console.warn("Could not forget the accent color", error);
+  }
+}

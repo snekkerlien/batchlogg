@@ -64,6 +64,11 @@ function displayBatchName(
     : fallback;
 }
 
+/** Empty with nothing planned. A reserved vessel is not unused, so it is not faded. */
+function isUnusedVessel(vessel: KarType): boolean {
+  return vessel.status === "Ledig" && !vessel.reservation;
+}
+
 function sharedVesselName(vessel: KarType & { ownerUsername: string }): string {
   return displayBatchName(vessel.batchName, `Vessel ${vessel.nummer}`);
 }
@@ -523,12 +528,9 @@ useEffect(() => {
         <MenuOverlay current="dashboard" />
       </div>
 
-      <PageHeading
-        title={t("Ferment-station")}
-        subtitle={`${t("Logged in as")} ${username}`}
-      />
+      <PageHeading title={t("Ferment-station")} />
 
-      <p className="text-center text-zinc-300 mb-10 -mt-5 italic">
+      <p className="text-center text-zinc-300 mt-3 mb-10 italic">
         {motd ? t(motd) : ""}
       </p>
 
@@ -631,7 +633,7 @@ useEffect(() => {
                 toggleKarSelection(k.id);
               }
             }}
-            className={`relative rounded-xl border-0 p-4 bg-white/5 w-32 h-32 flex flex-col items-center justify-center shadow-md shadow-black/20 transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-black/30 overflow-hidden motion-reduce:transition-none motion-reduce:hover:translate-y-0
+            className={`relative rounded-xl border-0 p-4 ${isUnusedVessel(k) && !selectMode ? "bg-white/[0.03] [&>*]:opacity-75 hover:[&>*]:opacity-100" : "bg-white/5"} w-32 h-32 flex flex-col items-center justify-center shadow-md shadow-black/20 transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-lg hover:shadow-black/30 overflow-hidden motion-reduce:transition-none motion-reduce:hover:translate-y-0
               ${
                 selectMode && selectedKars.includes(k.id)
                   ? "ring-4 ring-red-500"
@@ -822,7 +824,7 @@ useEffect(() => {
       </div>
 
       <p className="text-center mt-5 opacity-60">
-        {t("Vessel limit")}: {maxVessels}
+        {t("{count} of {max} vessels").replace("{count}", String(kar.length)).replace("{max}", String(maxVessels))}
       </p>
 
       <div className="flex justify-center mt-6 mb-6">
@@ -866,7 +868,7 @@ useEffect(() => {
               <div key={vessel.id} className="flex w-36 flex-col items-center gap-2">
                 <a
                   href={`/kar/${vessel.id}`}
-                  className={`relative flex h-36 w-36 flex-col items-center justify-center overflow-hidden rounded-xl border-0 bg-white/5 p-3 text-center transition hover:bg-white/10 ${vessel.reservation && vessel.status === "Ledig" ? "outline-dashed outline-1 -outline-offset-1 outline-green-400/50" : ""}`}
+                  className={`relative flex h-36 w-36 flex-col items-center justify-center overflow-hidden rounded-xl border-0 p-3 text-center transition hover:bg-white/10 ${isUnusedVessel(vessel) ? "bg-white/[0.03] [&>*]:opacity-75 hover:[&>*]:opacity-100" : "bg-white/5"} ${vessel.reservation && vessel.status === "Ledig" ? "outline-dashed outline-1 -outline-offset-1 outline-green-400/50" : ""}`}
                 >
                 <span
                   aria-hidden="true"

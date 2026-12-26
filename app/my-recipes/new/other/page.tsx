@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { submitRecipe } from "../submitRecipe";
 import MenuOverlay from "../../MenuOverlay";
 import BackButton from "../../BackButton";
+import PageHeading from "@/app/components/PageHeading";
 import FormField from "@/app/components/FormField";
 import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
@@ -73,7 +74,7 @@ export default function NewOtherRecipePage() {
 
   return (
     <main className="min-h-screen px-6 py-12 text-white flex justify-center">
-      <div className="bg-black/60 backdrop-blur-md p-8 rounded-xl w-full max-w-3xl border border-white/10">
+      <div className="bg-black/60 backdrop-blur-md p-8 pt-16 rounded-xl w-full max-w-3xl border border-white/10">
 
         {/* MENU BUTTON */}
         <div className="absolute top-2 sm:top-4 right-4 z-40">
@@ -86,10 +87,7 @@ export default function NewOtherRecipePage() {
         </div>
 
         {/* HEADER */}
-        <h1 className="text-4xl font-bold mb-2 text-center">{t("New Other Recipe")}</h1>
-        <p className="text-center opacity-80 mb-10">
-          {t("Use this page for experimental recipes or anything that doesn’t fit other categories.")}
-        </p>
+        <PageHeading title={t("New Other Recipe")} subtitle={t("Use this page for experimental recipes or anything that doesn’t fit other categories.")} />
 
         {/* WARNINGS */}
         <RecipeCreationError error={error} />

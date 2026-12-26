@@ -174,7 +174,7 @@ export function AdminContentClient() {
 
   return (
     <main className="min-h-screen px-5 py-12 text-white">
-      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10">
+      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
         <div className="absolute left-4 top-4">
           <BackButton />
         </div>

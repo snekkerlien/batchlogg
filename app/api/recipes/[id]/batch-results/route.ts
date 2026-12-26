@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mergeTastings, type DatedTasting } from "@/lib/brewing/tastings";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -47,7 +48,7 @@ export async function GET(
   const { data: batches, error: batchesError } = await serviceRole
     .from("batches")
     .select(
-      "id, name, status, finished_date, startdato, og, fg, abv, volume_l, packaged_volume_l, recipe_snapshot"
+      "id, name, status, finished_date, startdato, og, fg, abv, volume_l, packaged_volume_l, recipe_snapshot, rating, tasting_notes"
     )
     .eq("recipe_id", params.id)
     .eq("user_id", user.id)
@@ -74,5 +75,27 @@ export async function GET(
       finishedStatuses.has(String(batch.status ?? "").toLowerCase())
   );
 
-  return NextResponse.json({ batches: finishedBatches });
+  const { data: tastings, error: tastingsError } = finishedBatches.length
+    ? await serviceRole
+        .from("batch_aging_tastings")
+        .select("id, batch_id, tasted_at, notes, created_at")
+        .eq("user_id", user.id)
+        .in("batch_id", finishedBatches.map((batch) => batch.id))
+        .order("tasted_at", { ascending: false })
+        .order("created_at", { ascending: false })
+    : { data: [], error: null };
+  // The numbers can still be compared without the notes.
+  if (tastingsError) console.error("Could not load tasting notes for recipe batches", tastingsError);
+
+  const tastingsByBatch = new Map<string, DatedTasting[]>();
+  for (const { batch_id, ...tasting } of tastings ?? []) {
+    tastingsByBatch.set(batch_id, [...(tastingsByBatch.get(batch_id) ?? []), tasting]);
+  }
+  return NextResponse.json({
+    tastingsFailed: Boolean(tastingsError),
+    batches: finishedBatches.map(({ tasting_notes, ...batch }) => ({
+      ...batch,
+      tastings: mergeTastings(tastingsByBatch.get(batch.id) ?? [], tasting_notes, batch.finished_date),
+    })),
+  });
 }

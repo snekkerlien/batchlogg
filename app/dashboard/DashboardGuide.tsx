@@ -207,7 +207,7 @@ export default function DashboardGuide({
                   <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                     <strong className="text-sm font-semibold text-green-200">{t("Vessels shared with me")}</strong>
                     <p className="mt-1">
-                      {t("Open a shared vessel to collaborate, or leave to remove your access.")}
+                      {t("Open a shared vessel to collaborate, or leave to remove your access. Your access ends when the batch is finished or cancelled.")}
                     </p>
                   </li>
                   <li className="rounded-xl border border-white/10 bg-white/[0.03] p-4">

@@ -86,7 +86,7 @@ export default function AuthShell({
             />
             <p className="text-2xl font-bold">Batchlogg</p>
           </div>
-          <h1 className="mt-1 text-3xl font-bold lg:mt-0">{title}</h1>
+          <h1 className="mt-1 text-3xl font-bold text-green-300 lg:mt-0">{title}</h1>
           {subtitle && <p className="mt-2 text-white/70">{subtitle}</p>}
           <div className="mt-6">{children}</div>
         </section>

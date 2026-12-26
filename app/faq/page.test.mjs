@@ -33,6 +33,7 @@ const expectedLinks = {
   "How do I set reminders for a batch?": ["/dashboard"],
   "Who can see my recipes and profile?": ["/my-recipes", "/my-account", "/settings#sharing-privacy"],
   "How do shared vessels work?": ["/dashboard", "/premium"],
+  "Where can I write tasting notes?": ["/batch-history", "/taproom"],
   "Can I import recipes from another brewing app?": ["/my-recipes"],
   "How do I plan a brew?": ["/my-recipes", "/calendar"],
   "Can I brew a different volume than the recipe?": ["/my-recipes", "/shopping-list"],

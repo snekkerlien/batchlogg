@@ -74,7 +74,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
         "We may also share information when the law requires it, or when it is necessary to protect Batchlogg or its members.",
       ] },
       { title: "7. Cookies and storage in your browser", blocks: [
-        "We use cookies and browser storage to run Batchlogg and remember your choices: keeping you signed in, your language and units, unsaved drafts, which business account you are using, and that you have opened the dashboard before. During a visit we also remember the broad category for how you found us, in case you create an account.",
+        "We use cookies and browser storage to run Batchlogg and remember your choices: keeping you signed in, your language, units and accent color, unsaved drafts, which business account you are using, and that you have opened the dashboard before. During a visit we also remember the broad category for how you found us, in case you create an account.",
         "We do not use advertising or third-party tracking cookies. Stripe may set its own cookies on its payment pages.",
         "Batchlogg does not show third-party advertisements. If that changes, we will update this policy first.",
       ] },
@@ -175,7 +175,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
         "Vi kan også dele opplysninger når loven krever det, eller når det er nødvendig for å beskytte Batchlogg eller medlemmene.",
       ] },
       { title: "7. Informasjonskapsler og lagring i nettleseren", blocks: [
-        "Vi bruker informasjonskapsler og lagring i nettleseren for å drive Batchlogg og huske valgene dine: at du er logget inn, språk og enheter, utkast du ikke har lagret, hvilken bedriftskonto du bruker, og at du har åpnet dashbordet før. Under et besøk husker vi også den grove kategorien for hvordan du fant oss, i tilfelle du oppretter en konto.",
+        "Vi bruker informasjonskapsler og lagring i nettleseren for å drive Batchlogg og huske valgene dine: at du er logget inn, språk, enheter og aksentfarge, utkast du ikke har lagret, hvilken bedriftskonto du bruker, og at du har åpnet dashbordet før. Under et besøk husker vi også den grove kategorien for hvordan du fant oss, i tilfelle du oppretter en konto.",
         "Vi bruker ikke informasjonskapsler til reklame eller sporing fra tredjeparter. Stripe kan bruke egne informasjonskapsler på betalingssidene sine.",
         "Batchlogg viser ikke annonser fra tredjeparter. Hvis det endrer seg, oppdaterer vi denne erklæringen først.",
       ] },

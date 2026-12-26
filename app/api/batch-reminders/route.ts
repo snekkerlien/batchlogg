@@ -1,3 +1,4 @@
+import { loadTastingReminderIds } from "@/lib/brewing/tastingReminders";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { buildGravityReminders } from "@/lib/brewing/gravityReminders";
@@ -158,6 +159,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Could not count unread reminders" }, { status: 500 });
   }
 
+  const tastingReminderIds = await loadTastingReminderIds(serviceRole, user.id, rows.map((reminder) => reminder.id));
   return NextResponse.json({
     unreadCount,
     reminders: rows.flatMap((reminder) => {
@@ -167,6 +169,7 @@ export async function GET(request: NextRequest) {
         ...reminder,
         batch_name: batch.name || "Batch",
         kar_id: batch.aktivt_kar,
+        tasting: tastingReminderIds.has(reminder.id),
       }];
     }),
   });

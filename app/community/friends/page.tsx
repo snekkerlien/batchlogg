@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
@@ -115,6 +116,9 @@ export default function FriendsPage() {
   return (
     <main className="min-h-screen px-6 py-12 text-white">
       <div className="relative mx-auto w-full max-w-3xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
+        <div className="absolute left-4 top-4 z-40">
+          <BackButton />
+        </div>
         <div className="absolute right-4 top-4 z-40">
           <MenuOverlay current="friends" />
         </div>

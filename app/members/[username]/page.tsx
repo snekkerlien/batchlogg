@@ -290,7 +290,7 @@ const secondary = batchesRaw
             unoptimized
             className="h-[384px] w-[384px] rounded-full border border-white/20 object-cover"
           />
-          <h1 className="text-2xl font-bold">{name}</h1>
+          <h1 className="text-2xl font-bold text-green-300">{name}</h1>
           <p className="          text-sm font-semibold text-white/70">
             {membershipLabel(privateProfile.membership_status)}
           </p>

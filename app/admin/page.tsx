@@ -160,7 +160,7 @@ export default async function AdminPage() {
           <p className="text-sm font-semibold uppercase tracking-[0.2em] text-green-300">
             Batchlogg
           </p>
-          <h1 className="mt-3 text-4xl font-bold">
+          <h1 className="mt-3 text-4xl font-bold text-green-300">
             {role === "moderator" ? "Moderator panel" : "Admin panel"}
           </h1>
           <p className="mt-3 text-white/70">

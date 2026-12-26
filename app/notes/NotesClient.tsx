@@ -290,7 +290,7 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
           <MenuOverlay current="notes" />
         </div>
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-green-200">{t("Personal notes")}</h1>
+          <h1 className="text-3xl font-bold text-green-300">{t("Personal notes")}</h1>
           <p className="mt-1 text-sm text-white/60">
             {t("A private place for brewing notes, ideas, lists, and reminders.")}
           </p>

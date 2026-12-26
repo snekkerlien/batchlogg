@@ -29,11 +29,19 @@ async function authenticate() {
 
 // The user's brewing devices. With ?batchId, also those other brewers have connected to that batch.
 export async function GET(request: Request) {
-  const auth = await authenticate();
-  if ("response" in auth) return auth.response;
-  const { serviceRole, userId } = auth;
+  const { supabase, serviceRole } = supabaseServer();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  const userId = user.id;
 
-  const loaded = await loadUserDevices(serviceRole, userId);
+  // Loaded during the access check to save time, but only sent when access is granted.
+  const [denied, loaded] = await Promise.all([
+    checkConnectAccess(serviceRole, userId),
+    loadUserDevices(serviceRole, userId),
+  ]);
+  if (denied) return denied;
   const batchId = new URL(request.url).searchParams.get("batchId");
   const batch = loaded?.batches.find(({ id }) => id === batchId);
   const others = batch ? await loadOtherBatchDevices(serviceRole, userId, batch) : [];

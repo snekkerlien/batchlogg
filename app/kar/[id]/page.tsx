@@ -13,21 +13,23 @@ import BrewCamViewer from "./BrewCamViewer";
 import BatchTimelapse from "./BatchTimelapse";
 import PrintLink from "@/app/components/PrintLink";
 import ReplayLink from "@/app/components/ReplayLink";
-import ReservedVessel from "./ReservedVessel";
-import VesselContributors from "./VesselContributors";
+import EmptyVessel from "./EmptyVessel";
+import VesselHero from "./VesselHero";
+import VesselSettings from "./VesselSettings";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import BackButton from "@/app/components/BackButton";
 import BatchLabelDesign from "@/app/components/BatchLabelDesign";
-import VisibilitySwitch from "@/app/components/VisibilitySwitch";
 import { BatchDevices } from "@/app/components/BrewingDevices";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import SGReadingsList from "@/app/components/SGReadingsList";
 import { useUnits } from "@/app/components/Units";
 import { isBrewingTemperature } from "@/lib/brewing/temperatures";
-import PageHeading from "@/app/components/PageHeading";
+import { ebcToHex } from "@/app/components/BeerColorGlass";
+import { isKnownRecipeType } from "@/lib/recipes/recipeTypes";
+import { brewTypeTone } from "@/lib/brewing/brewTypeColors";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import BatchReminders from "./BatchReminders";
-import BatchRecipeCard from "./BatchRecipeCard";
+import BatchRecipeCard, { beerSubtypeLabel } from "./BatchRecipeCard";
 import ActiveBatchOverview from "./ActiveBatchOverview";
 import DryHopPlanner from "./DryHopPlanner";
 import ColdCrashCard from "./ColdCrash";
@@ -88,7 +90,6 @@ export default function KarPage({ params }: { params: { id: string } }) {
   const [openConditioningActive, setOpenConditioningActive] = useState(false);
   const [openFinish, setOpenFinish] = useState(false);
   const [finishVolumeError, setFinishVolumeError] = useState(false);
-  const [openSharing, setOpenSharing] = useState(false);
   const [openSharedNotes, setOpenSharedNotes] = useState(false);
   const [confirmCancelBatch, setConfirmCancelBatch] = useState(false);
   const cancelBatchFormRef = useRef<HTMLFormElement>(null);
@@ -587,27 +588,28 @@ const dryHopSection = activeBatch && canContribute ? (
   </div>
 ) : null;
 
-const sharingSection = isOwner ? (
-  <div className="mb-6 rounded-lg border border-white/10 bg-white/5 p-4">
-    <div className="flex w-full items-center justify-between gap-3 font-semibold text-green-300">
-      <span className="text-lg">{t("Share vessel with friends")}</span>
-      <ExpandArrowButton
-        expanded={openSharing}
-        label={t("Vessel sharing")}
-        controls="vessel-sharing-content"
-        onClick={() => setOpenSharing((open) => !open)}
-      />
-    </div>
-    {openSharing && (
-      <div id="vessel-sharing-content" className="mt-4">
-        <VesselContributors
-          karId={kar.id}
-          onSharingChange={setHasSharedContributors}
-        />
-      </div>
-    )}
-  </div>
-) : null;
+async function showVesselQr() {
+  setShowQR(true);
+
+  const url = `https://batchlogg.com/kar/${kar.id}`;
+
+  // Generer ren QR som PNG
+  const png = await QRCode.toDataURL(url, {
+    width: 600,
+    margin: 2,
+    color: {
+      dark: "#000000",
+      light: "#ffffff"
+    }
+  });
+
+  setQrPng(png);
+}
+
+const vesselTitle = vesselNumber ? `${t("Vessel")} ${vesselNumber}` : isOwner ? t("Vessel") : t("Shared vessel");
+
+// Beer and braggot show their own colour when the EBC is known. Everything else uses the colour of its brew type.
+const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(activeBatch.ebc) > 0 ? ebcToHex(Number(activeBatch.ebc)) : null;
 
 
   return (
@@ -621,33 +623,6 @@ const sharingSection = isOwner ? (
           <MenuOverlay current="kar" />
         </div>
       
-
-{isOwner && (
-  <button
-    onClick={async () => {
-      setShowQR(true);
-
-      const url = `https://batchlogg.com/kar/${kar.id}`;
-
-      // Generer ren QR som PNG
-      const png = await QRCode.toDataURL(url, {
-        width: 600,
-        margin: 2,
-        color: {
-          dark: "#000000",
-          light: "#ffffff"
-        }
-      });
-
-      setQrPng(png);
-    }}
-    className="px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg font-semibold mb-10 mx-auto block"
-  >
-    {t("Generate QR code")}
-  </button>
-)}
-
-{sharingSection}
 
 {showQR && (
   <div
@@ -702,35 +677,61 @@ const sharingSection = isOwner ? (
   </div>
 )}
 
-        {/* ⭐ VESSEL VISIBILITY SLIDER */}
-{isOwner && (
-  <div className="flex flex-col items-center justify-center gap-2 mb-10">
-    <VisibilitySwitch
-      label={t("Vessel Visibility")}
-      checked={kar.is_public}
-      onChange={toggleVisibility}
-      ariaLabel={t("Vessel visibility")}
-    />
-    {visibilityError && (
-      <p role="alert" className="mt-2 text-center text-sm text-amber-200">
-        {visibilityError}
-      </p>
-    )}
-  </div>
-)}
-
-<PageHeading
-  title={vesselNumber ? `${t("Vessel")} ${vesselNumber}` : isOwner ? t("Vessel") : t("Shared vessel")}
-  subtitle={
-    activeBatch
-      ? activeBatch.status === "Conditioning"
+{activeBatch && (
+  <VesselHero
+    status={
+      activeBatch.status === "Conditioning"
         ? t("Conditioning")
         : ["Sekundær", "secondary"].includes(activeBatch.status)
           ? t("Secondary fermentation")
           : t("Primary fermentation")
-      : t("View vessel details and start a new batch.")
-  }
-/>
+    }
+    title={vesselTitle}
+    titleAction={isOwner && (
+      <a
+        href="#vessel-settings"
+        onClick={(event) => {
+          // Without a new address, so the back button still leaves the page.
+          event.preventDefault();
+          const settings = document.getElementById("vessel-settings");
+          settings?.focus({ preventScroll: true });
+          settings?.scrollIntoView({
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+          });
+        }}
+        aria-label={t("Vessel settings")}
+        title={t("Vessel settings")}
+        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white/65 transition hover:bg-white/10 hover:text-white"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </a>
+    )}
+    batchName={activeBatch.name || t("Unnamed batch")}
+    brewType={{
+      label: isKnownRecipeType(activeBatch.type) ? t(activeBatch.type) : activeBatch.type || t("Other"),
+      detail: beerSubtypeLabel(activeBatch, t),
+      icon: brewTypeTone(activeBatch.type).icon,
+      color: brewTypeTone(activeBatch.type).light,
+    }}
+    liquidColor={beerColor ? { light: beerColor, dark: beerColor } : brewTypeTone(activeBatch.type)}
+  >
+    {canContribute && (
+      <>
+        <ReplayLink batchId={String(activeBatch.id)} text={t("Replay the batch so far")} large />
+        <PrintLink kind="batch" id={String(activeBatch.id)} sheet="brew-day"
+          className="inline-flex min-h-11 items-center rounded-lg border border-white/20 bg-black/50 px-4 py-2 text-sm font-semibold transition hover:bg-white/10" />
+        <BatchTimelapse
+          key={activeBatch.id}
+          batchId={String(activeBatch.id)}
+          batchName={activeBatch.name || t("Unnamed batch")}
+        />
+      </>
+    )}
+  </VesselHero>
+)}
 
 {inventoryError && (
   <p role="alert" className="mb-6 rounded-lg border border-amber-400/40 bg-amber-950/40 p-3 text-center text-amber-200">
@@ -738,25 +739,8 @@ const sharingSection = isOwner ? (
   </p>
 )}
 
-{activeBatch && canContribute && (
-  <BatchLabelDesign batchId={String(activeBatch.id)} />
-)}
-
 {activeBatch && hasProAccess && (
   <BrewCamViewer batchId={String(activeBatch.id)} canChoose={canContribute} />
-)}
-
-{activeBatch && canContribute && (
-  <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
-    <ReplayLink batchId={String(activeBatch.id)} text={t("Replay the batch so far")} large />
-    <PrintLink kind="batch" id={String(activeBatch.id)} sheet="brew-day"
-      className="inline-flex min-h-11 items-center rounded-lg border border-white/20 bg-black/50 px-4 py-2 text-sm font-semibold transition hover:bg-white/10" />
-    <BatchTimelapse
-      key={activeBatch.id}
-      batchId={String(activeBatch.id)}
-      batchName={activeBatch.name || t("Unnamed batch")}
-    />
-  </div>
 )}
 
 {activeBatch && hasProAccess && canContribute && (
@@ -765,32 +749,13 @@ const sharingSection = isOwner ? (
 
         {/* EMPTY VESSEL */}
         {!activeBatch && (
-  <>
-    <p className="text-center opacity-70 mb-6">
-      {t("This vessel is currently empty.")}
-    </p>
-    <ReservedVessel vesselId={String(kar.id)} />
-    {historyBatch && canContribute && (
-      <BatchLabelDesign batchId={String(historyBatch.id)} />
-    )}
-
-    {!isOwner && (
-      <p className="mb-10 text-center text-sm text-white/65">
-        {t("Only the owner can start a batch in this vessel.")}
-      </p>
-    )}
-    {isOwner && (
-      <div className="text-center mb-10">
-        <button
-  onClick={() => setOpenStyleSelect(true)}
-  className="px-6 py-3 bg-green-700 hover:bg-green-800 rounded-lg font-semibold"
->
-  {t("Register batch")}
-</button>
-      </div>
-    )}
-  </>
-)}
+          <EmptyVessel
+            vesselId={String(kar.id)}
+            title={vesselTitle}
+            isOwner={isOwner}
+            onStart={() => setOpenStyleSelect(true)}
+          />
+        )}
 
 {openStyleSelect && (
   <div
@@ -837,10 +802,6 @@ const sharingSection = isOwner ? (
 {/* SECONDARY FERMENTATION */}
 {hasActive && ["Sekundær", "secondary"].includes(activeBatch?.status) && (
   <>
-    <h2 className="text-2xl font-semibold mb-4 text-center text-green-300">
-      {t("Secondary fermentation")}
-    </h2>
-
     <div className="p-4 bg-white/10 border border-white/20 rounded-xl mb-10">
 
       {/* Header */}
@@ -1006,9 +967,6 @@ const sharingSection = isOwner ? (
 {/* CONDITIONING */}
 {hasActive && activeBatch?.status === "Conditioning" && (
   <>
-    <h2 className="mb-4 text-center text-2xl font-semibold text-green-300">
-      {t("Conditioning")}
-    </h2>
     <div className="mb-10 rounded-xl border border-white/20 bg-white/10 p-4">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-xl font-bold text-green-300">{activeBatch.name}</h3>
@@ -1130,10 +1088,6 @@ const sharingSection = isOwner ? (
 {/* PRIMARY FERMENTATION */}
 {hasActive && activeBatch?.status === "Aktiv" && (
   <>
-    <h2 className="text-2xl font-semibold mb-4 text-center">
-      {t("Primary fermentation")}
-    </h2>
-
     <div className="p-4 bg-white/10 border border-white/20 rounded-xl mb-10">
 
       {/* Header */}
@@ -1860,6 +1814,25 @@ const sharingSection = isOwner ? (
       </div>
     </section>
   </>
+)}
+
+{canContribute && (activeBatch ?? historyBatch) && (
+  <div className="mb-6">
+    <BatchLabelDesign batchId={String((activeBatch ?? historyBatch).id)} />
+  </div>
+)}
+
+{/* An empty vessel has nothing to share, but friends who are still on it can be removed. */}
+{isOwner && (
+  <VesselSettings
+    vesselId={String(kar.id)}
+    canShare={hasActive || hasSharedContributors}
+    isPublic={kar.is_public}
+    visibilityError={visibilityError}
+    onToggleVisibility={toggleVisibility}
+    onShowQr={() => void showVesselQr()}
+    onSharingChange={setHasSharedContributors}
+  />
 )}
   </div>
     </main>

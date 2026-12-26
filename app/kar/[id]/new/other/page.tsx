@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import * as Actions from "../../actions";
 import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
+import PageHeading from "@/app/components/PageHeading";
 import BatchEntryGuide from "@/app/components/BatchEntryGuide";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import YeastPackageCountField from "@/app/components/YeastPackageCountField";
@@ -62,7 +63,7 @@ export default function NewOtherPage({
 
   return (
     <main className="min-h-screen px-6 py-12 text-white flex justify-center">
-      <div className="bg-black/60 backdrop-blur-md p-8 rounded-xl w-full max-w-3xl border border-white/10">
+      <div className="bg-black/60 backdrop-blur-md p-8 pt-16 rounded-xl w-full max-w-3xl border border-white/10">
 
         {/* MENU BUTTON */}
                 <div className="absolute top-2 sm:top-4 right-4 z-40">
@@ -75,10 +76,7 @@ export default function NewOtherPage({
                 </div>
 
         {/* HEADER */}
-        <h1 className="text-4xl font-bold mb-2 text-center">{t("New Other Batch")}</h1>
-        <p className="text-center opacity-80 mb-10">
-          {t("Use this page for experimental batches or anything that doesn&apos;t fit other categories.")}
-        </p>
+        <PageHeading title={t("New Other Batch")} subtitle={t("Use this page for experimental batches or anything that doesn&apos;t fit other categories.")} />
 
         {recipeError && <p role="alert" className="text-red-300 mb-4">{recipeError}</p>}
         <BatchEntryGuide vesselId={params.id} batchType="Other" recipeName={recipe?.name} />

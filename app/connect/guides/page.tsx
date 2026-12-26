@@ -152,7 +152,7 @@ export default function ConnectGuidesPage() {
         </div>
 
         <header className="mt-6 text-center">
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tight text-green-300 sm:text-4xl">
             <TranslatedText text="Connect your devices" />
           </h1>
           <p className="mx-auto mt-3 max-w-2xl leading-7 text-white/70">

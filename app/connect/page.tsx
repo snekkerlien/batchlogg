@@ -35,7 +35,7 @@ export default function ConnectPage() {
           </p>
           <h1
             id="connect-heading"
-            className="mx-auto max-w-2xl text-3xl font-bold tracking-tight text-white sm:text-4xl"
+            className="mx-auto max-w-2xl text-3xl font-bold tracking-tight text-green-300 sm:text-4xl"
           >
             <TranslatedText text="Connect your brewing equipment to Batchlogg." />
           </h1>

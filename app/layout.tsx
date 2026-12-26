@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import ClientLayout from "./(ui)/ClientLayout";
 import Background from "./Background";
+import { ACCENT_STARTUP_SCRIPT } from "@/lib/theme/accentColor";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://batchlogg.com"),
@@ -30,10 +31,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // The script below sets the color on this element before React starts.
+    <html lang="en" suppressHydrationWarning>
       <head>
         {/* BLOCK MICROSOFT COPILOT */}
         <meta name="copilot" content="no-assist" />
+        <script dangerouslySetInnerHTML={{ __html: ACCENT_STARTUP_SCRIPT }} />
       </head>
 
       <body className="min-h-screen bg-black text-white antialiased relative overflow-x-hidden">

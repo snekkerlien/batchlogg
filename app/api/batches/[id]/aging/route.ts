@@ -75,19 +75,7 @@ export async function GET(
       { status: migrationRequired(agingError) ? 503 : 500 }
     );
   }
-  if (!aging) return NextResponse.json({ aging: null, tastings: [] });
-
-  const { data: tastings, error: tastingsError } = await serviceRole
-    .from("batch_aging_tastings")
-    .select("id, tasted_at, notes, created_at")
-    .eq("batch_aging_id", aging.id)
-    .eq("user_id", user.id)
-    .order("tasted_at", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (tastingsError) {
-    console.error("Could not load bottle aging tasting notes", tastingsError);
-    return NextResponse.json({ error: "Could not load tasting notes." }, { status: 500 });
-  }
+  if (!aging) return NextResponse.json({ aging: null });
 
   let reminder = null;
   if (aging.reminder_id) {
@@ -103,7 +91,7 @@ export async function GET(
     }
     reminder = data;
   }
-  return NextResponse.json({ aging, tastings: tastings ?? [], reminder });
+  return NextResponse.json({ aging, reminder });
 }
 
 export async function POST(
@@ -148,58 +136,10 @@ export async function POST(
   const record = body as Record<string, unknown>;
   if (
     record.action !== undefined &&
-    record.action !== "start" &&
-    record.action !== "tasting"
+    record.action !== "start"
   ) {
     return NextResponse.json({ error: "Unsupported bottle aging action." }, { status: 400 });
   }
-  if (record.action === "tasting") {
-    const tastedAt = typeof record.tastedAt === "string" ? record.tastedAt : "";
-    const notes = typeof record.notes === "string" ? record.notes.trim() : "";
-    if (
-      !isCalendarDate(tastedAt) ||
-      !notes ||
-      notes.length > 2000
-    ) {
-      return NextResponse.json(
-        { error: "Enter a valid tasting date and notes up to 2000 characters." },
-        { status: 400 }
-      );
-    }
-
-    const { data: aging, error: agingError } = await serviceRole
-      .from("batch_aging")
-      .select("id, completed_at")
-      .eq("batch_id", params.id)
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (agingError) {
-      console.error("Could not verify bottle aging record", agingError);
-      return NextResponse.json({ error: "Could not verify bottle aging." }, { status: 500 });
-    }
-    if (!aging) return NextResponse.json({ error: "Start bottle aging before adding a tasting." }, { status: 409 });
-    if (aging.completed_at) {
-      return NextResponse.json({ error: "This bottle aging record is complete." }, { status: 409 });
-    }
-
-    const { data: tasting, error: insertError } = await serviceRole
-      .from("batch_aging_tastings")
-      .insert({
-        batch_aging_id: aging.id,
-        batch_id: params.id,
-        user_id: user.id,
-        tasted_at: tastedAt,
-        notes,
-      })
-      .select("id, tasted_at, notes, created_at")
-      .single();
-    if (insertError) {
-      console.error("Could not save bottle aging tasting", insertError);
-      return NextResponse.json({ error: "Could not save tasting notes." }, { status: 500 });
-    }
-    return NextResponse.json({ tasting }, { status: 201 });
-  }
-
   if (
     (record.targetTastingDate !== undefined &&
       typeof record.targetTastingDate !== "string") ||

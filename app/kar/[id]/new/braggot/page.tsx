@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import * as Actions from "../../actions";
 import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
+import PageHeading from "@/app/components/PageHeading";
 import BatchEntryGuide from "@/app/components/BatchEntryGuide";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import YeastFields from "@/app/components/YeastFields";
@@ -91,7 +92,7 @@ useEffect(() => {
 
   return (
     <main className="min-h-screen px-6 py-12 text-white flex justify-center">
-      <div className="bg-black/60 backdrop-blur-md p-8 rounded-xl w-full max-w-3xl border border-white/10">
+      <div className="bg-black/60 backdrop-blur-md p-8 pt-16 rounded-xl w-full max-w-3xl border border-white/10">
 
         {/* MENU BUTTON */}
                 <div className="absolute top-2 sm:top-4 right-4 z-40">
@@ -104,10 +105,7 @@ useEffect(() => {
                 </div>
 
         {/* HEADER */}
-        <h1 className="text-4xl font-bold mb-2 text-center">{t("New Braggot Batch")}</h1>
-        <p className="text-center opacity-80 mb-10">
-          {t("Fill out the details below to start a new braggot batch.")}
-        </p>
+        <PageHeading title={t("New Braggot Batch")} subtitle={t("Fill out the details below to start a new braggot batch.")} />
 
         {recipeError && <p role="alert" className="text-red-300 mb-4">{recipeError}</p>}
         <BatchEntryGuide vesselId={params.id} batchType="Braggot" recipeName={recipe?.name} />

@@ -75,7 +75,7 @@ const backupContentLabels: Record<string, string> = {
   private_messages: "Private messages",
   feedback: "Feedback",
   batch_aging: "Bottle-aging records",
-  batch_aging_tastings: "Bottle-aging tastings",
+  batch_aging_tastings: "Tasting notes",
   taproom_containers: "Taproom kegs and gas cylinders",
   taproom_keg_history: "Taproom keg history",
   profile_avatar: "Profile picture",

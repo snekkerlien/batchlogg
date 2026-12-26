@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import PublicMentionText from "@/app/components/PublicMentionText";
 import { Qty } from "@/app/components/Units";
+import { tastingHref, type DatedTasting } from "@/lib/brewing/tastings";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 type FinishedBatchResult = {
@@ -15,6 +17,9 @@ type FinishedBatchResult = {
   abv: number | string | null;
   volume_l: number | string | null;
   packaged_volume_l: number | string | null;
+  rating: number | null;
+  /** Newest first. */
+  tastings: DatedTasting[];
   recipe_snapshot?: {
     og?: number | string | null;
     fg?: number | string | null;
@@ -82,6 +87,7 @@ export default function RecipeBatchResults({ recipeId }: { recipeId: string }) {
   const [batches, setBatches] = useState<FinishedBatchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [tastingsFailed, setTastingsFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -91,12 +97,15 @@ export default function RecipeBatchResults({ recipeId }: { recipeId: string }) {
         `/api/recipes/${encodeURIComponent(recipeId)}/batch-results`,
         { credentials: "include", cache: "no-store" }
       );
-      const result: { batches?: FinishedBatchResult[]; error?: string } =
+      const result: { batches?: FinishedBatchResult[]; tastingsFailed?: boolean; error?: string } =
         await response.json();
       if (!response.ok) {
         throw new Error(result.error || t("Could not load recipe batch results"));
       }
-      if (active) setBatches(result.batches ?? []);
+      if (active) {
+        setBatches(result.batches ?? []);
+        setTastingsFailed(result.tastingsFailed === true);
+      }
     }
 
     load()
@@ -278,6 +287,9 @@ export default function RecipeBatchResults({ recipeId }: { recipeId: string }) {
               </p>
             )}
           </aside>
+          {tastingsFailed && (
+            <p role="alert" className="text-sm text-amber-200">{t("Could not load tasting notes.")}</p>
+          )}
           <ul className="space-y-3">
             {batches.map((batch) => {
               const volume =
@@ -299,6 +311,15 @@ export default function RecipeBatchResults({ recipeId }: { recipeId: string }) {
                         ? new Date(batch.finished_date).toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB")
                         : t("date unavailable")}
                     </p>
+                    {batch.rating != null && (
+                      <p
+                        role="img"
+                        aria-label={`${t("Rating")}: ${batch.rating} ${t("out of 5")}`}
+                        className="mt-1 text-sm text-amber-300"
+                      >
+                        {"★".repeat(batch.rating)}{"☆".repeat(5 - batch.rating)}
+                      </p>
+                    )}
                     <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:flex sm:flex-wrap sm:gap-x-5">
                       <div>
                         <dt className="text-xs text-white/50">OG</dt>
@@ -326,6 +347,25 @@ export default function RecipeBatchResults({ recipeId }: { recipeId: string }) {
                   >
                     {t("View results")}
                   </Link>
+                  <div className="w-full space-y-3 border-t border-white/10 pt-3">
+                    {batch.tastings.length > 0 && <TastingEntry tasting={batch.tastings[0]} />}
+                    {batch.tastings.length > 1 && (
+                      <details>
+                        <summary className="cursor-pointer text-sm font-semibold text-green-200">
+                          {t("Earlier tasting notes ({count})").replace("{count}", String(batch.tastings.length - 1))}
+                        </summary>
+                        <div className="mt-3 space-y-3">
+                          {batch.tastings.slice(1).map((tasting) => <TastingEntry key={tasting.id} tasting={tasting} />)}
+                        </div>
+                      </details>
+                    )}
+                    <Link
+                      href={tastingHref(batch.id)}
+                      className="inline-block text-sm font-semibold text-green-200 underline underline-offset-4"
+                    >
+                      {t("Add tasting note")}
+                    </Link>
+                  </div>
                 </li>
               );
             })}
@@ -333,6 +373,20 @@ export default function RecipeBatchResults({ recipeId }: { recipeId: string }) {
         </>
       )}
     </section>
+  );
+}
+
+function TastingEntry({ tasting }: { tasting: DatedTasting }) {
+  const { locale } = useTranslation();
+  return (
+    <div className="text-sm">
+      <time dateTime={tasting.tasted_at} className="text-xs font-semibold text-white/55">
+        {new Date(`${tasting.tasted_at}T00:00:00`).toLocaleDateString(locale)}
+      </time>
+      <p className="mt-1 whitespace-pre-wrap break-words text-white/80">
+        <PublicMentionText text={tasting.notes} unitAware />
+      </p>
+    </div>
   );
 }
 

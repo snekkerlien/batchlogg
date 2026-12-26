@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { submitRecipe } from "../submitRecipe";
 import MenuOverlay from "../../MenuOverlay";
 import BackButton from "../../BackButton";
+import PageHeading from "@/app/components/PageHeading";
 import FormField from "@/app/components/FormField";
 import BrewProcessFields from "@/app/components/BrewProcessFields";
 import GravityField, { useRecipeGravity } from "@/app/components/GravityField";
@@ -155,7 +156,7 @@ function removeDryHop(index: number) {
 
   return (
     <main className="min-h-screen px-6 py-12 text-white flex justify-center">
-      <div className="bg-black/60 backdrop-blur-md p-8 rounded-xl w-full max-w-3xl border border-white/10">
+      <div className="bg-black/60 backdrop-blur-md p-8 pt-16 rounded-xl w-full max-w-3xl border border-white/10">
 
         {/* MENU BUTTON */}
         <div className="absolute top-2 sm:top-4 right-4 z-40">
@@ -168,10 +169,7 @@ function removeDryHop(index: number) {
         </div>
 
         {/* HEADER */}
-        <h1 className="text-4xl font-bold mb-2 text-center">{t("New Beer Recipe")}</h1>
-        <p className="text-center opacity-80 mb-10">
-          {t("Fill out the details below to create a new beer recipe.")}
-        </p>
+        <PageHeading title={t("New Beer Recipe")} subtitle={t("Fill out the details below to create a new beer recipe.")} />
 
         {/* ⭐ WARNINGS */}
         {warnings.length > 0 && (

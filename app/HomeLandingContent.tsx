@@ -93,7 +93,7 @@ export default function HomeLandingContent({
       </div>
 
       <section className="relative z-10 w-full max-w-3xl space-y-6 rounded-2xl border border-white/10 bg-black/40 p-8 text-center backdrop-blur-md sm:p-10">
-        <h1 className="text-5xl font-bold">Batchlogg</h1>
+        <h1 className="text-5xl font-bold text-green-300">Batchlogg</h1>
         <p className="mx-auto max-w-2xl text-lg opacity-80">
           <TranslatedText text="Track every brew from recipe to first pour. Manage recipes, monitor fermentation, track inventory and improve every batch over time." />
         </p>

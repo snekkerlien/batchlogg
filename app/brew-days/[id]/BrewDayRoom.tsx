@@ -472,7 +472,7 @@ export default function BrewDayRoom({
               )}
               {live ? t("Live now") : upcoming ? t("Upcoming Brew Day") : t("Brew Day complete")}
             </p>
-            <h1 className="break-words text-2xl font-black leading-tight text-white sm:text-4xl">{event.title}</h1>
+            <h1 className="break-words text-2xl font-black leading-tight text-green-300 sm:text-4xl">{event.title}</h1>
             <p className="mt-2 text-sm text-white/65">
               🍺 {recipeName}
               {event.batch_name && <> · {t("Linked batch")}: {event.batch_name}</>}

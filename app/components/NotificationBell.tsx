@@ -17,6 +17,7 @@ import NotificationRow, {
   notificationDate,
 } from "@/app/components/NotificationRow";
 import { showNavigationProgress } from "@/app/components/NavigationProgress";
+import { tastingHref } from "@/lib/brewing/tastings";
 import { forumTopicHref } from "@/lib/community/forumDraft";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { translateBatchError, translateCommunityError } from "@/lib/i18n/apiErrors";
@@ -431,7 +432,9 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
       router.push(forumTopicHref(notification.topic_id));
     } else if (notification.kind === "batch_reminder") {
       router.push(
-        notification.kar_id
+        notification.tasting
+          ? tastingHref(notification.batch_id)
+          : notification.kar_id
           ? `/kar/${notification.kar_id}#batch-reminders-content`
           : `/batch-history?batchId=${encodeURIComponent(notification.batch_id)}`
       );

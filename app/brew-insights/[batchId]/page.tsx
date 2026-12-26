@@ -7,6 +7,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
 import PageHeading from "@/app/components/PageHeading";
+import BatchTastings from "@/app/components/BatchTastings";
 import BottleAging from "./BottleAging";
 import PrintLink from "@/app/components/PrintLink";
 import ReplayLink from "@/app/components/ReplayLink";
@@ -40,7 +41,6 @@ type BatchInsight = Omit<Partial<BatchRecipeDetails>, "type"> & {
   carbonation_method: string | null;
   target_carbonation_volumes: number | string | null;
   priming_sugar_g: number | string | null;
-  tasting_notes: string | null;
   finished_notes: string | null;
   recipe_id: string | null;
   recipe_snapshot: Record<string, unknown> | null;
@@ -646,17 +646,16 @@ export default function BatchInsightsPage() {
               </dl>
             </section>
 
+            <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
+              <BatchTastings batchId={batch.id} />
+            </div>
+
             <BottleAging batchId={batch.id} />
 
-            {(batch.finished_notes || batch.tasting_notes) && (
-              <section className="mt-6 grid gap-3 sm:grid-cols-2">
-                {batch.finished_notes && (
-                  <NoteCard title="Finishing notes" note={batch.finished_notes} />
-                )}
-                {batch.tasting_notes && (
-                  <NoteCard title="Tasting notes" note={batch.tasting_notes} />
-                )}
-              </section>
+            {batch.finished_notes && (
+              <div className="mt-6">
+                <NoteCard title="Finishing notes" note={batch.finished_notes} />
+              </div>
             )}
 
             <section

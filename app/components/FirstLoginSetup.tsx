@@ -197,7 +197,7 @@ export default function FirstLoginSetup() {
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-green-300">
               {t("Welcome to Batchlogg")}
             </p>
-            <h1 id="first-login-title" className="mt-3 text-3xl font-bold">
+            <h1 id="first-login-title" className="mt-3 text-3xl font-bold text-green-300">
               {t("Welcome, {username}!").replace("{username}", username)}
             </h1>
             <p className="mt-3 max-w-2xl leading-7 text-white/70">
@@ -298,7 +298,7 @@ export default function FirstLoginSetup() {
             <p className="text-sm font-semibold uppercase tracking-[0.18em] text-green-300">
               {t("A few quick choices")}
             </p>
-            <h1 id="first-login-title" className="mt-2 text-2xl font-bold">
+            <h1 id="first-login-title" className="mt-2 text-2xl font-bold text-green-300">
               {t("Set up your profile")}
             </h1>
             <p className="mt-2 text-sm text-white/65">

@@ -86,6 +86,11 @@ const steps: Step[] = [
   },
 ];
 
+const PLAN_NOTES = {
+  Premium: { mark: "*", text: "Part of the Premium experience" },
+  Pro: { mark: "**", text: "Part of the Pro experience" },
+} as const;
+
 const actionClass =
   "flex min-h-11 items-center justify-center rounded-lg bg-green-700 px-5 py-2 text-sm font-semibold text-white transition hover:bg-green-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-300";
 
@@ -193,10 +198,9 @@ export default function HomeWorkflow({ signupSource }: { signupSource?: "visit_c
                   {t(point.text)}
                   {point.plan && (
                     <>
-                      {" "}
-                      <span className="inline-block whitespace-nowrap rounded border border-amber-300/35 px-1.5 text-[11px] font-semibold leading-[1.125rem] text-amber-200">
-                        {t(point.plan)}
-                      </span>
+                      {"\u00a0"}
+                      <span aria-hidden="true" className="font-semibold text-amber-200">{PLAN_NOTES[point.plan].mark}</span>
+                      <span className="sr-only"> ({t(point.plan)})</span>
                     </>
                   )}
                 </span>
@@ -217,6 +221,14 @@ export default function HomeWorkflow({ signupSource }: { signupSource?: "visit_c
               {t("Create a free account")}
             </Link>
           )}
+          {(["Premium", "Pro"] as const)
+            .filter((plan) => active.points.some((point) => point.plan === plan))
+            .map((plan) => (
+              <p key={plan} className="mt-3 text-xs text-white/60">
+                <span aria-hidden="true" className="font-semibold text-amber-200">{PLAN_NOTES[plan].mark}</span>{" "}
+                {t(PLAN_NOTES[plan].text)}
+              </p>
+            ))}
         </div>
       </div>
     </div>

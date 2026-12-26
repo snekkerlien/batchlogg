@@ -26,7 +26,7 @@ export default function InstallGuide() {
           <p className="mt-5 text-xs font-semibold uppercase tracking-[0.2em] text-green-300">
             Batchlogg
           </p>
-          <h1 className="mt-2 text-3xl font-bold sm:text-4xl">
+          <h1 className="mt-2 text-3xl font-bold text-green-300 sm:text-4xl">
             {t("Keep Batchlogg on your home screen")}
           </h1>
           <p className="mx-auto mt-4 max-w-lg text-sm leading-6 text-white/75 sm:text-base">

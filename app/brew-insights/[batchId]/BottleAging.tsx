@@ -14,13 +14,6 @@ type Aging = {
   completed_at: string | null;
 };
 
-type Tasting = {
-  id: string;
-  tasted_at: string;
-  notes: string;
-  created_at: string;
-};
-
 function todayDate() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -40,16 +33,13 @@ function getVisibleError(error: unknown, fallback: string): string {
 }
 
 export default function BottleAging({ batchId }: { batchId: string }) {
-  const { t, language, locale } = useTranslation();
+  const { t, locale } = useTranslation();
   const [aging, setAging] = useState<Aging | null>(null);
-  const [tastings, setTastings] = useState<Tasting[]>([]);
   const [reminderAtSaved, setReminderAtSaved] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showStartForm, setShowStartForm] = useState(false);
   const [targetDate, setTargetDate] = useState("");
   const [remindAt, setRemindAt] = useState("");
-  const [tastedAt, setTastedAt] = useState(todayDate);
-  const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmComplete, setConfirmComplete] = useState(false);
   const [error, setError] = useState("");
@@ -64,14 +54,12 @@ export default function BottleAging({ batchId }: { batchId: string }) {
       .then(async (response) => {
         const result: {
           aging?: Aging | null;
-          tastings?: Tasting[];
           reminder?: { remind_at: string } | null;
           error?: string;
         } = await response.json();
         if (!response.ok) throw new Error(result.error || t("Could not load bottle aging."));
         if (active) {
           setAging(result.aging ?? null);
-          setTastings(result.tastings ?? []);
           setReminderAtSaved(result.reminder?.remind_at ?? null);
         }
       })
@@ -101,7 +89,6 @@ export default function BottleAging({ batchId }: { batchId: string }) {
     });
     const result: {
       aging?: Aging;
-      tasting?: Tasting;
       error?: string;
     } = await response.json();
     if (!response.ok) throw new Error(result.error || t("Could not save bottle aging."));
@@ -123,33 +110,6 @@ export default function BottleAging({ batchId }: { batchId: string }) {
     } catch (saveError) {
       console.error("Could not start bottle aging", saveError);
       setError(getVisibleError(saveError, t("Could not start bottle aging.")));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function addTasting(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      const result = await request("POST", {
-        action: "tasting",
-        tastedAt,
-        notes,
-      });
-      if (result.tasting) {
-        setTastings((current) =>
-          [...current, result.tasting!].sort((a, b) =>
-            b.tasted_at.localeCompare(a.tasted_at)
-          )
-        );
-        setNotes("");
-        setTastedAt(todayDate());
-      }
-    } catch (saveError) {
-      console.error("Could not save bottle aging tasting", saveError);
-      setError(getVisibleError(saveError, t("Could not save tasting notes.")));
     } finally {
       setSaving(false);
     }
@@ -179,7 +139,7 @@ export default function BottleAging({ batchId }: { batchId: string }) {
     <section className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
       <h2 className="text-lg font-semibold text-green-200">{t("Bottle aging")}</h2>
       <p className="mt-1 text-sm text-white/65">
-        {t("Optional: track how this packaged batch develops over time. Add a target tasting date, a reminder, and dated tasting notes.")}
+        {t("Optional: track how this packaged batch develops over time. Add a target tasting date and a reminder.")}
       </p>
 
       {loading ? (
@@ -265,78 +225,24 @@ export default function BottleAging({ batchId }: { batchId: string }) {
               {t("Bottle aging marked complete on")} {new Date(aging.completed_at).toLocaleDateString(locale)}.
             </p>
           ) : (
-            <>
-              <form onSubmit={addTasting} className="mt-5 grid gap-3">
-                <h3 className="font-semibold text-white">{t("Add a tasting")}</h3>
-                <label className="flex flex-col gap-2 text-sm">
-                  {t("Tasting date")}
-                  <DatePickerInput
-                    type="date"
-                    max={todayDate()}
-                    required
-                    value={tastedAt}
-                    onValueChange={setTastedAt}
-                    className="rounded-lg border border-white/20 bg-black/40 p-3 text-white sm:max-w-xs"
-                  />
-                </label>
-                <label className="flex w-full flex-col gap-2 text-sm">
-                  {t("Tasting notes")}
-                  <textarea
-                    required
-                    maxLength={2000}
-                    rows={6}
-                    value={notes}
-                    onChange={(event) => setNotes(event.target.value)}
-                    className="min-h-32 w-full resize-y rounded-lg border border-white/20 bg-black/40 p-3 text-white"
-                    placeholder={t("How has the flavor, aroma, or carbonation changed?")}
-                  />
-                </label>
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="rounded-lg border border-green-500 bg-green-700 px-4 py-3 font-semibold hover:bg-green-600 disabled:opacity-60"
-                  >
-                    {saving ? t("Saving…") : t("Save tasting")}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => setConfirmComplete(true)}
-                    className="rounded-lg border border-white/20 bg-white/5 px-4 py-3 font-semibold hover:bg-white/10 disabled:opacity-60"
-                  >
-                    {t("Mark aging complete")}
-                  </button>
-                </div>
-              </form>
-            </>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setConfirmComplete(true)}
+              className="mt-4 rounded-lg border border-white/20 bg-white/5 px-4 py-3 font-semibold hover:bg-white/10 disabled:opacity-60"
+            >
+              {t("Mark aging complete")}
+            </button>
           )}
 
           {error && <p role="alert" className="mt-3 text-sm text-amber-200">{translateBatchError(error, t)}</p>}
-          <section className="mt-6" aria-label={t("Bottle aging tasting history")}>
-            <h3 className="font-semibold text-white">{t("Tasting history")}</h3>
-            {tastings.length ? (
-              <ol className="mt-3 space-y-3">
-                {tastings.map((tasting) => (
-                  <li key={tasting.id} className="rounded-lg border border-white/10 bg-black/20 p-4">
-                    <time dateTime={tasting.tasted_at} className="text-sm font-semibold text-green-200">
-                      {new Date(`${tasting.tasted_at}T00:00:00`).toLocaleDateString(locale)}
-                    </time>
-                    <p className="mt-2 whitespace-pre-wrap text-sm text-white/80">{tasting.notes}</p>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="mt-2 text-sm text-white/55">{t("No tastings recorded yet.")}</p>
-            )}
-          </section>
         </>
       )}
 
       <ConfirmDialog
         open={confirmComplete}
         title={t("Mark bottle aging complete?")}
-        message={t("This will close the aging record and stop its pending reminder. You will still be able to view the tasting history, but you cannot add more tastings.")}
+        message={t("This will close the aging record and stop its pending reminder. You can still add tasting notes.")}
         confirmLabel={saving ? t("Saving…") : t("Mark complete")}
         onConfirm={completeAging}
         onCancel={() => setConfirmComplete(false)}

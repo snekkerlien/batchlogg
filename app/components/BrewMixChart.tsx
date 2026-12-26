@@ -3,20 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import type { BrewMixEntry } from "@/lib/brewing/brewMix";
+import { BREW_TYPE_TONES, type BrewTypeTone } from "@/lib/brewing/brewTypeColors";
 
-type Tone = { light: string; dark: string; glow: string; icon: string };
-
-const TONES: Record<string, Tone> = {
-  Beer: { light: "#fde68a", dark: "#d97706", glow: "#f59e0b", icon: "🍺" },
-  Mead: { light: "#fcd34d", dark: "#b45309", glow: "#fbbf24", icon: "🍯" },
-  Wine: { light: "#fb7185", dark: "#881337", glow: "#e11d48", icon: "🍷" },
-  Cider: { light: "#bef264", dark: "#4d7c0f", glow: "#84cc16", icon: "🍏" },
-  Braggot: { light: "#fdba74", dark: "#9a3412", glow: "#f97316", icon: "🍻" },
-  "Hard Seltzer": { light: "#67e8f9", dark: "#0e7490", glow: "#06b6d4", icon: "🫧" },
-  Seltzer: { light: "#67e8f9", dark: "#0e7490", glow: "#06b6d4", icon: "🫧" },
-  Other: { light: "#c4b5fd", dark: "#5b21b6", glow: "#8b5cf6", icon: "🧪" },
-};
-const FALLBACK_TONES: Tone[] = [
+const FALLBACK_TONES: BrewTypeTone[] = [
   { light: "#93c5fd", dark: "#1d4ed8", glow: "#3b82f6", icon: "🥂" },
   { light: "#f0abfc", dark: "#86198f", glow: "#d946ef", icon: "🥂" },
   { light: "#5eead4", dark: "#0f766e", glow: "#14b8a6", icon: "🥂" },
@@ -81,7 +70,7 @@ function MixDonut({ mix, title }: { mix: BrewMixEntry[]; title: string }) {
   let fallbackIndex = 0;
   let start = 0;
   const segments = mix.map((entry, index) => {
-    const tone = TONES[entry.type] ?? FALLBACK_TONES[fallbackIndex++ % FALLBACK_TONES.length];
+    const tone = BREW_TYPE_TONES[entry.type] ?? FALLBACK_TONES[fallbackIndex++ % FALLBACK_TONES.length];
     const length = (entry.percent / 100) * CIRCUMFERENCE;
     const midAngle = ((start + length / 2) / CIRCUMFERENCE) * 2 * Math.PI - Math.PI / 2;
     const segment = {

@@ -16,6 +16,7 @@ import { supabaseBrowser } from "@/lib/supabase/supabaseBrowser";
 import { useUnits } from "@/app/components/Units";
 import type { ColdCrashCalendarEntry } from "@/lib/brewing/coldCrash";
 import type { DryHopCalendarEntry } from "@/lib/brewing/dryHopSchedule";
+import { tastingHref } from "@/lib/brewing/tastings";
 import type { PlannedBrewCalendarEntry } from "@/lib/calendar/plannedBrews";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { formatMetricText, formatQuantity } from "@/lib/units";
@@ -37,6 +38,7 @@ type CalendarReminder = {
   remind_at: string;
   batch_name: string;
   kar_id: string | null;
+  tasting: boolean;
 };
 
 type CustomCalendarEvent = {
@@ -232,7 +234,9 @@ export default function CalendarPage() {
       date: reminderDateKey(reminder.remind_at),
       title: reminder.message,
       kind: "reminder" as const,
-      href: reminder.kar_id
+      href: reminder.tasting
+        ? tastingHref(reminder.batch_id)
+        : reminder.kar_id
         ? `/kar/${reminder.kar_id}#batch-reminders-content`
         : `/batch-history?batchId=${encodeURIComponent(reminder.batch_id)}`,
       detail: `${reminder.batch_name} · ${new Date(reminder.remind_at).toLocaleTimeString(locale, {
@@ -486,7 +490,7 @@ export default function CalendarPage() {
             },
             {
               title: t("Open an event"),
-              description: t("Select a batch milestone or reminder to jump to its batch details. Premium members can export the schedule as an .ics file."),
+              description: t("Select a batch milestone or reminder to jump to its batch details. A tasting reminder opens the form for a new tasting note. Premium members can export the schedule as an .ics file."),
             },
           ]}
           illustration="calendar"

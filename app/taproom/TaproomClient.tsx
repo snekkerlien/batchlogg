@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { ebcToHex } from "@/app/components/BeerColorGlass";
+import BackButton from "@/app/components/BackButton";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import FermentationBubbles from "@/app/components/FermentationBubbles";
 import KegGraphic, { DEFAULT_BEER_COLOR } from "@/app/components/KegGraphic";
@@ -27,6 +28,7 @@ import { GLASS_SIZES_L } from "@/lib/taproom/pours";
 import type { TaproomSettings } from "@/lib/taproom/server";
 import KegHistory from "./KegHistory";
 import TapListDialog from "./TapListDialog";
+import TastingDialog from "./TastingDialog";
 
 type Container = {
   id: string;
@@ -213,6 +215,8 @@ export default function TaproomClient() {
   const [pouringId, setPouringId] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [tapListOpen, setTapListOpen] = useState(false);
+  const [tasting, setTasting] = useState<{ batchId: string; beer: string } | null>(null);
+  const closeTasting = useCallback(() => setTasting(null), []);
   const [grossWeight, setGrossWeight] = useState("");
   const requestedBatch = useRef<string | null>(null);
 
@@ -689,6 +693,16 @@ export default function TaproomClient() {
             {t("Pour")} {formatAmount(settings.glassSize)} L
           </button>
         )}
+        {keg.batch_id && keg.status !== "empty" && (
+          <button
+            type="button"
+            onClick={() => setTasting({ batchId: keg.batch_id!, beer: beerName(keg) })}
+            aria-label={t("Add tasting note for {beer}").replace("{beer}", () => beerName(keg))}
+            className={`w-full rounded-lg border border-white/20 bg-white/10 px-2 py-2 text-xs font-semibold hover:bg-white/20 ${BUTTON_LIFT}`}
+          >
+            {t("Add tasting note")}
+          </button>
+        )}
       </motion.div>
     );
   }
@@ -810,6 +824,9 @@ export default function TaproomClient() {
 
   return (
     <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
+      <div className="absolute left-4 top-2 z-40 sm:top-4">
+        <BackButton />
+      </div>
       <div className="absolute right-4 top-2 z-50 sm:top-4">
         <MenuOverlay current="taproom" />
       </div>
@@ -851,9 +868,6 @@ export default function TaproomClient() {
             {t("Tap list")}
           </button>
         )}
-        <a href="/dashboard" className={SECONDARY_BUTTON}>
-          {t("Back to the fermenters")}
-        </a>
         <a href="/batch-history" className={SECONDARY_BUTTON}>
           {t("Review batches")}
         </a>
@@ -1367,6 +1381,8 @@ export default function TaproomClient() {
       {tapListOpen && settings && (
         <TapListDialog settings={settings} onSave={saveSettings} onClose={() => setTapListOpen(false)} />
       )}
+
+      {tasting && <TastingDialog batchId={tasting.batchId} beer={tasting.beer} onClose={closeTasting} />}
 
       {createPortal(
         <div role="status" className="pointer-events-none fixed inset-x-4 bottom-6 z-[70] flex justify-center text-white">

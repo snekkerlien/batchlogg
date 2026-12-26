@@ -172,8 +172,8 @@ export function BatchDevices({ batchId }: { batchId: string }) {
   const [showHidden, setShowHidden] = useState(false);
   const [typeFilter, setTypeFilter] = useState("");
 
-  // Brewers without any devices do not need the section to flash by while it loads.
-  if (!data && !failed) return null;
+  // The section keeps its place while it loads, so the page does not jump.
+  const loading = !data && !failed;
   // Cameras are chosen in the BrewCam section.
   const devices = (data?.devices ?? []).filter((device) => device.source !== "camera");
   const connected = devices.filter((device) => device.batchId === batchId);
@@ -197,12 +197,12 @@ export function BatchDevices({ batchId }: { batchId: string }) {
     <section
       id="connected-devices"
       aria-labelledby="connected-devices-heading"
-      className="mb-5 scroll-mt-6 rounded-xl border border-white/10 bg-white/[0.04] p-5 text-center"
+      className="mb-6 scroll-mt-6 rounded-xl border border-white/10 bg-black/50 p-4 text-center"
     >
       <h3 id="connected-devices-heading" className="text-lg font-semibold text-green-300">
         {t("Devices")}
       </h3>
-      {!data ? (
+      {failed && !data ? (
         <p role="status" className="mt-2 text-sm text-amber-200">{t("Devices could not be loaded.")}</p>
       ) : (
         <>
@@ -232,10 +232,10 @@ export function BatchDevices({ batchId }: { batchId: string }) {
             </ul>
           ) : (
             <p className="mt-2 text-sm leading-5 text-white/60">
-              {devices.length > 0
+              {loading || devices.length > 0
                 ? t("Log readings to this batch automatically.")
                 : t("Devices appear here after their first reading reaches Batchlogg.")}{" "}
-              {devices.length === 0 && (
+              {!loading && devices.length === 0 && (
                 <Link href="/connect/guides" className="font-semibold text-amber-200 underline underline-offset-4">
                   {t("Setup guides")}
                 </Link>
@@ -243,7 +243,7 @@ export function BatchDevices({ batchId }: { batchId: string }) {
             </p>
           )}
 
-          {available.length > 0 && (
+          {(loading || available.length > 0) && (
             <button
               type="button"
               aria-expanded={choosing}
@@ -253,6 +253,9 @@ export function BatchDevices({ batchId }: { batchId: string }) {
             >
               {choosing ? t("Close") : t("Connect a device")}
             </button>
+          )}
+          {choosing && loading && (
+            <p id="available-devices" role="status" className="mt-3 text-sm text-white/60">{t("Loading…")}</p>
           )}
           {choosing && available.length > 0 && (
             <div id="available-devices" className="mt-3">

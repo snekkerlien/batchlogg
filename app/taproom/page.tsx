@@ -22,7 +22,7 @@ export default async function TaproomPage() {
   await requireVisibleFeature("taproom");
 
   return (
-    <main className="min-h-screen px-6 py-12 text-white">
+    <main className="min-h-screen px-4 py-12 text-white sm:px-6">
       <TaproomClient />
       <SiteGuide page="taproom" />
     </main>

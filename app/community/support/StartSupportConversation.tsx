@@ -74,7 +74,7 @@ export default function StartSupportConversation() {
   return (
     <PageLoading as="main" active={!error} className="flex min-h-screen items-center justify-center px-6 text-white">
       <div className="w-full max-w-lg rounded-xl border border-white/10 bg-black/60 p-6 text-center">
-        <h1 className="text-xl font-semibold text-green-200">
+        <h1 className="text-xl font-semibold text-green-300">
           {t("Starting support conversation…")}
         </h1>
         {error && (

@@ -45,7 +45,7 @@ export default async function FeatureRolloutPage() {
           <BackButton />
         </div>
 
-        <h1 className="text-3xl font-bold mb-2">Feature Rollout</h1>
+        <h1 className="text-3xl font-bold mb-2 text-green-300">Feature Rollout</h1>
         <p className="text-white/60 mb-8">
           Control when these features are released to other users. Developers can access
           them for testing while they are disabled.
