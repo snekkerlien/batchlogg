@@ -124,16 +124,19 @@ export default function PrintPage({ params, searchParams }: {
   const paper = content && (
     <>
       <header>
-        <BatchloggMark className="mark" />
+        {showCode && link && <QRCodeSVG value={link} size={64} level="L" bgColor="#FFFFFF" />}
         <div className="title">
           <p className="muted">{sheetName}</p>
           <h1>{name}</h1>
           <p>{[type && t(type), style].filter(Boolean).join(" · ")}</p>
         </div>
-        {showCode && link && <QRCodeSVG value={link} size={64} level="L" bgColor="#FFFFFF" />}
+        <div className="brand">
+          <BatchloggMark className="mark" />
+          <span>Batchlogg</span>
+        </div>
       </header>
       {content}
-      <footer>Batchlogg · {t("Printed {date}").replace("{date}", dateText(Date.now()))}</footer>
+      <footer>{t("As of {date}").replace("{date}", dateText(Date.now(), "long"))}</footer>
     </>
   );
 

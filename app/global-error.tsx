@@ -2,6 +2,9 @@
 
 import "./globals.css";
 import { useEffect } from "react";
+import BugReport from "@/app/components/BugReport";
+
+const inEnglish = (text: string) => text;
 
 // Replaces the whole site when its frame fails, so nothing from it (language, menu) can be used here.
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
@@ -25,6 +28,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
           >
             Try again
           </button>
+          <div><BugReport kind="site-crash" error={error} t={inEnglish} /></div>
         </main>
       </body>
     </html>

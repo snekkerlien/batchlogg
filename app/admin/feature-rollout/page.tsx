@@ -3,6 +3,7 @@ import { getMembershipRole } from "@/lib/auth/permissions";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
+import SiteName from "@/app/components/SiteName";
 import FeatureRolloutClient from "./FeatureRolloutClient";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,7 @@ export default async function FeatureRolloutPage() {
           <BackButton />
         </div>
 
+        <SiteName className="mb-2" />
         <h1 className="text-3xl font-bold mb-2 text-green-300">Feature Rollout</h1>
         <p className="text-white/60 mb-8">
           Control when these features are released to other users. Developers can access

@@ -245,7 +245,8 @@ export default function NotificationBell({ onOpen }: { onOpen: () => void }) {
     }
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
-    const refreshInterval = window.setInterval(refreshWhenVisible, 60_000);
+    // Five requests each time, on every open page, so it can't be often.
+    const refreshInterval = window.setInterval(refreshWhenVisible, 5 * 60_000);
     return () => {
       active = false;
       window.removeEventListener("focus", refreshWhenVisible);

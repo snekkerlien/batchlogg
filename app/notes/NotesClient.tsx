@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BackButton from "@/app/components/BackButton";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import MenuOverlay from "@/app/components/MenuOverlay";
+import SiteName from "@/app/components/SiteName";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import PublicMentionTextarea from "@/app/components/PublicMentionTextarea";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -290,6 +291,7 @@ export default function NotesClient({ initialNoteId }: { initialNoteId: string |
           <MenuOverlay current="notes" />
         </div>
         <div className="text-center">
+          <SiteName className="mb-2" />
           <h1 className="text-3xl font-bold text-green-300">{t("Personal notes")}</h1>
           <p className="mt-1 text-sm text-white/60">
             {t("A private place for brewing notes, ideas, lists, and reminders.")}

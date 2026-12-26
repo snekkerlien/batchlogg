@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BatchCameras } from "@/app/components/BrewingDevices";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { refreshWhileVisible } from "@/lib/refreshWhileVisible";
 
 type CameraSession = {
   id: string;
@@ -222,7 +223,7 @@ function BrewCamFeed({
           await peer.setRemoteDescription(answer as RTCSessionDescriptionInit);
           return;
         }
-        await new Promise((resolve) => window.setTimeout(resolve, 400));
+        await new Promise((resolve) => window.setTimeout(resolve, 1_000));
       }
       if (current()) throw new Error("Timed out waiting for camera");
     } catch (connectionError) {
@@ -285,7 +286,7 @@ function BrewCamFeed({
             ? t("Live video from {cameraName}").replace("{cameraName}", session.cameraName)
             : mode === "relayed"
               ? t("Live video from {cameraName} through an encrypted relay").replace("{cameraName}", session.cameraName)
-              : t("Connecting to the camera…")}
+              : t("Connecting to the camera… This can take up to 20 seconds.")}
         </p>
       )}
       <video
@@ -336,10 +337,10 @@ export default function BrewCamViewer({ batchId, canChoose }: { batchId: string;
       }
     };
     void refresh();
-    const interval = window.setInterval(refresh, 5_000);
+    const stopRefreshing = refreshWhileVisible(refresh, 30_000);
     return () => {
       active = false;
-      window.clearInterval(interval);
+      stopRefreshing();
     };
   }, [batchId]);
 

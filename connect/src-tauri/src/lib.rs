@@ -833,12 +833,6 @@ async fn brewcam_release_viewer(
 }
 
 #[tauri::command]
-async fn brewcam_heartbeat(state: State<'_, AppState>, session_id: String) -> Result<(), ApiError> {
-    let token = state.token().ok_or(ApiError::SignedOut)?;
-    state.api.heartbeat_brewcam(&token, &session_id).await
-}
-
-#[tauri::command]
 async fn brewcam_picture(
     state: State<'_, AppState>,
     session_id: String,
@@ -1104,7 +1098,6 @@ pub fn run() {
             brewcam_offer,
             brewcam_answer,
             brewcam_release_viewer,
-            brewcam_heartbeat,
             brewcam_picture,
             brewcam_ice_servers,
             brewcam_stop,

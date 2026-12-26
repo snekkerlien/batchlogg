@@ -132,7 +132,7 @@ export default function TapListClient({
   return (
     <main lang={language} className="min-h-screen px-4 py-12 text-white sm:px-6">
       <div className="mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 backdrop-blur-md sm:p-8">
-        <PageHeading title={tapList.name || t("On tap")} />
+        <PageHeading siteName={false} title={tapList.name || t("On tap")} />
 
         {closed ? (
           <p className="mt-10 text-center text-lg text-white/75">{t("This tap list is no longer shared.")}</p>

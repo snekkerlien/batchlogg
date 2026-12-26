@@ -347,11 +347,14 @@ impl ApiClient {
         .await
     }
 
+    /// Lists the viewers, and keeps the camera shared.
     pub async fn brewcam_offer(&self, token: &str, session_id: &str) -> Result<Value, ApiError> {
         let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
         Self::send_brewcam_session_request(
             self.http
-                .get(self.url(&format!("/api/connect/brewcam/sessions/{session_id}")))
+                .get(self.url(&format!(
+                    "/api/connect/brewcam/sessions/{session_id}?keep=1"
+                )))
                 .bearer_auth(token),
         )
         .await
@@ -389,17 +392,6 @@ impl ApiClient {
                 .delete(self.url(&format!(
                     "/api/connect/brewcam/sessions/{session_id}?viewerId={viewer_id}"
                 )))
-                .bearer_auth(token),
-        )
-        .await
-        .map(|_| ())
-    }
-
-    pub async fn heartbeat_brewcam(&self, token: &str, session_id: &str) -> Result<(), ApiError> {
-        let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
-        Self::send_brewcam_session_request(
-            self.http
-                .put(self.url(&format!("/api/connect/brewcam/sessions/{session_id}")))
                 .bearer_auth(token),
         )
         .await

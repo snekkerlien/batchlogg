@@ -235,7 +235,7 @@ test("two viewers have their own connections, and a lost one gives its place bac
   await settle();
   connect(peers[0]);
   viewers = [{ viewerId: "first", offer: null }, { viewerId: "second", offer: {} }];
-  t.mock.timers.tick(1_500);
+  t.mock.timers.tick(15_000);
   await settle();
   assert.equal(peers.length, 2);
   assert.equal(status.textContent, "brewcamViewers brewcamConnected", "a second viewer does not disturb the first");
@@ -247,11 +247,11 @@ test("two viewers have their own connections, and a lost one gives its place bac
   assert.equal(status.textContent, "brewcamViewers brewcamConnected");
 
   // The place was not given back, for example while offline, so it is tried again.
-  t.mock.timers.tick(1_500);
+  t.mock.timers.tick(15_000);
   await settle();
   assert.deepEqual(released, ["first", "first"]);
   viewers = [];
-  t.mock.timers.tick(1_500);
+  t.mock.timers.tick(15_000);
   await settle();
   assert.equal(peers[1].connectionState, "closed");
   assert.equal(status.textContent, "brewcamWaitingViewer");
@@ -266,7 +266,7 @@ test("the viewer is disconnected when the camera is moved off its batch", async 
   await settle();
   assert.equal(batchStatus.textContent, "brewcamOnBatch");
   offer = { viewers: [], batchName: null };
-  t.mock.timers.tick(1_500);
+  t.mock.timers.tick(15_000);
   await settle();
   assert.equal(peers[0].connectionState, "closed");
   assert.equal(batchStatus.textContent, "brewcamNoBatchShared");
@@ -372,7 +372,7 @@ test("pictures stop without a batch and when sharing stops, also while one is be
   assert.equal(finish, undefined);
   await settle();
   batchName = "Batch";
-  t.mock.timers.tick(1_500);
+  t.mock.timers.tick(15_000);
   await settle();
   t.mock.timers.tick(10_000);
   await settle();
@@ -398,38 +398,42 @@ test("a shared network camera stops its bridge", async (t) => {
   assert.ok(calls.some((call) => call.command === "stop_camera_bridge"));
 });
 
-test("a failed offer check and heartbeat preserve the share and the heartbeat retries", async (t) => {
+test("a failed check preserves the share and is tried again sooner", async (t) => {
   let offers = 0;
-  let heartbeats = 0;
   const { calls, status } = await setup(t, (command) => {
     if (command === "brewcam_offer") {
       if (++offers === 1) throw "server";
       return {};
     }
-    if (command === "brewcam_heartbeat" && ++heartbeats === 1) throw "offline";
   });
-  t.mock.timers.tick(15_000);
   await settle();
-  assert.ok(offers > 1);
-  assert.equal(heartbeats, 1);
-  assert.equal(calls.includes("brewcam_stop"), false);
+  assert.equal(offers, 1);
   t.mock.timers.tick(5_000);
   await settle();
-  assert.equal(heartbeats, 2);
+  assert.equal(offers, 2);
+  t.mock.timers.tick(14_000);
+  await settle();
+  assert.equal(offers, 2);
+  t.mock.timers.tick(1_000);
+  await settle();
+  assert.equal(offers, 3);
+  assert.equal(calls.includes("brewcam_stop"), false);
   assert.equal(status.textContent, "brewcamWaitingViewer");
 });
 
-test("an expired session stops sharing and does not retry the heartbeat", async (t) => {
+test("an expired session stops sharing and is not checked again", async (t) => {
+  let offers = 0;
   const { calls, status } = await setup(t, (command) => {
-    if (command === "brewcam_offer") return {};
-    if (command === "brewcam_heartbeat") throw "brewcamUnavailable";
+    if (command === "brewcam_offer" && ++offers > 1) throw "brewcamUnavailable";
   });
+  await settle();
   t.mock.timers.tick(15_000);
   await settle();
   assert.equal(status.textContent, "brewcamShareFailed");
   assert.equal(calls.at(-1), "brewcam_stop");
   t.mock.timers.tick(30_000);
-  assert.equal(calls.filter((command) => command === "brewcam_heartbeat").length, 1);
+  await settle();
+  assert.equal(offers, 2);
 });
 
 test("after a peer fails, another viewer can connect to the same camera share", async (t) => {
@@ -444,7 +448,7 @@ test("after a peer fails, another viewer can connect to the same camera share", 
   assert.equal(peers[0].connectionState, "closed");
   assert.equal(status.textContent, "brewcamDirectFailed");
   offer = { viewers: [{ viewerId: "second", offer: {} }] };
-  t.mock.timers.tick(1_500);
+  t.mock.timers.tick(15_000);
   await settle();
   assert.equal(calls.filter((command) => command === "brewcam_answer").length, 2);
   assert.equal(calls.includes("brewcam_stop"), false);

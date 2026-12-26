@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { refreshWhileVisible } from "@/lib/refreshWhileVisible";
 
 interface MuteDetails {
   ends_at: string | null;
@@ -44,15 +45,7 @@ export default function MuteCountdownBanner() {
 
   useEffect(() => {
     void loadMute();
-    const interval = window.setInterval(loadMute, 60_000);
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") void loadMute();
-    };
-    document.addEventListener("visibilitychange", refreshWhenVisible);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", refreshWhenVisible);
-    };
+    return refreshWhileVisible(loadMute, 60_000);
   }, [loadMute]);
 
   useEffect(() => {

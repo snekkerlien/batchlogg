@@ -48,6 +48,18 @@ async function loadHostSession(
     .maybeSingle();
 }
 
+async function keepShared(
+  serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
+  sessionId: string,
+  connectSessionId: string
+) {
+  return serviceRole
+    .from("brewcam_sessions")
+    .update({ expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString() })
+    .eq("id", sessionId)
+    .eq("connect_session_id", connectSessionId);
+}
+
 // Returns the response to send when the camera can not go on, or "freed" when it can go on without a batch.
 async function verifyBatch(
   serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
@@ -76,7 +88,8 @@ async function verifyBatch(
 }
 
 // Cameras whose batch is chosen in Batchlogg can have several viewers, which are listed. An offer is gone
-// once it has been answered. Connect 0.1.4 and older get their single viewer.
+// once it has been answered. Connect 0.1.4 and older get their single viewer. With ?keep=1 this also keeps
+// the camera shared, so Connect 0.1.8 and newer don't need the PUT request below.
 export async function GET(_request: Request, { params }: RouteContext) {
   if (!UUID_PATTERN.test(params.id)) return json({ error: "Invalid session ID" }, 400);
   const { serviceRole } = supabaseServer();
@@ -96,8 +109,15 @@ export async function GET(_request: Request, { params }: RouteContext) {
   if (!session) return json({ error: "BrewCam session expired" }, 404);
 
   const denied = await verifyBatch(serviceRole, result.auth.userId, session);
+  if (denied && denied !== "freed") return denied;
+  if (new URL(_request.url).searchParams.get("keep") === "1") {
+    const { error: keepError } = await keepShared(serviceRole, params.id, result.auth.sessionId);
+    if (keepError) {
+      console.error("Could not update BrewCam heartbeat", keepError);
+      return json({ error: "Could not keep BrewCam active" }, 503);
+    }
+  }
   if (denied === "freed") return json({ viewers: [], batchName: null });
-  if (denied) return denied;
   if (!session.camera_id) return json({ offer: session.offer, viewerId: session.viewer_id });
 
   const { data: viewers, error: viewersError } = await serviceRole
@@ -220,11 +240,7 @@ export async function PUT(_request: Request, { params }: RouteContext) {
   const denied = await verifyBatch(serviceRole, result.auth.userId, session);
   if (denied && denied !== "freed") return denied;
 
-  const { error } = await serviceRole
-    .from("brewcam_sessions")
-    .update({ expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString() })
-    .eq("id", params.id)
-    .eq("connect_session_id", result.auth.sessionId);
+  const { error } = await keepShared(serviceRole, params.id, result.auth.sessionId);
   if (error) {
     console.error("Could not update BrewCam heartbeat", error);
     return json({ error: "Could not keep BrewCam active" }, 503);

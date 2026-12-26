@@ -22,6 +22,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
         ] },
         "Payments: your plan, subscription status and refund requests. Stripe handles your payment. We do not receive or store your full card number.",
         "Messages to us: feedback, support requests and appeals.",
+        "Bug reports you send from an error page: the error, the page you were on, your last steps on the site (pages you opened, buttons and links you pressed, and whether saving worked, but not what you typed), errors on the site, your browser, window size, language and time zone, what you write, and your account if you are signed in. You can see the report before you send it. When a page fails on our server, we save the error message.",
         "Use of the site:",
         { list: [
           "daily page-view counts by section of the site, and counts of successful sign-ins",
@@ -74,7 +75,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
         "We may also share information when the law requires it, or when it is necessary to protect Batchlogg or its members.",
       ] },
       { title: "7. Cookies and storage in your browser", blocks: [
-        "We use cookies and browser storage to run Batchlogg and remember your choices: keeping you signed in, your language, units and accent color, unsaved drafts, which business account you are using, and that you have opened the dashboard before. During a visit we also remember the broad category for how you found us, in case you create an account.",
+        "We use cookies and browser storage to run Batchlogg and remember your choices: keeping you signed in, your language, units and accent color, unsaved drafts, which business account you are using, that you have opened the dashboard before, and your last steps on the site until you close the tab, in case you send a bug report. During a visit we also remember the broad category for how you found us, in case you create an account.",
         "We do not use advertising or third-party tracking cookies. Stripe may set its own cookies on its payment pages.",
         "Batchlogg does not show third-party advertisements. If that changes, we will update this policy first.",
       ] },
@@ -85,6 +86,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
           "Payment, refund and accounting records: as long as accounting law requires, normally five years after the end of the financial year.",
           "Reports and moderation decisions: two years after the case is closed, or for as long as a ban or mute lasts.",
           "Feedback and support messages: two years after the last message.",
+          "Bug reports: one year. Error messages from our server: 30 days.",
         ] },
         "When you delete your account, we delete your profile, recipes, vessels, batches, inventory, forum posts, and the pictures you uploaded. Some records may be kept where the law requires it, or to handle abuse or a legal claim. A paid subscription is ended when you delete your account.",
       ] },
@@ -123,6 +125,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
         ] },
         "Betalinger: abonnementet ditt, status og refusjonsforespørsler. Stripe tar seg av betalingen. Vi mottar eller lagrer ikke hele kortnummeret ditt.",
         "Meldinger til oss: tilbakemeldinger, henvendelser om hjelp og klager.",
+        "Feilrapporter du sender fra en feilside: feilen, siden du var på, det siste du gjorde på nettstedet (sider du åpnet, knapper og lenker du trykket på, og om lagring fungerte, men ikke det du skrev), feil som oppsto på nettstedet, nettleseren din, vindusstørrelse, språk og tidssone, det du skriver, og kontoen din hvis du er logget inn. Du kan se rapporten før du sender den. Når en side feiler på serveren vår, lagrer vi feilmeldingen.",
         "Bruk av nettstedet:",
         { list: [
           "daglig antall sidevisninger per del av nettstedet, og antall vellykkede innlogginger",
@@ -175,7 +178,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
         "Vi kan også dele opplysninger når loven krever det, eller når det er nødvendig for å beskytte Batchlogg eller medlemmene.",
       ] },
       { title: "7. Informasjonskapsler og lagring i nettleseren", blocks: [
-        "Vi bruker informasjonskapsler og lagring i nettleseren for å drive Batchlogg og huske valgene dine: at du er logget inn, språk, enheter og aksentfarge, utkast du ikke har lagret, hvilken bedriftskonto du bruker, og at du har åpnet dashbordet før. Under et besøk husker vi også den grove kategorien for hvordan du fant oss, i tilfelle du oppretter en konto.",
+        "Vi bruker informasjonskapsler og lagring i nettleseren for å drive Batchlogg og huske valgene dine: at du er logget inn, språk, enheter og aksentfarge, utkast du ikke har lagret, hvilken bedriftskonto du bruker, at du har åpnet dashbordet før, og det siste du gjorde på nettstedet til du lukker fanen, i tilfelle du sender en feilrapport. Under et besøk husker vi også den grove kategorien for hvordan du fant oss, i tilfelle du oppretter en konto.",
         "Vi bruker ikke informasjonskapsler til reklame eller sporing fra tredjeparter. Stripe kan bruke egne informasjonskapsler på betalingssidene sine.",
         "Batchlogg viser ikke annonser fra tredjeparter. Hvis det endrer seg, oppdaterer vi denne erklæringen først.",
       ] },
@@ -186,6 +189,7 @@ export const PRIVACY: Record<"en" | "nb", LegalText> = {
           "Betalings-, refusjons- og regnskapsmateriale: så lenge regnskapsreglene krever, vanligvis fem år etter regnskapsårets slutt.",
           "Rapporter og modereringsavgjørelser: to år etter at saken er avsluttet, eller så lenge en utestengelse eller demping varer.",
           "Tilbakemeldinger og henvendelser om hjelp: to år etter siste melding.",
+          "Feilrapporter: ett år. Feilmeldinger fra serveren vår: 30 dager.",
         ] },
         "Når du sletter kontoen, sletter vi profilen, oppskriftene, karene, batchene, beholdningen, foruminnleggene og bildene du har lastet opp. Noe kan bli oppbevart når loven krever det, eller for å håndtere misbruk eller et rettslig krav. Et betalt abonnement avsluttes når du sletter kontoen.",
       ] },

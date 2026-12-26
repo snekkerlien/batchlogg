@@ -8,7 +8,9 @@
 }
 .print-paper * { color: inherit; }
 .print-paper header { display: flex; align-items: center; gap: 5mm; border-bottom: 1.5pt solid #111; padding-bottom: 3mm; }
-.print-paper .mark { height: 17mm; flex: none; }
+.print-paper .brand { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1mm; font-size: 7pt; font-weight: 700; line-height: 1; letter-spacing: 0.12em; text-transform: uppercase; }
+.print-paper .mark { height: 14mm; }
+@media screen and (max-width: 639px) { .print-paper .brand span { display: none; } }
 .print-paper .title { flex: 1; min-width: 0; }
 .print-paper h1 { font-size: 19pt; font-weight: 700; line-height: 1.15; }
 .print-paper h2 { font-size: 12pt; font-weight: 700; margin: 5mm 0 1.5mm; break-after: avoid; }

@@ -5,6 +5,7 @@ import ConfirmDialog from "@/app/components/ConfirmDialog";
 import {
   ADMIN_MILESTONE_METRICS,
 } from "@/lib/admin/milestones";
+import { refreshWhileVisible } from "@/lib/refreshWhileVisible";
 import type {
   AdminMilestoneMetricKey,
   AdminMilestoneMetricValues,
@@ -43,9 +44,51 @@ async function responseError(response: Response) {
   return typeof result.error === "string" ? result.error : "Could not update milestones";
 }
 
-function formatMetric(value: number, unit: string) {
-  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value)} ${unit}`;
+async function fetchData() {
+  const response = await fetch("/api/admin/milestones", {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!response.ok) throw new Error(await responseError(response));
+  return response.json() as Promise<MilestoneData>;
 }
+
+const formatNumber = (value: number) =>
+  new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
+
+// The litres can be a very long number, so they have a row of their own.
+const BOXES: Record<AdminMilestoneMetricKey, string> = {
+  registered_users: "",
+  active_users_30d: "border-l",
+  total_batches: "col-span-2 border-t md:col-span-1 md:border-l md:border-t-0",
+  current_batch_volume_liters: "col-span-2 border-t md:col-span-3",
+};
+
+/** Always the whole number, in smaller text when it would not fit in its box. */
+function Figure({ value }: { value: number | undefined }) {
+  const text = value === undefined ? "–" : formatNumber(value);
+  return (
+    <div style={{ containerType: "inline-size" }}>
+      <p
+        className="whitespace-nowrap font-bold leading-tight tabular-nums"
+        style={{ fontSize: `min(2.25rem, ${(100 / (text.length * 0.6)).toFixed(2)}cqw)` }}
+      >
+        {text}
+      </p>
+    </div>
+  );
+}
+
+const SHORT_LABELS: Record<AdminMilestoneMetricKey, string> = {
+  registered_users: "Registered users",
+  active_users_30d: "Active in 30 days",
+  total_batches: "Batches logged",
+  current_batch_volume_liters: "Litres brewing now",
+};
+const ORDER = Object.keys(SHORT_LABELS) as AdminMilestoneMetricKey[];
+
+const field = "min-h-11 w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-white";
+const textButton = "min-h-11 px-2 text-sm text-white/70 underline underline-offset-4 transition hover:text-white disabled:opacity-50";
 
 export default function AdminMilestones() {
   const [data, setData] = useState<MilestoneData | null>(null);
@@ -57,23 +100,19 @@ export default function AdminMilestones() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
   const [deleteGoalId, setDeleteGoalId] = useState<string | null>(null);
 
   const loadData = useCallback(async (evaluate = false) => {
-    const fetchData = async () => {
-      const response = await fetch("/api/admin/milestones", {
-        cache: "no-store",
-        credentials: "include",
-      });
-      if (!response.ok) throw new Error(await responseError(response));
-      return response.json() as Promise<MilestoneData>;
-    };
-
     try {
       setError("");
       const initialData = await fetchData();
       setData(initialData);
-      if (evaluate) {
+      // Only asks the server to mark goals when one has been reached.
+      const reached = initialData.goals.some(
+        (goal) => !goal.fulfilled_at && initialData.metrics[goal.metric_key] >= Number(goal.target_value)
+      );
+      if (evaluate && reached) {
         const evaluateResponse = await fetch("/api/admin/milestones/evaluate", {
           method: "POST",
           credentials: "include",
@@ -91,10 +130,7 @@ export default function AdminMilestones() {
 
   useEffect(() => {
     void loadData(true);
-    const intervalId = window.setInterval(() => {
-      void loadData(true);
-    }, 60_000);
-    return () => window.clearInterval(intervalId);
+    return refreshWhileVisible(() => loadData(true), 60_000);
   }, [loadData]);
 
   async function createGoal(event: React.FormEvent<HTMLFormElement>) {
@@ -115,6 +151,7 @@ export default function AdminMilestones() {
       if (!response.ok) throw new Error(await responseError(response));
       setTitle("");
       setTargetValue("");
+      setAdding(false);
       await loadData(true);
     } catch (createError) {
       console.error("Could not create admin milestone", createError);
@@ -167,179 +204,133 @@ export default function AdminMilestones() {
     }
   }
 
+  const unread = (data?.notifications ?? []).filter((notification) => !notification.read_at);
+
   return (
-    <section
-      aria-labelledby="admin-milestones-heading"
-      className="mb-8 rounded-xl border border-amber-300/20 bg-amber-950/15 p-5 sm:p-6"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="admin-milestones-heading" className="text-xl font-bold text-amber-100">
-            Milestones
-          </h2>
-          <p className="mt-1 text-sm text-white/65">
-            Set goals and get an in-app notification when a goal is reached.
-          </p>
-        </div>
-        {Boolean(data?.unreadCount) && (
-          <span className="rounded-full bg-amber-300/15 px-3 py-1 text-sm font-semibold text-amber-100">
-            {data?.unreadCount} new
-          </span>
-        )}
+    <section aria-labelledby="admin-figures-heading" className="mb-10">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 id="admin-figures-heading" className="text-lg font-semibold text-green-300">Key figures</h2>
+        <button type="button" aria-expanded={adding} onClick={() => setAdding((open) => !open)} className={textButton}>
+          {adding ? "Close" : "New goal"}
+        </button>
       </div>
 
-      {error && <p role="alert" className="mt-4 text-sm text-red-200">{error}</p>}
+      {error && <p role="alert" className="mb-3 text-sm text-red-200">{error}</p>}
 
-      {data?.notifications.some((notification) => !notification.read_at) && (
-        <div className="mt-4 rounded-lg border border-amber-300/20 bg-black/20 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold text-amber-100">Goal notifications</h3>
-            <button
-              type="button"
-              onClick={() => void markNotificationsRead(
-                data.notifications.filter((notification) => !notification.read_at).map((notification) => notification.id)
-              )}
-              disabled={busy}
-              className="text-xs font-semibold text-amber-100 underline disabled:opacity-50"
-            >
-              Mark all read
-            </button>
-          </div>
-          <ul className="mt-2 space-y-2">
-            {data.notifications.filter((notification) => !notification.read_at).map((notification) => (
-              <li key={notification.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span>
-                  Goal reached: <strong>{notification.goal_title}</strong>
-                  {" "}({formatMetric(
-                    Number(notification.fulfilled_value),
-                    ADMIN_MILESTONE_METRICS.find((metric) => metric.key === notification.metric_key)?.unit ?? ""
-                  )})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void markNotificationsRead([notification.id])}
-                  disabled={busy}
-                  className="text-xs text-white/70 underline disabled:opacity-50"
-                >
-                  Mark read
-                </button>
-              </li>
-            ))}
-          </ul>
+      {unread.length > 0 && (
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-green-400/30 bg-green-500/10 px-4 py-2">
+          <p className="py-1 text-sm">
+            Goal reached: <strong>{unread.map((notification) => notification.goal_title).join(", ")}</strong>. Cheers!
+          </p>
+          <button
+            type="button"
+            onClick={() => void markNotificationsRead(unread.map((notification) => notification.id))}
+            disabled={busy}
+            className={textButton}
+          >
+            Got it
+          </button>
         </div>
       )}
 
-      <form onSubmit={createGoal} className="mt-5 grid gap-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_8rem_auto]">
-        <label className="text-sm text-white/75">
-          <span className="mb-1 block">Milestone name</span>
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            maxLength={120}
-            required
-            placeholder="100 active users"
-            className="w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-white"
-          />
-        </label>
-        <label className="text-sm text-white/75">
-          <span className="mb-1 block">Measure</span>
-          <select
-            value={metricKey}
-            onChange={(event) => {
-              const nextMetricKey = event.target.value;
-              if (ADMIN_MILESTONE_METRICS.some((metric) => metric.key === nextMetricKey)) {
-                setMetricKey(nextMetricKey as AdminMilestoneMetricKey);
-              }
-            }}
-            className="w-full rounded-lg border border-white/15 bg-zinc-900 px-3 py-2 text-white"
+      {adding && (
+        <form onSubmit={createGoal} className="mb-4 grid gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-white/75 sm:grid-cols-[1fr_1fr_7rem_auto]">
+          <label>
+            <span className="mb-1 block">Name</span>
+            <input
+              autoFocus
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={120}
+              required
+              placeholder="100 active users"
+              className={field}
+            />
+          </label>
+          <label>
+            <span className="mb-1 block">Figure</span>
+            <select
+              value={metricKey}
+              onChange={(event) => setMetricKey(event.target.value as AdminMilestoneMetricKey)}
+              className={field}
+            >
+              {ORDER.map((key) => <option key={key} value={key} className="bg-zinc-900">{SHORT_LABELS[key]}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="mb-1 block">Target</span>
+            <input
+              type="number"
+              min="0.1"
+              step="any"
+              value={targetValue}
+              onChange={(event) => setTargetValue(event.target.value)}
+              required
+              className={field}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy || !title.trim() || !targetValue}
+            className="min-h-11 self-end rounded-lg border border-green-500/60 bg-green-700 px-5 py-2 font-semibold text-white transition hover:bg-green-600 disabled:opacity-50"
           >
-            {ADMIN_MILESTONE_METRICS.map((metric) => (
-              <option key={metric.key} value={metric.key}>{metric.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm text-white/75">
-          <span className="mb-1 block">Target</span>
-          <input
-            type="number"
-            min="0.1"
-            step="any"
-            value={targetValue}
-            onChange={(event) => setTargetValue(event.target.value)}
-            required
-            className="w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-white"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !title.trim() || !targetValue}
-          className="self-end rounded-lg border border-amber-300/20 bg-amber-700/70 px-4 py-2 font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
-        >
-          Add goal
-        </button>
-      </form>
-
-      {loading ? (
-        <p role="status" className="mt-5 text-sm text-white/60">Loading milestones…</p>
-      ) : (
-        <ul className="mt-5 grid gap-3 md:grid-cols-2">
-          {(data?.goals ?? []).map((goal) => {
-            const metric = ADMIN_MILESTONE_METRICS.find((item) => item.key === goal.metric_key);
-            if (!metric || !data) return null;
-            const current = data.metrics[goal.metric_key];
-            const target = Number(goal.target_value);
-            const progress = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0;
-            return (
-              <li key={goal.id} className="rounded-lg border border-white/10 bg-black/25 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold text-white">{goal.title}</h3>
-                    <p className="mt-1 text-xs text-white/55">{metric.label}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteGoalId(goal.id)}
-                    disabled={busy}
-                    aria-label={`Delete ${goal.title}`}
-                    className="text-xs text-red-200/80 underline disabled:opacity-50"
-                  >
-                    Delete
-                  </button>
-                </div>
-                <div className="mt-3 flex justify-between gap-3 text-sm">
-                  <span className="text-white/75">{formatMetric(current, metric.unit)}</span>
-                  <span className="text-white/55">Target {formatMetric(target, metric.unit)}</span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label={`${goal.title} progress`}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                  className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"
-                >
-                  <div
-                    className={`h-full rounded-full ${goal.fulfilled_at ? "bg-green-400" : "bg-amber-300"}`}
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-                <p className={`mt-2 text-xs ${goal.fulfilled_at ? "text-green-200" : "text-white/55"}`}>
-                  {goal.fulfilled_at ? "Goal reached" : `${progress}% complete`}
-                </p>
-              </li>
-            );
-          })}
-          {data?.goals.length === 0 && (
-            <li className="text-sm text-white/55">No milestones yet. Add a goal above.</li>
-          )}
-        </ul>
+            Add goal
+          </button>
+        </form>
       )}
+
+      <ul aria-busy={loading} className="grid grid-cols-2 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.07] to-white/[0.02] md:grid-cols-3">
+        {ORDER.map((key) => (
+          <li
+            key={key}
+            className={`min-w-0 border-white/10 p-4 sm:p-5 ${BOXES[key]}`}
+          >
+            <Figure value={data?.metrics[key]} />
+            <p className="mt-1 text-sm text-white/60">{SHORT_LABELS[key]}</p>
+            {data?.goals.filter((goal) => goal.metric_key === key).map((goal) => {
+              const target = Number(goal.target_value);
+              const progress = goal.fulfilled_at
+                ? 100
+                : target > 0 ? Math.min(100, Math.round((data.metrics[key] / target) * 100)) : 0;
+              return (
+                <div key={goal.id} className="group mt-4">
+                  <div className="flex items-center justify-between gap-2 text-xs text-white/60">
+                    <span className="min-w-0 break-words">
+                      {goal.fulfilled_at ? `✓ ${goal.title}` : `Goal: ${goal.title}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteGoalId(goal.id)}
+                      disabled={busy}
+                      aria-label={`Delete the goal ${goal.title}`}
+                      title="Delete goal"
+                      className="-my-2 -mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base text-white/35 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label={`${goal.title} progress`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progress}
+                    className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10"
+                  >
+                    <div className="h-full rounded-full bg-green-300 transition-[width] duration-700" style={{ width: `${progress}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </li>
+        ))}
+      </ul>
 
       <ConfirmDialog
         open={Boolean(deleteGoalId)}
-        title="Delete milestone?"
-        message="This also removes its related notification history."
-        confirmLabel="Delete milestone"
+        title="Delete goal?"
+        message="Its notifications are deleted too."
+        confirmLabel="Delete goal"
         onConfirm={deleteGoal}
         onCancel={() => setDeleteGoalId(null)}
       />

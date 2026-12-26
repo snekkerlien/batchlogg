@@ -2,6 +2,7 @@ import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import Link from "next/link";
 import BackButton from "@/app/components/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
+import SiteName from "@/app/components/SiteName";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import DeleteRoadmapEntryButton from "./DeleteRoadmapEntryButton";
 import ClearCompletedButton from "./ClearCompletedButton";
@@ -71,6 +72,7 @@ export default async function RoadmapPage({
   return (
     <main className="relative mx-auto mb-8 mt-12 w-[calc(100%-2rem)] max-w-7xl rounded-xl border border-white/10 bg-black/60 p-4 pt-16 text-white backdrop-blur-md sm:mb-12 sm:w-[calc(100%-3rem)] sm:p-6 sm:pt-16">
       <header className="mb-8">
+        <SiteName className="mb-2 text-center" />
         <h1 className="text-center text-3xl font-bold text-green-300">Roadmap</h1>
         <div className="absolute left-4 top-3 z-40">
           <BackButton href={returnTo} />

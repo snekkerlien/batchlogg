@@ -90,7 +90,7 @@ export default async function BreweryProductPage({
         <div className="absolute left-4 top-3 z-40"><BackButton /></div>
         {product.image_url && <img src={product.image_url} alt="" className="mb-6 max-h-96 w-full rounded-xl bg-black/20 object-contain" />}
         <p className={`text-sm uppercase tracking-widest text-green-300${isBeerKitProductCategory(product.category) ? " text-center" : ""}`}>{categoryLabel ? <TranslatedText text={categoryLabel} /> : product.category.replace(/-/g, " ")}</p>
-        <PageHeading title={product.name} subtitle={brewery.name} />
+        <PageHeading siteName={false} title={product.name} subtitle={brewery.name} />
         {averageRating !== null && (
           <div
             className="mt-2 text-center text-sm text-amber-200"

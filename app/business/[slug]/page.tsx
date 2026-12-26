@@ -103,6 +103,7 @@ export default async function BreweryPublicPage({
         <div className="mb-8">
           {brewery.logo_url && <img src={brewery.logo_url} alt="" className="mx-auto mb-5 h-28 max-w-full rounded-xl object-contain" />}
           <PageHeading
+            siteName={false}
             title={brewery.name}
             subtitle={<>{brewery.business_type === "other" && brewery.business_type_other
               ? brewery.business_type_other

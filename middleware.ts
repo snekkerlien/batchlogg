@@ -28,6 +28,8 @@ export async function middleware(request: NextRequest) {
   if ((!isWrite && !isPageRequest) || isStaticAsset) {
     return NextResponse.next();
   }
+  // Visitors and Batchlogg Connect have no sign-in cookie, so there is no account to check.
+  if (!request.cookies.getAll().some(({ name }) => name.startsWith("sb-"))) return NextResponse.next();
 
   const communityWrite =
     isWrite &&
@@ -148,5 +150,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/:path*"],
+  // Each run costs computing time on Vercel, so files are left out here and not only in the code above.
+  matcher: ["/((?!_next/|[^/]+\\.[^/]+$).*)"],
 };

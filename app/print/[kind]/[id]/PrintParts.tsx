@@ -9,12 +9,12 @@ export type Numbers = [label: string, value: ReactNode][];
 
 export function useDateText() {
   const { language } = useTranslation();
-  return (value: string | number | null | undefined) => {
+  return (value: string | number | null | undefined, month: "short" | "long" = "short") => {
     if (!value) return "";
     // A day without a time is the same day everywhere.
     const date = new Date(typeof value === "string" && value.length === 10 ? `${value}T12:00:00` : value);
     return Number.isFinite(date.getTime())
-      ? date.toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month: "short", year: "numeric" })
+      ? date.toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB", { day: "numeric", month, year: "numeric" })
       : "";
   };
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useTranslation } from "@/lib/i18n/useTranslation";
+import { refreshWhileVisible } from "@/lib/refreshWhileVisible";
 
 type ActivityType =
   | "shared_note"
@@ -60,10 +61,10 @@ export default function BatchActivity({ batchId }: { batchId: string }) {
     };
 
     void refresh(true);
-    const intervalId = window.setInterval(() => void refresh(false), 5000);
+    const stopRefreshing = refreshWhileVisible(() => refresh(false), 30_000);
     return () => {
       active = false;
-      window.clearInterval(intervalId);
+      stopRefreshing();
     };
   }, [loadActivities, t]);
 

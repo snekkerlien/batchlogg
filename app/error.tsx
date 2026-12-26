@@ -2,6 +2,7 @@
 
 import { startTransition, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import BugReport from "@/app/components/BugReport";
 import ErrorCard from "@/app/components/ErrorCard";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
@@ -41,6 +42,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
     <ErrorCard
       title={t("Something went wrong.")}
       text={t("This page could not be shown. Your saved batches and recipes are not affected.")}
+      footer={<BugReport kind="crash" error={error} t={t} />}
     >
       <button
         type="button"

@@ -4,8 +4,9 @@ import { isFeatureEnabled } from "@/lib/features/toggles";
 import Link from "next/link";
 import BackButton from "../batch-history/BackButton";
 import MenuOverlay from "@/app/components/MenuOverlay";
-import AdminNotificationBadge from "./AdminNotificationBadge";
+import PageHeading from "@/app/components/PageHeading";
 import AdminMilestones from "./AdminMilestones";
+import AdminTools, { type AdminToolGroup } from "./AdminTools";
 
 type CountQuery = PromiseLike<{
   count: number | null;
@@ -59,6 +60,7 @@ export default async function AdminPage() {
       ]);
   const showBusinessAdmin = businessEnabled && reviewsEnabled;
   let feedbackCount: number | null = null;
+  let bugReportCount: number | null = null;
   let pendingBanAppealCount: number | null = null;
   let pendingCommunityAppealCount: number | null = null;
   let moderationAppealCount: number | null = null;
@@ -67,8 +69,15 @@ export default async function AdminPage() {
   const notificationErrors: string[] = [];
 
   if (hasPermission(role, "manage_users")) {
-    const [feedbackResult, pendingBanAppealsResult, pendingApplicationsResult, openReviewReportsResult] =
+    const [bugReportResult, feedbackResult, pendingBanAppealsResult, pendingApplicationsResult, openReviewReportsResult] =
       await Promise.all([
+        loadNotificationCount(
+          "new bug reports",
+          serviceRole
+            .from("bug_reports")
+            .select("id", { count: "exact", head: true })
+            .is("read_at", null)
+        ),
         loadNotificationCount(
           "unread feedback",
           serviceRole
@@ -99,9 +108,10 @@ export default async function AdminPage() {
             .in("status", ["open", "under_review"])
         ) : Promise.resolve({ count: 0, error: null }),
       ]);
+    bugReportCount = bugReportResult.count;
     feedbackCount = feedbackResult.count;
     pendingBanAppealCount = pendingBanAppealsResult.count;
-    notificationErrors.push(...[feedbackResult, pendingBanAppealsResult, pendingApplicationsResult, openReviewReportsResult]
+    notificationErrors.push(...[bugReportResult, feedbackResult, pendingBanAppealsResult, pendingApplicationsResult, openReviewReportsResult]
       .flatMap((result) => result.error ? [result.error] : []));
     businessWorkCount =
       pendingApplicationsResult.count === null || openReviewReportsResult.count === null
@@ -146,9 +156,62 @@ export default async function AdminPage() {
         : openReportsResult.count + pendingCommunityAppealCount;
   }
 
+  const canManage = hasPermission(role, "manage_users");
+  const canModerate = hasPermission(role, "moderate_community_members");
+  const groups: AdminToolGroup[] = [
+    {
+      title: "People",
+      tools: [
+        canManage && { href: "/admin/users", title: "Users", text: "Accounts and user details", icon: "users" },
+        canManage && { href: "/admin/premium-access", title: "Premium access", text: "Who has Premium, and why", icon: "star" },
+        canManage && showBusinessAdmin && {
+          href: "/admin/breweries", title: "Business accounts", text: "Applications, access and reviews", icon: "shop",
+          count: businessWorkCount,
+        },
+      ],
+    },
+    {
+      title: "Moderation",
+      tools: [
+        hasPermission(role, "review_reports") && {
+          href: "/admin/community-reports", title: "Community reports", text: "Reported content and history", icon: "flag",
+          count: communityWorkCount,
+        },
+        canModerate && {
+          href: "/admin/moderation", title: "Member moderation", text: "Warnings, mutes and appeals", icon: "shield",
+          count: moderationAppealCount,
+        },
+        canManage && { href: "/admin/restrictions", title: "Restrictions", text: "Active mutes and bans", icon: "lock" },
+      ],
+    },
+    {
+      title: "Development",
+      tools: [
+        canManage && {
+          href: "/admin/bug-reports", title: "Bug reports", text: "Sent from the error pages", icon: "bug",
+          count: bugReportCount,
+        },
+        canManage && {
+          href: "/admin/feedback", title: "Feedback", text: "Suggestions, feedback and refunds", icon: "message",
+          count: feedbackCount,
+        },
+        canManage && { href: "/admin/roadmap?returnTo=%2Fadmin", title: "Roadmap", text: "Planned features and fixes", icon: "map" },
+        role === "developer" && { href: "/admin/feature-rollout", title: "Feature rollout", text: "Switch features on and off", icon: "switch" },
+      ],
+    },
+    {
+      title: "Site",
+      tools: [
+        hasPermission(role, "manage_changelog") && { href: "/admin/content", title: "Updates", text: "Changelog and announcements", icon: "megaphone" },
+        hasPermission(role, "view_analytics") && { href: "/admin/analytics", title: "Analytics", text: "Account, brewing and page totals", icon: "chart" },
+        canManage && { href: "/admin/audit-log", title: "Audit log", text: "What staff have done", icon: "list" },
+      ],
+    },
+  ];
+
   return (
-    <main className="min-h-screen px-6 py-12 text-white">
-      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
+    <main className="min-h-screen px-4 py-12 text-white sm:px-6">
+      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
         <div className="absolute top-2 left-4 z-40 sm:top-4">
           <BackButton />
         </div>
@@ -156,331 +219,19 @@ export default async function AdminPage() {
           <MenuOverlay current="admin" />
         </div>
 
-        <header className="mb-10 text-center">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-green-300">
-            Batchlogg
-          </p>
-          <h1 className="mt-3 text-4xl font-bold text-green-300">
-            {role === "moderator" ? "Moderator panel" : "Admin panel"}
-          </h1>
-          <p className="mt-3 text-white/70">
-            {role === "moderator"
-            ? "Review community reports, member actions, and moderation appeals."
-              : "Manage accounts, access, and community reports."}
-          </p>
-        </header>
+        <PageHeading
+          title={role === "moderator" ? "Moderator panel" : "Admin panel"}
+          subtitle={<>Signed in as <span className="text-white/90">{user?.email}</span></>}
+        />
 
         {notificationErrors.length > 0 && (
           <p role="status" className="mb-6 rounded-lg border border-amber-300/20 bg-amber-950/20 p-3 text-center text-sm text-amber-100/80">
-            Some notification counts could not be loaded: {[...new Set(notificationErrors)].join(", ")}.
+            Some counts could not be loaded: {[...new Set(notificationErrors)].join(", ")}.
           </p>
         )}
 
-        {hasPermission(role, "manage_users") && <AdminMilestones />}
-
-        {/* ⭐ Updated grid — no centering hacks */}
-        <section
-          aria-label="Admin tools"
-          className="grid gap-5 md:grid-cols-2"
-        >
-          {hasPermission(role, "manage_users") && (
-            <Link
-              href="/admin/users"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Accounts
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">Manage users</h2>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Review accounts and update user details.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "manage_users") && (
-            <Link
-              href="/admin/premium-access"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Accounts
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">Premium access</h2>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Review Premium accounts and filter by manual, subscription, or role-based access.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "manage_users") && showBusinessAdmin && (
-            <Link
-              href="/admin/breweries"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Business accounts
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">Business accounts</h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  {businessWorkCount !== null && <AdminNotificationBadge count={businessWorkCount} />}
-                  <span aria-hidden="true" className="text-2xl text-green-300 transition group-hover:translate-x-1">→</span>
-                </div>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Review applications, manage complimentary access, and moderate product reviews.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "manage_users") && (
-            <Link
-              href="/admin/audit-log"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Security
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">Audit log</h2>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Review recent administrative actions.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "review_reports") && (
-            <Link
-              href="/admin/community-reports"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Moderation
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">Community reports</h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  {communityWorkCount !== null && <AdminNotificationBadge count={communityWorkCount} />}
-                  <span
-                    aria-hidden="true"
-                    className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                  >
-                    →
-                  </span>
-                </div>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Review member reports, inspect reported content, and track
-                moderation history.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "moderate_community_members") && (
-            <Link
-              href="/admin/moderation"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Moderation
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">Member moderation</h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  {moderationAppealCount !== null && <AdminNotificationBadge count={moderationAppealCount} />}
-                  <span
-                    aria-hidden="true"
-                    className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                  >
-                    →
-                  </span>
-                </div>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Search members, issue warnings or temporary posting mutes, and review appeals.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "manage_users") && (
-            <Link
-              href="/admin/restrictions"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Moderation
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">User restrictions</h2>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Review active mutes and bans, and restore access.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "manage_changelog") && (
-            <Link
-              href="/admin/content"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Site content
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">
-                    Updates & announcements
-                  </h2>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Publish release notes and time-bounded announcements for
-                members.
-              </p>
-            </Link>
-          )}
-
-          {hasPermission(role, "view_analytics") && (
-            <Link
-              href="/admin/analytics"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Statistics
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">
-                    Community analytics
-                  </h2>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                View privacy-preserving account, brewing, and moderation totals.
-              </p>
-            </Link>
-          )}
-
-          {/* ⭐ Feedback */}
-          {hasPermission(role, "manage_users") && (
-            <Link
-              href="/admin/feedback"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Development
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">
-                    Feedback & suggestions
-                  </h2>
-                </div>
-                <div className="flex items-center gap-3">
-                  {feedbackCount !== null && <AdminNotificationBadge count={feedbackCount} />}
-                  <span
-                    aria-hidden="true"
-                    className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                  >
-                    →
-                  </span>
-                </div>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Read feedback, suggestions and bug reports sent in from
-                users.
-              </p>
-            </Link>
-          )}
-
-          {/* ⭐ Roadmap */}
-          {hasPermission(role, "manage_users") && (
-            <Link
-              href="/admin/roadmap?returnTo=%2Fadmin"
-              className="group rounded-xl border border-white/10 bg-white/5 p-6 transition hover:border-green-400/40 hover:bg-white/10"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-wider text-green-300">
-                    Development
-                  </p>
-                  <h2 className="mt-2 text-2xl font-bold">Roadmap</h2>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="text-2xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </div>
-              <p className="mt-4 leading-relaxed text-white/70">
-                Track planned features, improvements, and bug fixes.
-              </p>
-            </Link>
-          )}
-        </section>
-
-        <div className="mt-8 rounded-lg border border-white/10 bg-black/30 px-5 py-4 text-sm text-white/60">
-          Signed in as{" "}
-          <span className="font-medium text-white/80">{user?.email}</span>
-        </div>
+        {canManage && <AdminMilestones />}
+        <AdminTools groups={groups} complete={notificationErrors.length === 0} />
       </div>
     </main>
   );

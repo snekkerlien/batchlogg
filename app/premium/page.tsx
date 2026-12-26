@@ -248,6 +248,7 @@ export default function PremiumPage() {
               {t("Brew more. Keep learning.")}
             </p>
             <PageHeading
+              siteName={false}
               title={t("Make every batch count.")}
               subtitle={t("More room to brew, clearer insights, and better tools for planning what comes next.")}
             />

@@ -20,8 +20,22 @@ export async function loadLanguage(language: SiteLanguage) {
   loaded[language] = (await loaders[language]()).default;
 }
 
+// The texts shown so far in this browser, with their English key. `t` only gets the site's own texts, so
+// this tells them apart from what members have written.
+const shown = new Map<string, MessageKey>();
+
+export function siteText(text: string): MessageKey | undefined {
+  return shown.get(text);
+}
+
 // English is shown until the language has been loaded with loadLanguage.
 export function getMessage(language: SiteLanguage, key: MessageKey) {
+  const message = findMessage(language, key);
+  if (typeof window !== "undefined") shown.set(message, key);
+  return message;
+}
+
+function findMessage(language: SiteLanguage, key: MessageKey) {
   const messages = loaded[language];
   const message = messages?.[key];
   if (message !== undefined) return message;

@@ -5,9 +5,10 @@ export const MAX_CAMERAS = 4;
 const MAX_VIEWERS = 2;
 const NETWORK_CAMERA = "__network_camera__";
 const SAVED_CAMERA = "saved:";
-const OFFER_POLL_MS = 1_500;
-const HEARTBEAT_MS = 15_000;
-const HEARTBEAT_RETRY_MS = 5_000;
+// Asks for new viewers and keeps the camera shared, which ends after a minute without it. Each time is a
+// request to Batchlogg for every shared camera, all day long, so it can't be often.
+const OFFER_POLL_MS = 15_000;
+const OFFER_RETRY_MS = 5_000;
 const FALLBACK_RTC_CONFIGURATION = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 // Relayed video is metered, so it is capped well below the default bitrate.
 const RELAY_MAX_BITRATE = 1_000_000;
@@ -484,10 +485,8 @@ export function createBrewCam({
   }
 
   function clearTimers(slot) {
-    if (slot.pollTimer) clearInterval(slot.pollTimer);
-    if (slot.heartbeatTimer) clearTimeout(slot.heartbeatTimer);
+    if (slot.pollTimer) clearTimeout(slot.pollTimer);
     slot.pollTimer = null;
-    slot.heartbeatTimer = null;
   }
 
   async function stopShare(slot, statusKey = "brewcamNotSharing") {
@@ -944,28 +943,11 @@ export function createBrewCam({
         slot.offerPollFailed = true;
       }
     } finally {
-      if (slot.sessionId === sessionId) slot.polling = false;
-    }
-  }
-
-  function scheduleHeartbeat(slot, sessionId, delay = HEARTBEAT_MS) {
-    slot.heartbeatTimer = setTimeout(async () => {
-      if (slot.sessionId !== sessionId) return;
-      try {
-        await invoke("brewcam_heartbeat", { sessionId });
-      } catch (error) {
-        if (slot.sessionId !== sessionId) return;
-        if (shareEnded(error)) {
-          console.error("BrewCam share is no longer available:", error);
-          await endShare(slot, error);
-          return;
-        }
-        if (delay !== HEARTBEAT_RETRY_MS) console.warn("BrewCam heartbeat interrupted; retrying:", error);
-        scheduleHeartbeat(slot, sessionId, HEARTBEAT_RETRY_MS);
-        return;
+      if (slot.sessionId === sessionId) {
+        slot.polling = false;
+        slot.pollTimer = setTimeout(() => pollOffer(slot), slot.offerPollFailed ? OFFER_RETRY_MS : OFFER_POLL_MS);
       }
-      if (slot.sessionId === sessionId) scheduleHeartbeat(slot, sessionId);
-    }, delay);
+    }
   }
 
   async function startShare(slot) {
@@ -998,8 +980,6 @@ export function createBrewCam({
       stopAutoShare(slot);
       slot.offerPollFailed = false;
       setShareStatus(slot, "brewcamWaitingViewer");
-      slot.pollTimer = setInterval(() => pollOffer(slot), OFFER_POLL_MS);
-      scheduleHeartbeat(slot, sessionId);
       void pollOffer(slot);
     } catch (error) {
       console.error("Could not start BrewCam sharing:", error);
@@ -1030,7 +1010,6 @@ export function createBrewCam({
       viewers: new Map(),
       polling: false,
       pollTimer: null,
-      heartbeatTimer: null,
       pictureTimer: null,
       pictureRun: 0,
       pictureKey: "",

@@ -6,7 +6,13 @@ import PageHeading from "@/app/components/PageHeading";
 import { useAuthContext } from "@/app/providers/AuthProvider";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
-export default function ErrorCard({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+export default function ErrorCard({ title, text, footer, children }: {
+  title: string;
+  text: string;
+  /** Below the buttons. */
+  footer?: ReactNode;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const { user } = useAuthContext();
 
@@ -23,6 +29,7 @@ export default function ErrorCard({ title, text, children }: { title: string; te
             {user ? t("Go to dashboard") : t("Back to homepage")}
           </Link>
         </div>
+        {footer}
       </div>
     </main>
   );

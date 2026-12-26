@@ -1,6 +1,19 @@
+import { readFileSync } from "node:fs";
+
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+
+  // Bug reports say which version they come from.
+  env: {
+    NEXT_PUBLIC_APP_VERSION: version,
+    NEXT_PUBLIC_APP_COMMIT: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 8),
+  },
+
+  // Runs instrumentation.ts, which saves server errors for bug reports.
+  experimental: { instrumentationHook: true },
 
   // Only for `next dev`: keep built pages for an hour, so they open at once the next time. The
   // standard is one minute and five pages, and building one again takes seconds.

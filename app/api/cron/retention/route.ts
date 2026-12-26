@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { deleteOldBugReports } from "@/lib/bugReports/deleteOld";
 import { deleteExpiredRecords } from "@/lib/retention/deleteExpiredRecords";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
@@ -20,7 +21,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const removed = await deleteExpiredRecords(supabaseServer().serviceRole);
+    const { serviceRole } = supabaseServer();
+    const removed = { ...(await deleteExpiredRecords(serviceRole)), ...(await deleteOldBugReports(serviceRole)) };
     console.log("Deleted expired records", removed);
     return NextResponse.json({ removed });
   } catch (error) {

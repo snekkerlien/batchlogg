@@ -33,6 +33,7 @@ import {
   rememberAccentColor,
   rememberedAccentUser,
 } from "../../lib/theme/accentColor";
+import { recordPage, startBugRecorder } from "../../lib/bugReports/recorder";
 import { isDesktopApp } from "../../lib/desktopApp";
 import { loadProfileOf } from "../../lib/auth/ownProfile";
 import { getErrorMessage, saveDownload } from "../../lib/desktopDownloads";
@@ -40,6 +41,9 @@ import {
   getReducedMotionPreference,
   REDUCED_MOTION_EVENT,
 } from "../../lib/accessibility/reducedMotion";
+
+// Before anything else runs, so early errors are part of a bug report too.
+startBugRecorder();
 
 // These open on top of the page now and then, so the page doesn't wait for their code.
 const ChangelogNotice = dynamic(() => import("../components/ChangelogNotice"), { ssr: false });
@@ -140,6 +144,8 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => recordPage(window.location.href), [pathname]);
 
   useEffect(() => {
     if (trackedPathname.current === pathname) return;
