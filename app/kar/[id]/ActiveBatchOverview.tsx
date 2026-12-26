@@ -6,11 +6,12 @@ import { Qty } from "@/app/components/Units";
 import BeerColorGlass from "@/app/components/BeerColorGlass";
 import BitternessMeter from "@/app/components/BitternessMeter";
 import { currentVolume, rackingLoss } from "@/lib/brewing/batchVolume";
+import { readVegetableProcess, VEGETABLES } from "@/lib/recipes/vegetables";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
 type ActiveBatchOverviewProps = {
   batch: Pick<Batch, "startdato" | "volume_l" | "og" | "type" | "status"> &
-    Partial<Pick<Batch, "beer_style" | "ibu" | "ebc" | "secondary_volume_l" | "conditioning_volume_l">> & {
+    Partial<Pick<Batch, "beer_style" | "ibu" | "ebc" | "brew_process" | "secondary_volume_l" | "conditioning_volume_l">> & {
       batchnummer?: string | number;
     };
   secondary?: boolean;
@@ -39,6 +40,8 @@ export default function ActiveBatchOverview({
   const status = batch.status.toLocaleLowerCase();
   const isFinished = ["ferdig", "finished", "avsluttet"].includes(status);
   const isConditioning = status === "conditioning";
+  const isVegetables = batch.type === VEGETABLES;
+  const days = isVegetables ? readVegetableProcess(batch.brew_process).days : null;
   const isSecondary = secondary || ["sekundær", "secondary"].includes(status);
 
   return (
@@ -60,7 +63,10 @@ export default function ActiveBatchOverview({
             </span>
           )}
         </Metric>
-        <Metric label={t("Original gravity")}>{Number(batch.og).toFixed(3)}</Metric>
+        {!isVegetables && <Metric label={t("Original gravity")}>{Number(batch.og).toFixed(3)}</Metric>}
+        {days !== null && !isFinished && (
+          <Metric label={t("Planned finish")}>{new Date(startDate.getTime() + days * 86_400_000).toLocaleDateString("en-US")}</Metric>
+        )}
         {batch.type === "Beer" && batch.beer_style && (
           <Metric label={t("Beer style")}>{batch.beer_style}</Metric>
         )}
@@ -71,7 +77,7 @@ export default function ActiveBatchOverview({
             ? t("Conditioning")
               : isSecondary
                 ? t("Secondary fermentation")
-                : t("Primary fermentation")}
+                : t(isVegetables ? "Fermenting" : "Primary fermentation")}
         </Metric>
         {(batch.type === "Beer" || batch.type === "Braggot") && batch.ibu != null && (
           <Metric label={t("Bitterness")}><BitternessMeter ibu={Number(batch.ibu)} /></Metric>

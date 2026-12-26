@@ -5,10 +5,7 @@ import { supabaseServer } from "../../../../lib/supabase/supabaseServerFinal";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import { writeAdminAuditEvent } from "@/lib/admin/auditLog";
 import { isPlanTier } from "@/lib/auth/plan";
-import BackButton from "@/app/components/BackButton";
 import DatePickerInput from "@/app/components/DatePickerInput";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import UserRestrictionControls from "@/app/components/UserRestrictionControls";
 import DeleteUserButton from "./DeleteUserButton";
 import {
@@ -20,6 +17,8 @@ import {
   normalizeOptionalUrl,
 } from "@/lib/brewery/access";
 import { isFeatureEnabled } from "@/lib/features/toggles";
+import AdminPage, { AdminDenied } from "@/app/admin/AdminPage";
+import * as ui from "@/app/admin/styles";
 
 export const runtime = "nodejs";
 
@@ -37,20 +36,7 @@ export default async function UserAdminPage({
   const role = await getMembershipRole(supabase, user);
   if (!hasPermission(role, "manage_users")) {
     return (
-      <main className="min-h-screen flex items-center justify-center px-6 text-white">
-        <div className="rounded-xl border border-red-500/30 bg-black/60 p-8 text-center backdrop-blur-md">
-          <h1 className="text-2xl font-bold text-red-300">Access denied</h1>
-          <p className="mt-2 text-white/70">
-            This page is only available to administrators.
-          </p>
-          <Link
-            href="/"
-            className="mt-6 inline-block rounded-lg border border-white/20 bg-white/10 px-4 py-2 font-semibold transition hover:bg-white/20"
-          >
-            Go to main site
-          </Link>
-        </div>
-      </main>
+      <AdminDenied>This page is only available to administrators.</AdminDenied>
     );
   }
 
@@ -352,31 +338,20 @@ export default async function UserAdminPage({
     revalidatePath(`/admin/users/${userId}`);
   }
   return (
-    <main className="min-h-screen px-6 py-12 text-white">
-      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
-        <div className="absolute left-4 top-2 z-40 sm:top-4">
-          <BackButton />
-        </div>
-        <div className="absolute right-4 top-2 z-40 sm:top-4">
-          <MenuOverlay current="admin" />
-        </div>
-
-        <PageHeading
-          title="Edit user"
-          subtitle="Update account details and keg management access."
-        />
+    <AdminPage width="max-w-4xl" title="Edit user" subtitle="Update account details and keg management access.">
 
         <section
           aria-label="User details"
-          className="mx-auto max-w-2xl rounded-xl border border-white/10 bg-white/5 p-5 sm:p-6"
+          className="mx-auto max-w-2xl"
         >
-          <form action={updateUser} className="space-y-5">
+          <h2 className={ui.heading}>Account</h2>
+          <form action={updateUser} className={`${ui.panel} space-y-5`}>
             <label className="block">
               <span className="text-sm font-medium text-white/80">Email</span>
               <input
                 name="email"
                 defaultValue={authUser.user?.email ?? ""}
-                className="mt-2 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white outline-none transition focus:border-green-400/50"
+                className={`${ui.field} mt-2`}
               />
             </label>
 
@@ -385,7 +360,7 @@ export default async function UserAdminPage({
               <select
                 name="account_tier"
                 defaultValue={profile?.account_tier ?? "free"}
-                className="mt-2 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white outline-none transition focus:border-green-400/50"
+                className={`${ui.field} mt-2`}
               >
                 <option value="free">Free</option>
                 <option value="premium">Premium (manual grant)</option>
@@ -400,7 +375,7 @@ export default async function UserAdminPage({
               <input
                 name="username"
                 defaultValue={profile?.username ?? ""}
-                className="mt-2 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white outline-none transition focus:border-green-400/50"
+                className={`${ui.field} mt-2`}
               />
             </label>
 
@@ -413,7 +388,7 @@ export default async function UserAdminPage({
               <select
                 name="membership_status"
                 defaultValue={profile?.membership_status ?? "member"}
-                className="mt-2 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white outline-none transition focus:border-green-400/50"
+                className={`${ui.field} mt-2`}
               >
                 {MEMBERSHIP_STATUSES.map((status) => (
                   <option key={status} value={status}>
@@ -428,7 +403,7 @@ export default async function UserAdminPage({
                 type="checkbox"
                 name="can_manage_kegs"
                 defaultChecked={profile?.can_manage_kegs === true}
-                className="h-4 w-4 accent-green-600"
+                className="h-5 w-5 accent-green-600"
               />
               <span className="text-sm text-white/80">Can manage kegs</span>
             </label>
@@ -438,23 +413,23 @@ export default async function UserAdminPage({
                 type="checkbox"
                 name="snus_is_true"
                 defaultChecked={profile?.snus_is_true === true}
-                className="h-4 w-4 accent-green-600"
+                className="h-5 w-5 accent-green-600"
               />
               <span className="text-sm text-white/80">Snus access</span>
             </label>
 
             <button
               type="submit"
-              className="rounded-lg border border-green-400/30 bg-green-500/20 px-4 py-3 font-semibold text-green-200 transition hover:bg-green-500/30"
+              className={ui.primaryButton}
             >
               Save changes
             </button>
           </form>
 
-          {showBusinessAccount && <section className="mt-8 rounded-xl border border-white/10 bg-black/20 p-5">
-            <h2 className="text-lg font-semibold text-green-200">Business account access</h2>
+          {showBusinessAccount && <section className="mt-10">
+            <h2 className={ui.heading}>Business account access</h2>
             {businessAccount ? (
-              <div className="mt-3 space-y-3">
+              <div className={`${ui.panel} space-y-4`}>
                 <div>
                   <p className="font-medium">{businessAccount.name}</p>
                   <p className="text-sm text-white/60">
@@ -464,7 +439,7 @@ export default async function UserAdminPage({
                     {" · "}
                     <span className="capitalize">{businessAccount.status}</span>
                   </p>
-                  <p className="text-sm text-white/50">
+                  <p className="text-sm text-white/60">
                     {businessAccount.stripe_subscription_status
                       ? `Stripe: ${businessAccount.stripe_subscription_status}`
                       : businessAccount.manual_access_granted_at
@@ -472,7 +447,7 @@ export default async function UserAdminPage({
                         : "No free-access grant"}
                   </p>
                   {businessAccount.manual_access_note && (
-                    <p className="text-sm text-white/50">Grant note: {businessAccount.manual_access_note}</p>
+                    <p className="text-sm text-white/60">Grant note: {businessAccount.manual_access_note}</p>
                   )}
                   {showBusinessReviews && <Link
                     href={`/business/${businessAccount.slug}`}
@@ -483,21 +458,21 @@ export default async function UserAdminPage({
                 </div>
                 <form action={updateBusinessGrant} className="space-y-3">
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="block text-xs text-white/60">
+                    <label className="block text-sm text-white/75">
                       Grant note
                       <input
                         name="business_grant_note"
                         maxLength={1000}
                         defaultValue={businessAccount.manual_access_note ?? ""}
-                        className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-sm text-white"
+                        className={`${ui.field} mt-1`}
                       />
                     </label>
-                    <label className="block text-xs text-white/60">
+                    <label className="block text-sm text-white/75">
                       Optional grant expiration
                       <DatePickerInput
                         type="datetime-local"
                         name="business_grant_expires_at"
-                        className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-sm text-white"
+                        className={`${ui.field} mt-1`}
                       />
                     </label>
                   </div>
@@ -506,7 +481,7 @@ export default async function UserAdminPage({
                       name="business_grant_action"
                       value="grant"
                       type="submit"
-                      className="rounded-lg border border-green-400/30 bg-green-700 px-4 py-2 font-semibold text-white hover:bg-green-600"
+                      className={ui.primaryButton}
                     >
                       {businessAccount.manual_access_granted_at ? "Update free access" : "Grant free access"}
                     </button>
@@ -515,19 +490,19 @@ export default async function UserAdminPage({
                         name="business_grant_action"
                         value="revoke"
                         type="submit"
-                        className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 font-semibold hover:bg-white/20"
+                        className={ui.button}
                       >
                         Revoke free access
                       </button>
                     )}
                   </div>
-                  <p className="text-xs text-white/45">
+                  <p className="text-sm text-white/60">
                     Free access approves the page and is managed separately from any Stripe subscription.
                   </p>
                 </form>
               </div>
             ) : (
-              <form action={grantBusinessAccess} className="mt-3 space-y-4">
+              <form action={grantBusinessAccess} className={`${ui.panel} space-y-4`}>
                 <p className="text-sm text-white/60">
                   Create and approve a business page with complimentary access for this user.
                 </p>
@@ -538,7 +513,7 @@ export default async function UserAdminPage({
                     required
                     minLength={2}
                     maxLength={120}
-                    className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                    className={`${ui.field} mt-1`}
                   />
                 </label>
                 <label className="block">
@@ -546,7 +521,7 @@ export default async function UserAdminPage({
                   <select
                     name="business_type"
                     defaultValue="brewery"
-                    className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                    className={`${ui.field} mt-1`}
                   >
                     {BUSINESS_TYPES.map((type) => (
                       <option key={type.value} value={type.value} className="bg-zinc-900">
@@ -560,7 +535,7 @@ export default async function UserAdminPage({
                   <input
                     name="business_type_other"
                     maxLength={100}
-                    className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                    className={`${ui.field} mt-1`}
                     placeholder="e.g. tasting room"
                   />
                 </label>
@@ -570,7 +545,7 @@ export default async function UserAdminPage({
                     name="business_description"
                     maxLength={5000}
                     rows={3}
-                    className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                    className={`${ui.field} mt-1`}
                   />
                 </label>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -579,7 +554,7 @@ export default async function UserAdminPage({
                     <input
                       name="business_location"
                       maxLength={200}
-                      className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                      className={`${ui.field} mt-1`}
                     />
                   </label>
                   <label className="block">
@@ -589,7 +564,7 @@ export default async function UserAdminPage({
                       type="text"
                       inputMode="url"
                       placeholder="homebrew.no"
-                      className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                      className={`${ui.field} mt-1`}
                     />
                   </label>
                   <label className="block">
@@ -597,7 +572,7 @@ export default async function UserAdminPage({
                     <input
                       name="grant_note"
                       maxLength={1000}
-                      className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                      className={`${ui.field} mt-1`}
                     />
                   </label>
                   <label className="block">
@@ -605,13 +580,13 @@ export default async function UserAdminPage({
                     <DatePickerInput
                       name="grant_expires_at"
                       type="datetime-local"
-                      className="mt-1 w-full rounded-lg border border-white/20 bg-black/40 p-3 text-white"
+                      className={`${ui.field} mt-1`}
                     />
                   </label>
                 </div>
                 <button
                   type="submit"
-                  className="rounded-lg border border-green-400/30 bg-green-700 px-4 py-3 font-semibold text-white hover:bg-green-600"
+                  className={ui.primaryButton}
                 >
                   Create page & grant free access
                 </button>
@@ -619,17 +594,16 @@ export default async function UserAdminPage({
             )}
           </section>}
 
-          <DeleteUserButton
-            userId={userId}
-            username={profile?.username ?? authUser.user?.email ?? userId}
-          />
-
           <UserRestrictionControls
             userId={userId}
             restrictions={restrictions ?? []}
           />
+
+          <DeleteUserButton
+            userId={userId}
+            username={profile?.username ?? authUser.user?.email ?? userId}
+          />
         </section>
-      </div>
-    </main>
+      </AdminPage>
   );
 }

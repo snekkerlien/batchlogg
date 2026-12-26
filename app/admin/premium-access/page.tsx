@@ -1,8 +1,4 @@
 import { createClient } from "@supabase/supabase-js";
-import Link from "next/link";
-import BackButton from "@/app/components/BackButton";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import {
   getMembershipRole,
   getPremiumAccessSources,
@@ -12,6 +8,7 @@ import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import PremiumAccessClient, {
   type PremiumAccessUser,
 } from "./PremiumAccessClient";
+import AdminPage, { AdminDenied } from "@/app/admin/AdminPage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,17 +23,7 @@ export default async function PremiumAccessPage() {
 
   if (!hasPermission(role, "manage_users")) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-6 text-white">
-        <div className="rounded-xl border border-red-500/30 bg-black/60 p-8 text-center">
-          <h1 className="text-2xl font-bold text-red-300">Access denied</h1>
-          <p className="mt-2 text-white/70">
-            This page is only available to administrators.
-          </p>
-          <Link href="/" className="mt-6 inline-block underline">
-            Go to main site
-          </Link>
-        </div>
-      </main>
+      <AdminDenied>This page is only available to administrators.</AdminDenied>
     );
   }
 
@@ -112,24 +99,12 @@ export default async function PremiumAccessPage() {
     .sort((a, b) => a.username.localeCompare(b.username));
 
   return (
-    <main className="min-h-screen px-4 py-12 text-white sm:px-6">
-      <div className="relative mx-auto max-w-6xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-8 sm:pt-16">
-        <div className="absolute left-4 top-2 z-40 sm:top-4">
-          <BackButton />
-        </div>
-        <div className="absolute right-4 top-2 z-40 sm:top-4">
-          <MenuOverlay current="admin" />
-        </div>
-        <PageHeading
-          title="Premium access"
-          subtitle="Review every account with active Premium access and see all applicable access sources."
-        />
+    <AdminPage width="max-w-5xl" title="Premium access" subtitle="Review every account with active Premium access and see all applicable access sources.">
         <p className="mb-6 text-center text-sm text-white/60">
           {premiumUsers.length} account{premiumUsers.length === 1 ? "" : "s"} with
           Premium access
         </p>
         <PremiumAccessClient users={premiumUsers} />
-      </div>
-    </main>
+      </AdminPage>
   );
 }

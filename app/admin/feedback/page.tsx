@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
-import BackButton from "@/app/components/BackButton";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import {
   FEEDBACK_PRODUCT_LABELS,
   feedbackPath,
   parseFeedbackProduct,
 } from "@/lib/admin/feedbackFilter";
 import { formatStripeAmount } from "@/lib/billing/formatStripeAmount";
+import AdminPage, { AdminDenied } from "@/app/admin/AdminPage";
+import * as ui from "@/app/admin/styles";
 
 const CATEGORY_LABELS: Record<string, string> = {
   suggestion: "Suggestion",
@@ -41,20 +40,7 @@ export default async function AdminFeedbackPage({
 
   if (!hasPermission(role, "manage_users")) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-6 text-white">
-        <div className="rounded-xl border border-red-500/30 bg-black/60 p-8 text-center backdrop-blur-md">
-          <h1 className="text-2xl font-bold text-red-300">Access denied</h1>
-          <p className="mt-2 text-white/70">
-            This page is only available to administrators.
-          </p>
-          <Link
-            href="/"
-            className="mt-6 inline-block rounded-lg border border-white/20 bg-white/10 px-4 py-2 font-semibold transition hover:bg-white/20"
-          >
-            Go to main site
-          </Link>
-        </div>
-      </main>
+      <AdminDenied>This page is only available to administrators.</AdminDenied>
     );
   }
 
@@ -100,45 +86,25 @@ export default async function AdminFeedbackPage({
   const requestsWithUnsentEmails = new Set((unsentEmails ?? []).map((row) => row.feedback_id));
 
   return (
-    <main className="min-h-screen px-6 py-12 text-white">
-      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
-        <div className="absolute left-4 top-2 z-40 sm:top-4">
-          <BackButton />
-        </div>
-        <div className="absolute right-4 top-2 z-40 sm:top-4">
-          <MenuOverlay current="admin" />
-        </div>
-
-        <PageHeading
-          title="Feedback"
-          subtitle="Suggestions, feedback, bug reports, and refund requests sent in by members."
-        />
-        <div className="mb-6 flex justify-center">
-          <Link
-            href="/admin/roadmap?returnTo=%2Fadmin%2Ffeedback"
-            className="inline-flex min-h-11 items-center rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-green-200 hover:bg-white/10"
-          >
-            Go to roadmap
+    <AdminPage width="max-w-4xl" title="Feedback" subtitle="Suggestions, feedback, bug reports, and refund requests sent in by members.">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Filter feedback by app" className="flex flex-wrap gap-2">
+            {FILTERS.map((filter) => (
+              <Link
+                key={filter.label}
+                href={feedbackPath(filter.product)}
+                prefetch={false}
+                aria-current={filter.product === product ? "page" : undefined}
+                className={ui.pill(filter.product === product)}
+              >
+                {filter.label}
+              </Link>
+            ))}
+          </nav>
+          <Link href="/admin/roadmap?returnTo=%2Fadmin%2Ffeedback" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-green-200 underline-offset-4 hover:underline">
+            Go to roadmap <span aria-hidden="true">›</span>
           </Link>
         </div>
-
-        <nav aria-label="Filter feedback by app" className="mb-6 flex flex-wrap justify-center gap-2">
-          {FILTERS.map((filter) => (
-            <Link
-              key={filter.label}
-              href={feedbackPath(filter.product)}
-              prefetch={false}
-              aria-current={filter.product === product ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-semibold transition ${
-                filter.product === product
-                  ? "border-green-400/50 bg-green-500/20 text-green-200"
-                  : "border-white/15 bg-white/5 text-white/75 hover:bg-white/10"
-              }`}
-            >
-              {filter.label}
-            </Link>
-          ))}
-        </nav>
 
         {markReadError && (
           <p role="alert" className="mb-5 rounded-lg border border-amber-400/30 bg-amber-900/20 p-3 text-sm text-amber-100">
@@ -146,18 +112,18 @@ export default async function AdminFeedbackPage({
           </p>
         )}
         {refundPaymentsError && (
-          <p role="alert" className="mb-5 rounded-lg border border-red-400/30 bg-red-900/20 p-3 text-sm text-red-200">
+          <p role="alert" className={ui.alert}>
             Could not load refund payment details. Do not refund until the payment is verified.
           </p>
         )}
         {unsentEmailsError && (
-          <p role="alert" className="mb-5 rounded-lg border border-red-400/30 bg-red-900/20 p-3 text-sm text-red-200">
+          <p role="alert" className={ui.alert}>
             Could not load refund email delivery status.
           </p>
         )}
 
         {searchParams?.error && (
-          <p role="alert" className="mb-5 rounded-lg border border-red-400/30 bg-red-900/20 p-3 text-sm text-red-200">
+          <p role="alert" className={ui.alert}>
             {searchParams.error === "audit"
               ? "The change was made, but it could not be added to the audit log."
               : searchParams.error === "forbidden"
@@ -177,7 +143,7 @@ export default async function AdminFeedbackPage({
             Could not load feedback: {error.message}
           </p>
         ) : !items || items.length === 0 ? (
-          <p className="text-center text-white/60">
+          <p className={ui.empty}>
             {product ? `No feedback about ${FEEDBACK_PRODUCT_LABELS[product]}.` : "No new feedback."}
           </p>
         ) : (
@@ -187,31 +153,31 @@ export default async function AdminFeedbackPage({
               return (
               <li
                 key={item.id}
-                className="relative rounded-xl border border-white/10 bg-white/5 p-5"
+                className={ui.panel}
               >
                 {/* HEADER */}
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <div className="flex flex-wrap gap-2">
-                    <span className="rounded-full border border-green-400/30 bg-green-500/10 px-3 py-1 font-semibold text-green-300">
+                    <span className={`${ui.badge} ${item.category === "refund_request" ? ui.tones.amber : ui.tones.green}`}>
                       {CATEGORY_LABELS[item.category] ?? item.category}
                     </span>
                     {item.product && (
-                      <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 font-semibold text-white/85">
+                      <span className={`${ui.badge} ${ui.tones.plain}`}>
                         {FEEDBACK_PRODUCT_LABELS[parseFeedbackProduct(item.product) ?? "batchlogg"]}
                       </span>
                     )}
                   </div>
 
-                  <time className="text-white/50">
+                  <time className="text-white/60">
                     {new Date(item.created_at).toLocaleString("en-GB")}
                   </time>
                 </div>
 
                 {/* MESSAGE */}
-                <p className="mt-3 whitespace-pre-wrap">{item.message}</p>
+                <p className="mt-4 whitespace-pre-wrap break-words">{item.message}</p>
 
                 {/* FROM */}
-                <p className="mt-3 text-sm text-white/50">
+                <p className="mt-3 text-sm text-white/60">
                   From{" "}
                   {item.user_id ? (
                     <Link
@@ -280,16 +246,16 @@ export default async function AdminFeedbackPage({
                         id={`refund-status-${item.id}`}
                         name="status"
                         defaultValue={["pending", "approved", "denied"].includes(item.status) ? item.status : "pending"}
-                        className="rounded-lg border border-white/20 bg-zinc-900 px-3 py-2"
+                        className="min-h-11 rounded-lg border border-white/15 bg-black/40 px-3 text-white"
                       >
                         <option value="pending">Pending</option>
                         <option value="approved">Approved</option>
                         <option value="denied">Denied</option>
                       </select>
-                      <button className="rounded-lg border border-green-400/40 bg-green-500/10 px-3 py-2 font-semibold text-green-300 hover:bg-green-500/20">
+                      <button className={ui.greenButton}>
                         Update
                       </button>
-                      <span className="basis-full text-xs text-white/50">
+                      <span className="basis-full text-xs text-white/60">
                         Processing and refund outcomes are updated from Stripe.
                       </span>
                     </form>
@@ -297,7 +263,7 @@ export default async function AdminFeedbackPage({
                   {item.category === "refund_request" && requestsWithUnsentEmails.has(item.id) && (
                     <form action="/api/admin/feedback/refund-email" method="POST">
                       <input type="hidden" name="id" value={item.id} />
-                      <button className="rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 font-semibold text-amber-200">
+                      <button className={ui.amberButton}>
                         Retry unsent status emails
                       </button>
                     </form>
@@ -305,7 +271,7 @@ export default async function AdminFeedbackPage({
                   {item.user_id && (
                     <Link
                       href={`/community/support?feedback_id=${encodeURIComponent(item.id)}`}
-                      className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-semibold text-white/85 hover:bg-white/20"
+                      className={`${ui.button} inline-flex items-center`}
                     >
                       Contact
                     </Link>
@@ -314,7 +280,7 @@ export default async function AdminFeedbackPage({
                     <input type="hidden" name="feedbackId" value={item.id} />
                     {product && <input type="hidden" name="app" value={product} />}
                     <button
-                      className="rounded-lg border border-green-400/40 bg-green-500/10 px-3 py-2 font-semibold text-green-300 hover:bg-green-500/20"
+                      className={ui.greenButton}
                       title="Add this feedback to the roadmap"
                     >
                       Add to roadmap
@@ -324,7 +290,7 @@ export default async function AdminFeedbackPage({
                     <input type="hidden" name="feedbackId" value={item.id} />
                     {product && <input type="hidden" name="app" value={product} />}
                     <button
-                      className="rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 font-semibold text-red-300 hover:bg-red-500/20"
+                      className={ui.dangerButton}
                       title="Delete this feedback"
                     >
                       Delete
@@ -336,7 +302,6 @@ export default async function AdminFeedbackPage({
             })}
           </ul>
         )}
-      </div>
-    </main>
+      </AdminPage>
   );
 }

@@ -82,13 +82,13 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
   const vesselIds = allVessels.map((vessel) => vessel.id);
   let batchByVessel = new Map<
     string,
-    { id: string; status: string; name: string | null }
+    { id: string; status: string; type: string | null; name: string | null }
   >();
 
   if (vesselIds.length > 0) {
     const { data: batches, error: batchesError } = await supabase
       .from("batches")
-      .select("id, aktivt_kar, status, name, startdato")
+      .select("id, aktivt_kar, status, type, name, startdato")
       .in("aktivt_kar", vesselIds)
       .in("status", ["Aktiv", "Sekundær", "secondary", "Conditioning"])
       .order("startdato", { ascending: false });
@@ -103,6 +103,7 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
         batchByVessel.set(batch.aktivt_kar, {
           id: batch.id,
           status: batch.status,
+          type: batch.type,
           name: batch.name,
         });
       }
@@ -212,6 +213,7 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
                 ? "Aktiv"
                 : "Ledig",
         batchName: batch?.name ?? null,
+        batchType: batch?.type ?? null,
         activeBatchId: batch?.id ?? null,
         latestReading: batch
           ? latestReadingByBatch.get(batch.id) ?? null
@@ -240,6 +242,7 @@ export async function loadDashboard(supabase: SupabaseClient, serviceRole: Supab
                 ? "Aktiv"
                 : "Ledig",
         batchName: batch?.name ?? null,
+        batchType: batch?.type ?? null,
         activeBatchId: batch?.id ?? null,
         latestReading: batch
           ? latestReadingByBatch.get(batch.id) ?? null

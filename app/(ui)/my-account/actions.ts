@@ -2,7 +2,8 @@
 
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { deleteUserData } from "@/lib/supabase/deleteUserData";
-import { AVATAR_BUCKET, getOwnAvatarFile } from "@/lib/profile/avatar";
+import { hasPremiumAccess } from "@/lib/auth/plan";
+import { AVATAR_BUCKET, getOwnAvatarFile, isAnimatedPicture } from "@/lib/profile/avatar";
 import { isAccentColor } from "@/lib/theme/accentColor";
 
 export async function saveThemeAccentColor(color: string) {
@@ -35,7 +36,8 @@ export async function saveThemeAccentColor(color: string) {
   }
 }
 
-export async function saveAvatarUrl(newUrl: string) {
+/** Null when nobody is signed in. Animated pictures are for Premium and Pro. */
+export async function saveAvatarUrl(newUrl: string): Promise<{ url: string } | { error: string } | null> {
   const { supabase, serviceRole } = await supabaseServer();
 
   const {
@@ -44,7 +46,15 @@ export async function saveAvatarUrl(newUrl: string) {
 
   if (!user) return null;
 
-  if (!getOwnAvatarFile(newUrl, user.id)) throw new Error("Invalid profile picture");
+  const file = getOwnAvatarFile(newUrl, user.id);
+  if (!file) throw new Error("Invalid profile picture");
+
+  const { data: picture, error: pictureError } = await serviceRole.storage.from(AVATAR_BUCKET).download(file);
+  if (pictureError) throw new Error(`Could not read the profile picture: ${pictureError.message}`);
+  if (isAnimatedPicture(new Uint8Array(await picture.arrayBuffer())) && !(await hasPremiumAccess(serviceRole, user.id))) {
+    await removeAvatarFile(serviceRole, newUrl, user.id);
+    return { error: "Animated profile pictures are part of Premium and Pro." };
+  }
 
   const { data: oldProfile, error: profileError } = await serviceRole
     .from("profiles")
@@ -62,7 +72,7 @@ export async function saveAvatarUrl(newUrl: string) {
   if (oldProfile.avatar_url !== newUrl) {
     await removeAvatarFile(serviceRole, oldProfile.avatar_url, user.id);
   }
-  return newUrl;
+  return { url: newUrl };
 }
 
 /** Only ever removes a picture the user uploaded, whatever address their profile holds. */

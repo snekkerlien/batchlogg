@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import * as ui from "@/app/admin/styles";
 
 interface SponsorLink {
   id: string;
@@ -119,12 +120,12 @@ export function SponsorAnalyticsLinks() {
   return (
     <section
       aria-labelledby="sponsor-links-heading"
-      className="mb-8 rounded-xl border border-white/10 bg-white/5 p-5 sm:p-6"
+      className="mt-10"
     >
-      <h2 id="sponsor-links-heading" className="text-xl font-semibold">
+      <h2 id="sponsor-links-heading" className="text-lg font-semibold text-green-300">
         Sponsor sharing
       </h2>
-      <p className="mt-2 text-sm text-white/70">
+      <p className="mt-1 text-sm text-white/70">
         Create a revocable link to an aggregate overview of public profiles,
         recipes, and discussions. Each link expires after the duration you choose.
       </p>
@@ -135,7 +136,7 @@ export function SponsorAnalyticsLinks() {
           <select
             value={expiresInDays}
             onChange={(event) => setExpiresInDays(Number(event.target.value))}
-            className="mt-1 block rounded-lg border border-white/20 bg-black/60 px-3 py-2 text-white"
+            className={`${ui.field} mt-1 block`}
           >
             {EXPIRY_OPTIONS.map((option) => (
               <option key={option.days} value={option.days}>
@@ -148,7 +149,7 @@ export function SponsorAnalyticsLinks() {
           type="button"
           onClick={createLink}
           disabled={pending}
-          className="rounded-lg border border-green-400/40 bg-green-500/10 px-4 py-2 font-semibold text-green-200 transition hover:bg-green-500/20 disabled:cursor-wait disabled:opacity-50"
+          className={ui.primaryButton}
         >
           {pending ? "Please wait..." : "Generate sponsor link"}
         </button>
@@ -168,11 +169,11 @@ export function SponsorAnalyticsLinks() {
       <div className="mt-6">
         <h3 className="mb-3 text-sm font-semibold text-white/80">Generated links</h3>
         {loading ? (
-          <p className="text-sm text-white/50">Loading links...</p>
+          <p className="text-sm text-white/60">Loading links...</p>
         ) : links.length === 0 ? (
-          <p className="text-sm text-white/50">No sponsor links have been generated.</p>
+          <p className="text-sm text-white/60">No sponsor links have been generated.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className={ui.list}>
             {links.map((link) => {
               const expired = new Date(link.expires_at).getTime() <= now;
               const status = link.revoked_at ? "Revoked" : expired ? "Expired" : "Active";
@@ -180,13 +181,13 @@ export function SponsorAnalyticsLinks() {
               return (
                 <li
                   key={link.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/20 px-3 py-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
                 >
                   <div>
                     <p className="font-medium text-white/80">
                       {status} · expires {new Date(link.expires_at).toLocaleString("en-GB")}
                     </p>
-                    <p className="mt-1 text-xs text-white/45">
+                    <p className="mt-1 text-xs text-white/60">
                       Created {new Date(link.created_at).toLocaleString("en-GB")}
                     </p>
                       {url ? (
@@ -202,7 +203,7 @@ export function SponsorAnalyticsLinks() {
                           <button
                             type="button"
                             onClick={() => copyLink(link.id, url)}
-                            className="rounded border border-white/15 px-2 py-1 text-xs text-white/70 hover:bg-white/10"
+                            className={ui.button}
                           >
                             {copiedLinkId === link.id ? "Copied" : "Copy"}
                           </button>
@@ -218,7 +219,7 @@ export function SponsorAnalyticsLinks() {
                       type="button"
                       disabled={pending}
                       onClick={() => updateLink(link.id, "revoke")}
-                      className="rounded-lg border border-red-400/30 px-3 py-1.5 text-red-200 hover:bg-red-500/10 disabled:opacity-50"
+                      className={ui.dangerButton}
                     >
                       Revoke
                     </button>
@@ -228,7 +229,7 @@ export function SponsorAnalyticsLinks() {
                       type="button"
                       disabled={pending}
                       onClick={() => setLinkToDelete(link.id)}
-                      className="rounded-lg border border-white/20 px-3 py-1.5 text-white/70 hover:bg-white/10 disabled:opacity-50"
+                      className={ui.button}
                     >
                       Delete
                     </button>

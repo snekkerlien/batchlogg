@@ -13,6 +13,8 @@ import {
 import TranslatedText from "@/app/components/TranslatedText";
 import IngredientTotalLines from "@/app/components/IngredientTotalLines";
 import BrewProcessDetails from "@/app/components/BrewProcessDetails";
+import VegetableDetails from "@/app/components/VegetableDetails";
+import { VEGETABLES } from "@/lib/recipes/vegetables";
 import YeastDetails from "@/app/components/YeastDetails";
 
 export type RecipePresentationData = {
@@ -109,7 +111,7 @@ export function RecipeBadges({ recipe }: { recipe: RecipePresentationData }) {
   return (
     <>
       <span className="rounded-full border border-green-300/30 bg-green-300/10 px-3 py-1 text-sm font-medium text-green-200">
-        {otherRecipeStyle || recipe.type}
+        {recipe.type === VEGETABLES ? <TranslatedText text={VEGETABLES} /> : otherRecipeStyle || recipe.type}
       </span>
       {recipe.type === "Beer" && (
         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm text-white/70">
@@ -147,6 +149,7 @@ export default function RecipePresentation({
   const otherRecipeIngredients = recipe.type === "Other"
     ? getOtherRecipeIngredients(recipe.ingredients)
     : [];
+  const methodTitle = recipe.type === VEGETABLES ? "Full process" : "Brewing method";
   const hasSecondaryDetails = Boolean(
     recipe.had_secondary || recipe.secondary_additions?.trim() || recipe.secondary_notes?.trim()
   );
@@ -357,6 +360,10 @@ export default function RecipePresentation({
           </RecipeSection>
         )}
 
+        {recipe.type === VEGETABLES && (
+          <RecipeSection title="Vegetables and salt"><VegetableDetails recipe={recipe} /></RecipeSection>
+        )}
+
         {hasEntries(recipe.steps) && (
           <RecipeSection title="Process">
             <ol className="space-y-3">
@@ -370,7 +377,7 @@ export default function RecipePresentation({
           </RecipeSection>
         )}
 
-        {recipe.full_process && <RecipeSection title="Brewing method"><ExpandableText label="Brewing method"><p className="whitespace-pre-line"><PublicMentionText text={recipe.full_process} unitAware /></p></ExpandableText></RecipeSection>}
+        {recipe.full_process && <RecipeSection title={methodTitle}><ExpandableText label={methodTitle}><p className="whitespace-pre-line"><PublicMentionText text={recipe.full_process} unitAware /></p></ExpandableText></RecipeSection>}
         {recipe.additives && <RecipeSection title="Additives"><p className="whitespace-pre-line"><UnitAwareText text={recipe.additives} /></p></RecipeSection>}
 
         {hasSecondaryDetails && (

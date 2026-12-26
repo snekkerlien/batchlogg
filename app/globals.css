@@ -312,6 +312,29 @@ details[open] > summary .disclosure-arrow {
   animation: brew-day-confetti-fall var(--confetti-duration, 2.4s) ease-in var(--confetti-delay, 0s) forwards;
 }
 
+/* Back to top: a glass that fizzes, and bubbles up the screen on the way. */
+@keyframes back-to-top-fizz {
+  from { transform: translateY(100%); opacity: 0; }
+  25% { opacity: 1; }
+  to { transform: translateY(-4rem); opacity: 0; }
+}
+
+@keyframes back-to-top-arrow {
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes back-to-top-bubble {
+  from { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: translate(var(--drift), -55vh) scale(1); }
+  85% { opacity: 1; }
+  to { transform: translate(0, -115vh) scale(1.15); opacity: 0; }
+}
+
+.back-to-top-fizz { animation: back-to-top-fizz 2.6s ease-in infinite both; }
+.back-to-top-arrow { animation: back-to-top-arrow 1.8s ease-in-out infinite; }
+.back-to-top-bubble { animation: back-to-top-bubble 1s ease-in both; }
+
 @keyframes brew-day-confetti-fall {
   0% {
     transform: translate3d(0, 0, 0) rotate(0deg);

@@ -598,7 +598,12 @@ export default function AccountPage() {
     let url: string | null = null;
     try {
       const uploadedUrl = await uploadAvatarClient(avatarFile);
-      url = uploadedUrl && (await saveAvatarUrl(uploadedUrl));
+      const saved = uploadedUrl ? await saveAvatarUrl(uploadedUrl) : null;
+      if (saved && "error" in saved) {
+        setAvatarError(t(saved.error));
+        return;
+      }
+      url = saved?.url ?? null;
     } catch (error) {
       console.error("Could not save profile picture", error);
     } finally {
@@ -627,6 +632,7 @@ export default function AccountPage() {
 
   )}
 
+  <p className="text-center text-sm text-white/60">{t("JPEG, PNG or WebP up to 5 MB. Animated GIFs are part of Premium and Pro.")}</p>
   {avatarError && <p role="alert" className="text-center text-sm text-red-300">{avatarError}</p>}
 
   {/* Cancel */}

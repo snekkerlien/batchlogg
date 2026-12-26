@@ -2,11 +2,9 @@
 
 import PageLoading from "@/app/components/PageLoading";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import BackButton from "@/app/components/BackButton";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import AdminPage from "@/app/admin/AdminPage";
+import * as ui from "@/app/admin/styles";
 
 interface Report {
   id: string;
@@ -95,22 +93,22 @@ const REPORT_OUTCOMES: {
   {
     status: "under_review",
     label: "Mark under review",
-    className: "border-blue-400/30 bg-blue-900/20 text-blue-100 hover:bg-blue-900/40",
+    className: ui.button,
   },
   {
     status: "action_taken",
     label: "Mark action taken",
-    className: "border-green-400/30 bg-green-900/20 text-green-100 hover:bg-green-900/40",
+    className: ui.primaryButton,
   },
   {
     status: "closed",
     label: "Close report",
-    className: "border-white/20 bg-white/5 text-white/80 hover:bg-white/10",
+    className: ui.button,
   },
   {
     status: "open",
     label: "Reopen report",
-    className: "border-amber-400/30 bg-amber-900/20 text-amber-100 hover:bg-amber-900/40",
+    className: ui.amberButton,
   },
 ];
 
@@ -318,19 +316,8 @@ export function CommunityReportsClient() {
   });
 
   return (
-    <main className="min-h-screen px-2 py-12 text-white sm:px-6">
-      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-3 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
-        <div className="absolute left-4 top-2 z-40 sm:top-4">
-          <BackButton />
-        </div>
-        <div className="absolute right-4 top-2 z-40 sm:top-4">
-          <MenuOverlay current="admin" />
-        </div>
-
-        <PageHeading
-          title="Community reports"
-          subtitle="Review member reports and moderate reported content."
-        />
+    <>
+    <AdminPage width="max-w-4xl" title="Community reports" subtitle="Review member reports and moderate reported content.">
 
         <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="block">
@@ -340,7 +327,7 @@ export function CommunityReportsClient() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search reports"
-              className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+              className={ui.field}
             />
           </label>
           <label className="block">
@@ -348,7 +335,7 @@ export function CommunityReportsClient() {
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
-              className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+              className={ui.field}
             >
               <option value="all">All statuses</option>
               <option value="open">Open</option>
@@ -362,7 +349,7 @@ export function CommunityReportsClient() {
             <select
               value={contentTypeFilter}
               onChange={(event) => setContentTypeFilter(event.target.value)}
-              className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+              className={ui.field}
             >
               <option value="all">All content types</option>
               {[...new Set(reports.map((report) => report.content_type))].sort().map((type) => (
@@ -375,7 +362,7 @@ export function CommunityReportsClient() {
             <select
               value={ageFilter}
               onChange={(event) => setAgeFilter(event.target.value)}
-              className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+              className={ui.field}
             >
               <option value="all">Any age</option>
               <option value="today">Received today</option>
@@ -388,7 +375,7 @@ export function CommunityReportsClient() {
             <select
               value={priorityFilter}
               onChange={(event) => setPriorityFilter(event.target.value)}
-              className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+              className={ui.field}
             >
               <option value="all">All priorities</option>
               <option value="escalated">Escalated</option>
@@ -400,7 +387,7 @@ export function CommunityReportsClient() {
             <select
               value={assignmentFilter}
               onChange={(event) => setAssignmentFilter(event.target.value)}
-              className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+              className={ui.field}
             >
               <option value="all">All assignments</option>
               <option value="unassigned">Unassigned</option>
@@ -413,17 +400,17 @@ export function CommunityReportsClient() {
         {error && (
           <div
             role="alert"
-            className="mb-6 rounded-lg border border-red-500/50 bg-red-700/30 p-4 text-center"
+            className={ui.alert}
           >
             {error}
           </div>
         )}
         {loading ? (
-          <PageLoading as="div" className="rounded-xl border border-white/10 bg-white/5 p-6 text-center text-white/70">
+          <PageLoading as="div" className={ui.empty}>
             Loading reports…
           </PageLoading>
         ) : filteredReports.length === 0 ? (
-          <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-center text-white/60">
+          <div className={ui.empty}>
             No reports match this filter.
           </div>
         ) : (
@@ -437,19 +424,30 @@ export function CommunityReportsClient() {
               return (
               <li
                 key={report.id}
-                className="rounded-xl border border-white/10 bg-white/5 p-5 transition hover:border-green-400/30 hover:bg-white/10"
+                className={ui.panel}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="font-semibold text-green-300">
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <span className={`${ui.badge} capitalize ${ui.tones[report.status === "open" ? "amber" : report.status === "closed" ? "green" : "blue"]}`}>
+                        {report.status.replace("_", " ")}
+                      </span>
+                      {report.totalReportsAgainstUser >= 3 && (
+                        <span className={`${ui.badge} ${ui.tones.amber}`}>Multiple reports</span>
+                      )}
+                      {report.escalated_at && (
+                        <span className={`${ui.badge} ${ui.tones.red}`}>Escalated to admin</span>
+                      )}
+                    </div>
+                    <h2 className="break-words text-lg font-semibold">
                       {report.reporter} reported {report.reported}
+                    </h2>
+                    <p className="mt-1 text-sm text-white/60">
+                      <span className="capitalize">{report.content_type}</span>
+                      {report.category ? ` · ${report.category}` : ""}
+                      {" · "}
+                      <time>{new Date(report.created_at).toLocaleString()}</time>
                     </p>
-                    <p className="mt-1 text-xs uppercase tracking-wide text-white/50">
-                      {report.content_type}{report.category ? ` · ${report.category}` : ""}
-                    </p>
-                    <time className="mt-1 block text-xs text-zinc-400">
-                      {new Date(report.created_at).toLocaleString()}
-                    </time>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {report.assignedToId ? (
                         <>
@@ -461,7 +459,7 @@ export function CommunityReportsClient() {
                               type="button"
                               disabled={savingReportId === report.id}
                               onClick={() => void updateReport(report, { action: "unassign" })}
-                              className="rounded border border-white/15 px-2 py-1 text-xs hover:bg-white/10 disabled:opacity-50"
+                              className={ui.button}
                             >
                               Release
                             </button>
@@ -482,7 +480,7 @@ export function CommunityReportsClient() {
                                 event.target.value = "";
                               }
                             }}
-                            className="rounded border border-white/20 bg-black/50 px-2 py-1 text-white"
+                            className="min-h-11 rounded-lg border border-white/15 bg-black/40 px-3 text-white"
                           >
                             <option value="">Choose moderator</option>
                             {moderators.map((moderator) => (
@@ -493,16 +491,6 @@ export function CommunityReportsClient() {
                           </select>
                         </label>
                       )}
-                      {report.totalReportsAgainstUser >= 3 && (
-                        <span className="rounded-full border border-amber-300/25 bg-amber-300/10 px-2 py-1 text-xs text-amber-100">
-                          Multiple reports
-                        </span>
-                      )}
-                      {report.escalated_at && (
-                        <span className="rounded-full border border-red-300/25 bg-red-300/10 px-2 py-1 text-xs text-red-100">
-                          Escalated to admin
-                        </span>
-                      )}
                     </div>
                   </div>
                   {canDeletePermanently &&
@@ -511,7 +499,7 @@ export function CommunityReportsClient() {
                       type="button"
                       disabled={removingReportId === report.id || updatingReportId === report.id}
                       onClick={() => setReportToRemove(report)}
-                      className="mt-3 rounded-lg border border-red-400/30 bg-red-900/20 px-3 py-2 text-xs font-semibold text-red-200 hover:bg-red-900/40 disabled:cursor-wait disabled:opacity-50"
+                      className={ui.dangerButton}
                     >
                       {removingReportId === report.id ? "Removing…" : "Remove reported content"}
                     </button>
@@ -534,13 +522,13 @@ export function CommunityReportsClient() {
                   </blockquote>
                 )}
                 {report.content_id && (
-                  <p className="mt-2 break-all text-xs text-white/45">
+                  <p className="mt-2 break-all text-xs text-white/55">
                     Reported {report.content_type} ID: {report.content_id}
                   </p>
                 )}
                 {report.attachments.length > 0 && (
                   <div className="mt-4">
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/60">
+                    <h3 className="mb-2 text-sm font-medium text-white/75">
                       Screenshot evidence ({report.attachments.length})
                     </h3>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -561,46 +549,35 @@ export function CommunityReportsClient() {
                         </a>
                       ))}
                     </div>
-                    <p className="mt-1 text-[11px] text-white/40">
+                    <p className="mt-1 text-xs text-white/55">
                       Private links expire after one minute.
                     </p>
                   </div>
                 )}
-                <p
-                  className={`mt-4 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
-                    report.status === "open"
-                      ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
-                      : report.status === "closed"
-                        ? "border-green-400/30 bg-green-400/10 text-green-200"
-                        : "border-blue-400/30 bg-blue-400/10 text-blue-200"
-                    }`}
-                >
-                    {report.status.replace("_", " ")}
-                </p>
                 {report.context_url && (
                     <a
                       href={report.context_url}
                       target="_blank"
                       rel="noreferrer"
-                      className="ml-3 inline-block text-sm text-green-300 underline"
+                      className={`${ui.button} mt-4 inline-flex items-center`}
                     >
                       Open reported content
                     </a>
                 )}
                 {report.moderationActions.length > 0 && (
                   <details className="mt-4 border-t border-white/10 pt-3 text-sm">
-                    <summary className="cursor-pointer font-semibold text-white/75">
+                    <summary className="cursor-pointer py-1 font-semibold text-white/80">
                       Actions on this report ({report.moderationActions.length})
                     </summary>
                     <ul className="mt-2 space-y-2 text-xs text-white/65">
                       {report.moderationActions.map((action) => (
-                        <li key={action.id} className="rounded border border-white/10 p-2">
+                        <li key={action.id} className="rounded-lg border border-white/10 p-3">
                           <p className="font-medium capitalize">{action.action_type}</p>
                           <p className="mt-1">{action.reason}</p>
                           {action.restriction_ends_at && (
                             <p className="mt-1">Restriction ends {new Date(action.restriction_ends_at).toLocaleString()}</p>
                           )}
-                          <p className="mt-1 text-white/45">
+                          <p className="mt-1 text-white/55">
                             {action.actor} · {new Date(action.created_at).toLocaleString()}
                           </p>
                         </li>
@@ -610,7 +587,7 @@ export function CommunityReportsClient() {
                 )}
                 {report.history.length > 0 && (
                     <details className="mt-4 border-t border-white/10 pt-3 text-xs text-white/60">
-                      <summary className="cursor-pointer">Report history ({report.history.length})</summary>
+                      <summary className="cursor-pointer py-1 text-sm font-semibold text-white/80">Report history ({report.history.length})</summary>
                       <ul className="mt-2 space-y-1">
                         {report.history.map((event) => (
                           <li key={event.id}>
@@ -622,7 +599,7 @@ export function CommunityReportsClient() {
                     </details>
                 )}
                 <details className="mt-4 border-t border-white/10 pt-3 text-sm">
-                  <summary className="cursor-pointer font-semibold text-white/75">
+                  <summary className="cursor-pointer py-1 font-semibold text-white/80">
                     Member moderation context
                     {" · "}
                     {report.priorReports.length} earlier report{report.priorReports.length === 1 ? "" : "s"}
@@ -637,12 +614,12 @@ export function CommunityReportsClient() {
                       {report.priorReports.length ? (
                         <ul className="mt-2 space-y-2 text-xs text-white/65">
                           {report.priorReports.map((previous) => (
-                            <li key={previous.id} className="rounded border border-white/10 p-2">
+                            <li key={previous.id} className="rounded-lg border border-white/10 p-3">
                               <p className="font-medium">
                                 {previous.content_type} · {previous.status.replace("_", " ")}
                               </p>
                               <p className="mt-1 line-clamp-3">{previous.reason}</p>
-                              <time className="mt-1 block text-white/45">
+                              <time className="mt-1 block text-white/55">
                                 {new Date(previous.created_at).toLocaleString()}
                               </time>
                             </li>
@@ -657,7 +634,7 @@ export function CommunityReportsClient() {
                       {report.priorActions.length ? (
                         <ul className="mt-2 space-y-2 text-xs text-white/65">
                           {report.priorActions.slice(0, 10).map((action) => (
-                            <li key={action.id} className="rounded border border-white/10 p-2">
+                            <li key={action.id} className="rounded-lg border border-white/10 p-3">
                               <p className="font-medium">{action.action.replace(/[._]/g, " ")}</p>
                               {action.details && Object.keys(action.details).length > 0 && (
                                 <p className="mt-1">
@@ -666,7 +643,7 @@ export function CommunityReportsClient() {
                                     .join(" · ")}
                                 </p>
                               )}
-                              <p className="mt-1 text-white/45">
+                              <p className="mt-1 text-white/55">
                                 {action.actor} · {new Date(action.created_at).toLocaleString()}
                               </p>
                             </li>
@@ -700,7 +677,7 @@ export function CommunityReportsClient() {
                 </details>
                 <section className="mt-4 space-y-4 border-t border-white/10 pt-4">
                   <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wide text-white/55">
+                    <label className="block text-sm font-medium text-white/75">
                       Private moderator notes
                       <textarea
                         maxLength={2000}
@@ -716,7 +693,7 @@ export function CommunityReportsClient() {
                           );
                         }}
                         id={`report-notes-${report.id}`}
-                        className="mt-2 min-h-20 w-full resize-y rounded-lg border border-white/15 bg-black/40 p-3 text-sm normal-case"
+                        className={`${ui.field} mt-2 min-h-20 resize-y`}
                       />
                     </label>
                     <button
@@ -728,14 +705,14 @@ export function CommunityReportsClient() {
                           void updateReport(report, { action: "save_note", note: note.value });
                         }
                       }}
-                      className="mt-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/20 disabled:opacity-50"
+                      className={`${ui.button} mt-2`}
                     >
                       Save private note
                     </button>
                   </div>
 
                   <div className="rounded-lg border border-white/10 bg-black/20 p-3">
-                    <label className="block text-xs font-semibold uppercase tracking-wide text-white/55">
+                    <label className="block text-sm font-medium text-white/75">
                       Action reason
                       <textarea
                         value={actionReason[report.id] ?? ""}
@@ -748,7 +725,7 @@ export function CommunityReportsClient() {
                         }
                         maxLength={500}
                         placeholder="Add a reason for the moderation action"
-                        className="mt-2 min-h-16 w-full resize-y rounded-lg border border-white/15 bg-black/40 p-3 text-sm normal-case"
+                        className={`${ui.field} mt-2 min-h-16 resize-y`}
                       />
                     </label>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -756,7 +733,7 @@ export function CommunityReportsClient() {
                         type="button"
                         disabled={savingReportId === report.id || reportLocked || !actionReason[report.id]?.trim()}
                         onClick={() => void applyModerationAction(report, "warning")}
-                        className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-300/20 disabled:opacity-40"
+                        className={ui.amberButton}
                       >
                         Send warning
                       </button>
@@ -765,7 +742,7 @@ export function CommunityReportsClient() {
                         <select
                           value={muteDurationDays}
                           onChange={(event) => setMuteDurationDays(Number(event.target.value))}
-                          className="rounded border border-white/20 bg-black/50 px-2 py-2 text-white"
+                          className="min-h-11 rounded-lg border border-white/15 bg-black/40 px-3 text-white"
                         >
                           {[1, 3, 7, 14].map((days) => (
                             <option key={days} value={days}>{days} days</option>
@@ -776,7 +753,7 @@ export function CommunityReportsClient() {
                         type="button"
                         disabled={savingReportId === report.id || reportLocked || !actionReason[report.id]?.trim()}
                         onClick={() => void applyModerationAction(report, "mute")}
-                        className="rounded-lg border border-orange-300/25 bg-orange-300/10 px-3 py-2 text-xs font-semibold text-orange-100 hover:bg-orange-300/20 disabled:opacity-40"
+                        className={ui.amberButton}
                       >
                         Apply posting mute
                       </button>
@@ -787,7 +764,7 @@ export function CommunityReportsClient() {
                           onClick={() =>
                             void applyModerationAction(report, report.contentHidden ? "restore" : "hide")
                           }
-                          className="rounded-lg border border-blue-300/25 bg-blue-300/10 px-3 py-2 text-xs font-semibold text-blue-100 hover:bg-blue-300/20 disabled:opacity-40"
+                          className={ui.button}
                         >
                           {report.contentHidden ? "Restore forum content" : "Hide forum content"}
                         </button>
@@ -796,7 +773,7 @@ export function CommunityReportsClient() {
                         type="button"
                         disabled={savingReportId === report.id || reportLocked || !actionReason[report.id]?.trim()}
                         onClick={() => void applyModerationAction(report, "escalate")}
-                        className="rounded-lg border border-red-300/25 bg-red-300/10 px-3 py-2 text-xs font-semibold text-red-100 hover:bg-red-300/20 disabled:opacity-40"
+                        className={ui.dangerButton}
                       >
                         {report.escalated_at ? "Update admin escalation" : "Escalate to admin"}
                       </button>
@@ -831,14 +808,14 @@ export function CommunityReportsClient() {
                                 }
                                 maxLength={1000}
                                 placeholder="Decision note for the member"
-                                className="mt-3 min-h-16 w-full resize-y rounded-lg border border-white/15 bg-black/40 p-3 text-sm"
+                                className={`${ui.field} mt-3 min-h-16 resize-y`}
                               />
                               <div className="mt-2 flex flex-wrap gap-2">
                                 <button
                                   type="button"
                                   disabled={savingReportId === report.id || reportLocked}
                                   onClick={() => void resolveAppeal(report, appeal.id, "upheld")}
-                                  className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/20 disabled:opacity-50"
+                                  className={ui.button}
                                 >
                                   Uphold action
                                 </button>
@@ -846,7 +823,7 @@ export function CommunityReportsClient() {
                                   type="button"
                                   disabled={savingReportId === report.id || reportLocked}
                                   onClick={() => void resolveAppeal(report, appeal.id, "overturned")}
-                                  className="rounded-lg border border-green-300/25 bg-green-300/10 px-3 py-2 text-xs font-semibold text-green-100 hover:bg-green-300/20 disabled:opacity-50"
+                                  className={ui.greenButton}
                                 >
                                   Overturn action
                                 </button>
@@ -863,7 +840,7 @@ export function CommunityReportsClient() {
                   </section>
                 )}
                 <div className="mt-4 border-t border-white/10 pt-3">
-                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/50">
+                  <p className="mb-2 text-sm font-medium text-white/75">
                     Available outcomes
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -873,7 +850,7 @@ export function CommunityReportsClient() {
                         type="button"
                         disabled={updatingReportId === report.id || reportLocked}
                         onClick={() => void updateStatus(report, outcome.status)}
-                        className={`rounded-lg border px-3 py-2 text-xs font-semibold disabled:cursor-wait disabled:opacity-50 ${outcome.className}`}
+                        className={outcome.className}
                       >
                         {updatingReportId === report.id ? "Saving…" : outcome.label}
                       </button>
@@ -885,7 +862,7 @@ export function CommunityReportsClient() {
             })}
           </ul>
         )}
-      </div>
+      </AdminPage>
       <ConfirmDialog
         open={reportToRemove !== null}
         title="Remove reported content?"
@@ -898,6 +875,6 @@ export function CommunityReportsClient() {
         }
         onCancel={() => setReportToRemove(null)}
       />
-    </main>
+    </>
   );
 }

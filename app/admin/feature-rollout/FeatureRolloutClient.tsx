@@ -4,6 +4,7 @@ import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import { CHECKOUT_READY } from "@/lib/billing/purchases";
 import type { FeatureToggle, FeatureToggleKey } from "@/lib/features/toggles";
+import * as ui from "@/app/admin/styles";
 
 const paymentsOnMessage = `Turn payments on?
 
@@ -80,62 +81,54 @@ export default function FeatureRolloutClient() {
   }
 
   return (
-    <div className="space-y-4">
-      {error && (
-        <div className="rounded-lg border border-red-400/30 bg-red-950/40 p-4 text-red-200">
-          {error}
-        </div>
-      )}
+    <>
+      {error && <p role="alert" className={ui.alert}>{error}</p>}
 
       {toggles.length === 0 ? (
-        <div className="rounded-lg border border-white/10 bg-white/5 p-6 text-center">
-          <p className="text-white/60">No feature toggles available.</p>
-        </div>
+        <p className={ui.empty}>No feature toggles available.</p>
       ) : (
-        <div className="space-y-3">
+        <ul className={ui.list}>
           {toggles.map((toggle) => (
-            <div
-              key={toggle.key}
-              className="rounded-lg border border-white/10 bg-white/5 p-4 hover:bg-white/10 transition"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-green-200">{toggle.name}</h3>
-                  {toggle.description && (
-                    <p className="mt-1 text-sm text-white/60">{toggle.description}</p>
-                  )}
-                  {toggle.requires_developer_only && (
-                    <p className="mt-2 inline-block rounded bg-purple-500/20 px-2 py-1 text-xs font-medium text-purple-200">
-                      Developer Only
-                    </p>
-                  )}
-                </div>
-                <button
-                  onClick={() => handleToggle(toggle.key, !toggle.enabled)}
-                  disabled={saving[toggle.key] || false}
-                  className={`px-4 py-2 rounded-lg font-semibold text-sm transition ${
-                    toggle.enabled
-                      ? "bg-green-500/20 text-green-200 hover:bg-green-500/30 border border-green-500/30"
-                      : "bg-red-500/20 text-red-200 hover:bg-red-500/30 border border-red-500/30"
-                  } disabled:opacity-50 disabled:cursor-not-allowed`}
-                >
-                  {saving[toggle.key] ? "..." : toggle.enabled ? "Enabled" : "Disabled"}
-                </button>
+            <li key={toggle.key} className="flex items-center justify-between gap-4 p-4 sm:px-5">
+              <div className="min-w-0 flex-1">
+                <h2 className="font-semibold">{toggle.name}</h2>
+                {toggle.description && (
+                  <p className="mt-0.5 text-sm text-white/65">{toggle.description}</p>
+                )}
+                {toggle.requires_developer_only && (
+                  <span className={`${ui.badge} ${ui.tones.blue} mt-2`}>Developer only</span>
+                )}
               </div>
-            </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={toggle.enabled}
+                aria-label={toggle.name}
+                onClick={() => handleToggle(toggle.key, !toggle.enabled)}
+                disabled={saving[toggle.key] || false}
+                className="flex min-h-11 shrink-0 items-center gap-3 rounded-lg text-sm font-semibold disabled:cursor-wait disabled:opacity-50"
+              >
+                <span className={toggle.enabled ? "text-green-200" : "text-white/60"}>
+                  {saving[toggle.key] ? "Saving…" : toggle.enabled ? "On" : "Off"}
+                </span>
+                <span aria-hidden="true" className={`flex h-7 w-12 items-center rounded-full border px-0.5 transition ${toggle.enabled ? "border-green-400/60 bg-green-700" : "border-white/20 bg-black/40"}`}>
+                  <span className={`h-5 w-5 rounded-full bg-white transition ${toggle.enabled ? "translate-x-[1.35rem]" : "opacity-60"}`} />
+                </span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
-      <div className="mt-8 rounded-lg border border-white/10 bg-white/5 p-4">
-        <h3 className="font-semibold text-white mb-2">How it works</h3>
-        <ul className="text-sm text-white/60 space-y-1 list-disc list-inside">
+      <section className="mt-8">
+        <h2 className={ui.heading}>How it works</h2>
+        <ul className="list-inside list-disc space-y-1 text-sm text-white/65">
           <li>Developers can access disabled features for testing.</li>
           <li>Enable a feature when you are ready to release it.</li>
           <li>Payments is different: while it is off, every member can use everything in Pro.</li>
           <li>Changes are recorded in the audit log.</li>
         </ul>
-      </div>
-    </div>
+      </section>
+    </>
   );
 }

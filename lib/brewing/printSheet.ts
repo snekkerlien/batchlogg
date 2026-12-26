@@ -1,6 +1,7 @@
 import { parseRecipeAdditives } from "@/lib/brewing/brewDayChecklist";
 import { ingredientTotals } from "@/lib/brewing/ingredientTotals";
 import { getOtherRecipeIngredients } from "@/lib/recipes/otherRecipe";
+import { vegetableIngredients, VEGETABLES } from "@/lib/recipes/vegetables";
 import { readYeasts } from "@/lib/recipes/yeasts";
 import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
 import { formatMetricText, formatQuantity, temperatureText, type UnitSystem } from "@/lib/units";
@@ -98,6 +99,7 @@ export function ingredientGroups(recipe: PrintRecipe, system: UnitSystem, t: (ke
     add(type === "Wine" ? "Must / juice" : "Juice", [{ name: text(recipe.juice_type), detail: "", amount: "" }]);
     if (numberOf(recipe.sugar_amount)) add("Sugar added", [{ name: t("Sugar"), detail: "", amount: quantity("kg", recipe.sugar_amount) }]);
   }
+  if (type === VEGETABLES) add("Ingredients", vegetableIngredients({ ingredients: recipe.ingredients, brew_process: recipe.brew_process }, system, t));
   if (type === "Other") add("Ingredients", getOtherRecipeIngredients(recipe.ingredients).map(written));
   add("Yeast", readYeasts(recipe).map(({ name, count }) => ({ name, detail: "", amount: count ? `× ${count}` : "" })));
   add("Additives", parseRecipeAdditives(recipe.additives).map((additive) => ({

@@ -2,12 +2,11 @@
 
 import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
-import BackButton from "@/app/components/BackButton";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import { SponsorAnalyticsLinks } from "./SponsorAnalyticsLinks";
 import { useUnits } from "@/app/components/Units";
 import { formatQuantity } from "@/lib/units";
+import AdminPage from "@/app/admin/AdminPage";
+import * as ui from "@/app/admin/styles";
 
 interface Metrics {
   accounts: number;
@@ -129,7 +128,7 @@ function BreakdownList({
             <span className="font-semibold tabular-nums">{count.toLocaleString()}</span>
           </div>
           <div
-            className="h-2 overflow-hidden rounded-full bg-black/70"
+            className="h-2 overflow-hidden rounded-full bg-white/10"
             role="meter"
             aria-label={`${label}: ${count}`}
             aria-valuemin={0}
@@ -221,55 +220,45 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
   );
 
   return (
-    <main className="min-h-screen px-5 py-12 text-white">
-      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/20 bg-zinc-950/95 p-6 pt-16 shadow-2xl backdrop-blur-xl sm:p-10 sm:pt-16">
-        {!sponsorToken && (
-          <>
-            <div className="absolute left-4 top-4">
-              <BackButton />
-            </div>
-            <div className="absolute right-4 top-4"><MenuOverlay current="admin" /></div>
-          </>
-        )}
-        <PageHeading
-          title="Community analytics"
-          subtitle="Audience, brewing activity, content sharing, and community engagement, shown as aggregate statistics."
-        />
-        {!sponsorToken && <SponsorAnalyticsLinks />}
-        {error && <p role="alert" className="mb-5 rounded border border-red-400/50 bg-red-950/80 p-3 text-red-100">{error}</p>}
+    <AdminPage
+      title="Community analytics"
+      subtitle="Audience, brewing activity, content sharing, and community engagement, shown as aggregate statistics."
+      menu={!sponsorToken}
+    >
+        {error && <p role="alert" className={ui.alert}>{error}</p>}
         {loading ? (
           <PageLoading as="p" className="text-center text-white/80">Loading analytics…</PageLoading>
         ) : metrics && (
           <>
             <section aria-labelledby="audience-heading">
-              <h2 id="audience-heading" className="mb-3 text-lg font-semibold">Audience and community</h2>
-              <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <h2 id="audience-heading" className={ui.heading}>Audience and community</h2>
+              <dl className={`${ui.figures} grid-cols-2 md:grid-cols-4`}>
                 {cards.map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-white/20 bg-black/75 p-4 text-center shadow-lg">
-                    <dt className="text-sm text-white/80">{label}</dt>
-                    <dd className="mt-1 text-2xl font-bold text-green-200">{value.toLocaleString()}</dd>
+                  <div key={label} className={`${ui.figure} flex flex-col-reverse justify-end`}>
+                    <dt className="mt-1 text-sm text-white/60">{label}</dt>
+                    <dd className="text-2xl font-bold tabular-nums">{value.toLocaleString()}</dd>
                   </div>
                 ))}
               </dl>
             </section>
-            <section aria-labelledby="traffic-heading" className="mt-8">
-              <h2 id="traffic-heading" className="mb-1 text-lg font-semibold">Site traffic · last 30 days</h2>
-              <p className="mb-3 text-sm text-white/80">
+            <section aria-labelledby="traffic-heading" className="mt-10">
+              <h2 id="traffic-heading" className="mb-1 text-lg font-semibold text-green-300">Site traffic · last 30 days</h2>
+              <p className="mb-3 text-sm text-white/65">
                 Page views are grouped by top-level section only; full URLs and individual page paths are not stored.
               </p>
-              <dl className="mb-5 grid grid-cols-2 gap-3">
+              <dl className={`${ui.figures} mb-5 grid-cols-2`}>
                 {trafficCards.map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-white/20 bg-black/75 p-4 text-center shadow-lg">
-                    <dt className="text-sm text-white/80">{label}</dt>
-                    <dd className="mt-1 text-2xl font-bold text-green-200">{value.toLocaleString()}</dd>
+                  <div key={label} className={`${ui.figure} flex flex-col-reverse justify-end`}>
+                    <dt className="mt-1 text-sm text-white/60">{label}</dt>
+                    <dd className="text-2xl font-bold tabular-nums">{value.toLocaleString()}</dd>
                   </div>
                 ))}
               </dl>
-              <ul aria-label="Most viewed sections" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <ul aria-label="Most viewed sections" className="grid gap-x-8 sm:grid-cols-2">
                 {(metrics?.trafficAnalytics.topPages ?? []).map(({ route, views }) => (
                   <li
                     key={route}
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm"
+                    className="flex min-w-0 items-center justify-between gap-2 border-b border-white/10 py-2.5 text-sm"
                   >
                     <span className="truncate text-white/75">{route || "Homepage"}</span>
                     <span className="shrink-0 font-semibold tabular-nums text-green-200">
@@ -284,23 +273,23 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                 )}
               </ul>
             </section>
-            {!sponsorToken && lifecycle && <section aria-labelledby="lifecycle-heading" className="mt-8">
-              <h2 id="lifecycle-heading" className="mb-1 text-lg font-semibold">Signup conversion and retention</h2>
-              <p className="mb-3 text-sm text-white/80">
+            {!sponsorToken && lifecycle && <section aria-labelledby="lifecycle-heading" className="mt-10">
+              <h2 id="lifecycle-heading" className="mb-1 text-lg font-semibold text-green-300">Signup conversion and retention</h2>
+              <p className="mb-3 text-sm text-white/65">
                 First-batch conversion uses signup cohorts from the last 12 months and counts users whose first recorded batch was created after signup. Retention treats a user as inactive after 30 days without a tracked sign-in or page view; it is an inactivity estimate, not account cancellation.
               </p>
-              <dl className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3">
+              <dl className={`${ui.figures} mb-5 grid-cols-2 md:grid-cols-3`}>
                 {lifecycleCards.map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-white/20 bg-black/75 p-4 text-center shadow-lg">
-                    <dt className="text-sm text-white/80">{label}</dt>
-                    <dd className="mt-1 text-2xl font-bold text-green-200">{value}</dd>
+                  <div key={label} className={`${ui.figure} flex flex-col-reverse justify-end`}>
+                    <dt className="mt-1 text-sm text-white/60">{label}</dt>
+                    <dd className="text-2xl font-bold tabular-nums">{value}</dd>
                   </div>
                 ))}
               </dl>
               <p className="mb-3 text-sm text-white/70">
                 Retention only includes mature accounts with recorded activity. Months without signups are omitted below. A second batch means at least two batches created after signup.
               </p>
-              <div className="overflow-x-auto rounded-xl border border-white/20 bg-black/75">
+              <div className={`${ui.panel} overflow-x-auto !p-2`}>
                 <table className="w-full min-w-[32rem] text-left text-sm">
                   <thead className="border-b border-white/15 text-white/70">
                     <tr>
@@ -364,7 +353,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                 </table>
               </div>
               <div className="mt-5 grid gap-4 md:grid-cols-2">
-                <section aria-labelledby="first-batch-time-heading" className="rounded-xl border border-white/15 bg-black/60 p-4">
+                <section aria-labelledby="first-batch-time-heading" className={ui.panel}>
                   <h3 id="first-batch-time-heading" className="mb-1 font-semibold">Time to first batch</h3>
                   <p className="mb-3 text-xs text-white/65">
                     Median is among users who started a batch. Seven-day conversion excludes signups less than a week old.
@@ -372,7 +361,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                   <dl className="grid grid-cols-2 gap-3 text-center">
                     <div>
                       <dt className="text-xs text-white/70">Median days · {lifecycle.timeToFirstBatch.convertedUsers} users</dt>
-                      <dd className="mt-1 text-xl font-bold text-green-200">
+                      <dd className="mt-1 text-xl font-bold tabular-nums">
                         {lifecycle.timeToFirstBatch.medianDays ?? "—"}
                       </dd>
                     </div>
@@ -380,13 +369,13 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                       <dt className="text-xs text-white/70">
                         First batch within 7 days · {lifecycle.timeToFirstBatch.eligibleSignupsWithin7Days} eligible
                       </dt>
-                      <dd className="mt-1 text-xl font-bold text-green-200">
+                      <dd className="mt-1 text-xl font-bold tabular-nums">
                         {lifecycle.timeToFirstBatch.conversionWithin7DaysPercent}%
                       </dd>
                     </div>
                   </dl>
                 </section>
-                <section aria-labelledby="first-batch-retention-heading" className="rounded-xl border border-white/15 bg-black/60 p-4">
+                <section aria-labelledby="first-batch-retention-heading" className={ui.panel}>
                   <h3 id="first-batch-retention-heading" className="mb-1 font-semibold">Return after first batch</h3>
                   <p className="mb-3 text-xs text-white/65">
                     At least one recorded batch, recipe, inventory item, brew note, or gravity log after the first day.
@@ -395,7 +384,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                     {lifecycle.retentionAfterFirstBatch.map((window) => (
                       <div key={window.days} className="rounded-lg bg-white/5 p-2">
                         <div className="text-xs text-white/70">{window.days} days</div>
-                        <div className="mt-1 font-bold text-green-200">{window.returnRatePercent}%</div>
+                        <div className="mt-1 font-bold tabular-nums">{window.returnRatePercent}%</div>
                         <div className="text-xs text-white/60">
                           {window.returnedUsers}/{window.eligibleUsers}
                         </div>
@@ -403,7 +392,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                     ))}
                   </div>
                 </section>
-                <section aria-labelledby="acquisition-heading" className="rounded-xl border border-white/15 bg-black/60 p-4">
+                <section aria-labelledby="acquisition-heading" className={ui.panel}>
                   <h3 id="acquisition-heading" className="mb-1 font-semibold">Signup source quality</h3>
                   <p className="mb-3 text-xs text-white/65">
                     Broad source categories only. Tag printed visit-card links with utm_source=visit_card. Older accounts without attribution are shown as unattributed.
@@ -440,7 +429,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                     </table>
                   </div>
                 </section>
-                <section aria-labelledby="batch-progress-heading" className="rounded-xl border border-white/15 bg-black/60 p-4">
+                <section aria-labelledby="batch-progress-heading" className={ui.panel}>
                   <h3 id="batch-progress-heading" className="mb-1 font-semibold">Batch progress · 12 months</h3>
                   <p className="mb-3 text-xs text-white/65">
                     Current status of batches started in this period; this is not a stage-transition funnel.
@@ -459,7 +448,7 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                     ))}
                   </ul>
                 </section>
-                <section aria-labelledby="feature-usage-heading" className="rounded-xl border border-white/15 bg-black/60 p-4 md:col-span-2">
+                <section aria-labelledby="feature-usage-heading" className={`${ui.panel} md:col-span-2`}>
                   <h3 id="feature-usage-heading" className="mb-1 font-semibold">Feature adoption and return</h3>
                   <p className="mb-3 text-xs text-white/65">
                     Adoption uses saved records. Return means another recorded action 1–30 days after first using that feature; only users with a complete 30-day window count in the rate.
@@ -471,23 +460,23 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                         <div className="mt-1 text-sm text-white/75">
                           Adopted {feature.adoptedUsers} · returned {feature.returnedUsers}/{feature.eligibleUsers} eligible
                         </div>
-                        <div className="text-lg font-bold text-green-200">{feature.returnRatePercent}% return</div>
+                        <div className="text-lg font-bold tabular-nums">{feature.returnRatePercent}% return</div>
                       </div>
                     ))}
                   </div>
                 </section>
               </div>
             </section>}
-            <section aria-labelledby="activity-heading" className="mt-8">
-              <h2 id="activity-heading" className="mb-1 text-lg font-semibold">Recorded activity · last 30 days</h2>
-              <p className="mb-3 text-sm text-white/80">
+            <section aria-labelledby="activity-heading" className="mt-10">
+              <h2 id="activity-heading" className="mb-1 text-lg font-semibold text-green-300">Recorded activity · last 30 days</h2>
+              <p className="mb-3 text-sm text-white/65">
                 Contributors are members who created or logged content; traffic is reported separately above.
               </p>
-              <dl className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <dl className={`${ui.figures} grid-cols-2 md:grid-cols-3`}>
                 {activityCards.map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-white/20 bg-black/75 p-4 text-center shadow-lg">
-                    <dt className="text-sm text-white/80">{label}</dt>
-                    <dd className="mt-1 text-2xl font-bold text-green-200">{value.toLocaleString()}</dd>
+                  <div key={label} className={`${ui.figure} flex flex-col-reverse justify-end`}>
+                    <dt className="mt-1 text-sm text-white/60">{label}</dt>
+                    <dd className="text-2xl font-bold tabular-nums">{value.toLocaleString()}</dd>
                   </div>
                 ))}
               </dl>
@@ -495,14 +484,14 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                 A contributor is a member who created content or logged activity. Sign-ins count successful authenticated sessions.
               </p>
             </section>
-            <section aria-labelledby="brewing-heading" className="mt-8">
-              <h2 id="brewing-heading" className="mb-1 text-lg font-semibold">Brewing footprint</h2>
+            <section aria-labelledby="brewing-heading" className="mt-10">
+              <h2 id="brewing-heading" className="mb-1 text-lg font-semibold text-green-300">Brewing footprint</h2>
               <p className="mb-3 text-sm text-white/70">Current brewing totals and 30-day trends.</p>
-              <div className="mb-5 rounded-xl border border-white/20 bg-black/75 p-6 text-center shadow-lg sm:p-8">
-                <p className="text-sm text-white/80">
+              <div className={`${ui.panel} mb-5 text-center sm:!p-8`}>
+                <p className="text-sm text-white/65">
                   {system === "imperial" ? "Gallons currently logged" : "Liters currently logged"}
                 </p>
-                <p className="mt-3 break-words text-5xl font-bold leading-tight tabular-nums text-green-200 sm:text-6xl">
+                <p className="mt-3 break-words text-5xl font-bold leading-tight tabular-nums sm:text-6xl">
                   {formatQuantity(
                     "volume",
                     metrics?.activityAnalytics.activeBatchVolumeLitres,
@@ -514,16 +503,16 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                   Total volume in active fermentation across all users
                 </p>
               </div>
-              <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3">
-                <div className="rounded-xl border border-white/20 bg-black/75 p-4 text-center shadow-lg">
-                  <p className="text-sm text-white/80">Currently fermenting</p>
-                  <p className="mt-1 text-2xl font-bold text-green-200">
+              <div className={`${ui.figures} mb-5 grid-cols-2 md:grid-cols-3`}>
+                <div className={`${ui.figure} flex flex-col-reverse justify-end`}>
+                  <p className="mt-1 text-sm text-white/60">Currently fermenting</p>
+                  <p className="text-2xl font-bold tabular-nums">
                     {(metrics?.activityAnalytics.activeBatchStatus ?? []).reduce((total, item) => total + item.count, 0).toLocaleString()}
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/20 bg-black/75 p-4 text-center shadow-lg">
-                  <p className="text-sm text-white/80">Batch volume started · 30 days</p>
-                  <p className="mt-1 text-2xl font-bold text-green-200">
+                <div className={`${ui.figure} flex flex-col-reverse justify-end`}>
+                  <p className="mt-1 text-sm text-white/60">Batch volume started · 30 days</p>
+                  <p className="text-2xl font-bold tabular-nums">
                     {formatQuantity(
                       "volume",
                       metrics?.activityAnalytics.last30Days.batchVolumeLitres,
@@ -532,36 +521,36 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                     ) ?? `0 ${system === "imperial" ? "gal" : "L"}`}
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/20 bg-black/75 p-4 text-center shadow-lg">
-                  <p className="text-sm text-white/80">Recipes made public · 30 days</p>
-                  <p className="mt-1 text-2xl font-bold text-green-200">
+                <div className={`${ui.figure} flex flex-col-reverse justify-end`}>
+                  <p className="mt-1 text-sm text-white/60">Recipes made public · 30 days</p>
+                  <p className="text-2xl font-bold tabular-nums">
                     {(metrics?.activityAnalytics.last30Days.recipeShareRate ?? 0).toLocaleString()}%
                   </p>
                 </div>
               </div>
               <div className="grid gap-5 md:grid-cols-2">
-                <div className="rounded-xl border border-white/20 bg-black/75 p-5 shadow-lg">
+                <div className={ui.panel}>
                   <h3 className="mb-4 font-semibold">Batches started by style · 30 days</h3>
                   <BreakdownList
                     items={metrics?.activityAnalytics.batchesByType ?? []}
                     emptyLabel="No batch activity in this period."
                   />
                 </div>
-                <div className="rounded-xl border border-white/20 bg-black/75 p-5 shadow-lg">
+                <div className={ui.panel}>
                   <h3 className="mb-4 font-semibold">Current fermentation stage</h3>
                   <BreakdownList
                     items={metrics?.activityAnalytics.activeBatchStatus ?? []}
                     emptyLabel="No batches are currently fermenting."
                   />
                 </div>
-                <div className="rounded-xl border border-white/20 bg-black/75 p-5 shadow-lg">
+                <div className={ui.panel}>
                   <h3 className="mb-4 font-semibold">Recipes created by style · 30 days</h3>
                   <BreakdownList
                     items={metrics?.activityAnalytics.recipesByType ?? []}
                     emptyLabel="No recipes created in this period."
                   />
                 </div>
-                <div className="rounded-xl border border-white/20 bg-black/75 p-5 shadow-lg">
+                <div className={ui.panel}>
                   <h3 className="mb-4 font-semibold">Forum topics by category · 30 days</h3>
                   <BreakdownList
                     items={metrics?.activityAnalytics.forumTopicsByCategory ?? []}
@@ -570,12 +559,12 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
                 </div>
               </div>
             </section>
-            <section aria-labelledby="trend-heading" className="mt-8">
-              <h2 id="trend-heading" className="mb-1 text-lg font-semibold">12-month growth and engagement</h2>
-              <p className="mb-4 text-sm text-white/80">
+            <section aria-labelledby="trend-heading" className="mt-10">
+              <h2 id="trend-heading" className="mb-1 text-lg font-semibold text-green-300">12-month growth and engagement</h2>
+              <p className="mb-4 text-sm text-white/65">
                 Monthly signups and recorded contributions. Contributions include batches, recipes, brewing notes, forum posts and gravity readings.
               </p>
-              <div className="space-y-3 rounded-xl border border-white/20 bg-black/75 p-5 shadow-lg">
+              <div className={`${ui.panel} space-y-3`}>
                 {trend.map((month) => {
                   const activity =
                     month.batches + month.recipes + month.brewingNotes +
@@ -608,8 +597,8 @@ export function AdminAnalyticsClient({ sponsorToken }: { sponsorToken?: string }
             </section>
           </>
         )}
-        <p className="mt-6 rounded-lg border border-white/10 bg-black/60 p-3 text-sm text-white/75">Lifetime totals may include historical content. Recent activity uses rolling 30-day windows; the trend uses calendar months. Traffic analytics contain daily aggregate counts grouped by top-level route without account identifiers, IP addresses, or full URLs.</p>
-      </div>
-    </main>
+        <p className="mt-10 text-sm text-white/60">Lifetime totals may include historical content. Recent activity uses rolling 30-day windows; the trend uses calendar months. Traffic analytics contain daily aggregate counts grouped by top-level route without account identifiers, IP addresses, or full URLs.</p>
+        {!sponsorToken && <SponsorAnalyticsLinks />}
+    </AdminPage>
   );
 }

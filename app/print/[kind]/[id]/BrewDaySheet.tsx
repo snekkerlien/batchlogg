@@ -4,6 +4,7 @@ import { buildDryHopSchedule, parseDryHops } from "@/lib/brewing/dryHopSchedule"
 import { ingredientGroups, type PrintRecipe } from "@/lib/brewing/printSheet";
 import { numberedSteps } from "@/lib/brewing/textBlocks";
 import { brewStepTargets, readBrewProcess } from "@/lib/recipes/brewProcess";
+import { vegetablePlan, VEGETABLES } from "@/lib/recipes/vegetables";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { formatMetricText, formatQuantity, temperatureText } from "@/lib/units";
 import { IngredientGroups, KeyNumbers, PrintText, useRecipeNumbers } from "./PrintParts";
@@ -23,7 +24,11 @@ export default function BrewDaySheet({ recipe, date }: { recipe: PrintRecipe; da
   const process = readBrewProcess(recipe.brew_process);
   const temperature = (celsius: number | null | undefined) => (celsius == null ? "" : temperatureText(celsius, system));
   const mashTemperatures = process.mash_steps.map((step) => temperature(step.temperature)).filter(Boolean).join(", ");
-  const measurements = [
+  const isVegetables = recipe.type === VEGETABLES;
+  const measurements = isVegetables ? [
+    ...vegetablePlan({ brew_process: recipe.brew_process }, system, t),
+    [t("pH at the start"), ""],
+  ] : [
     ...(hasBoil ? [
       [t("Strike water temperature"), ""],
       [t("Mash temperature"), mashTemperatures],
@@ -41,7 +46,7 @@ export default function BrewDaySheet({ recipe, date }: { recipe: PrintRecipe; da
     .join("\n\n");
   const methodText = method && (
     <>
-      <h2>{t("Brewing method")}</h2>
+      <h2>{t(isVegetables ? "Full process" : "Brewing method")}</h2>
       <PrintText text={method} />
     </>
   );
@@ -134,7 +139,7 @@ export default function BrewDaySheet({ recipe, date }: { recipe: PrintRecipe; da
       <div className="keep">
         <h2>{t("Fermentation log")}</h2>
         <table className="grid-lines">
-          <thead><tr><th style={{ width: "28mm" }}>{t("Date")}</th><th style={{ width: "24mm" }}>{t("Gravity")}</th><th style={{ width: "28mm" }}>{t("Temperature")}</th><th>{t("Notes")}</th></tr></thead>
+          <thead><tr><th style={{ width: "28mm" }}>{t("Date")}</th><th style={{ width: "24mm" }}>{isVegetables ? "pH" : t("Gravity")}</th><th style={{ width: "28mm" }}>{t("Temperature")}</th><th>{t("Notes")}</th></tr></thead>
           <tbody>{Array.from({ length: hasBoil ? 6 : 5 }, (_, index) => <tr key={index} className="blank"><td /><td /><td /><td /></tr>)}</tbody>
         </table>
       </div>

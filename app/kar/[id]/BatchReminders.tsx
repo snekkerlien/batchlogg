@@ -25,7 +25,7 @@ export default function BatchReminders({
   stage,
 }: {
   batchId: string;
-  stage: "primary" | "secondary" | "conditioning";
+  stage: "primary" | "secondary" | "conditioning" | "vegetables";
 }) {
   const { t } = useTranslation();
   const [reminders, setReminders] = useState<BatchReminder[]>([]);
@@ -40,7 +40,15 @@ export default function BatchReminders({
   const [deleteError, setDeleteError] = useState("");
   const [reminderToDelete, setReminderToDelete] = useState<BatchReminder | null>(null);
   const suggestedReminders =
-    stage === "conditioning"
+    stage === "vegetables"
+      ? [
+          t("Let gas out of the jar"),
+          t("Check that everything is under the liquid"),
+          t("Measure the pH"),
+          t("Taste the vegetables"),
+          t("Move the jar to the fridge"),
+        ]
+      : stage === "conditioning"
       ? [
           t("Check clarity before finishing"),
           t("Schedule a tasting"),
@@ -188,7 +196,9 @@ export default function BatchReminders({
       >
         <div className="overflow-hidden">
           <p className="mt-1 text-sm text-white/70">
-            {t("Set a reminder for this stage of the batch. We’ll also remind you if 7 days pass without a gravity reading.")}
+            {t(stage === "vegetables"
+              ? "Set a reminder for this batch."
+              : "Set a reminder for this stage of the batch. We’ll also remind you if 7 days pass without a gravity reading.")}
           </p>
 
           <form onSubmit={createReminder} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -211,7 +221,7 @@ export default function BatchReminders({
                 maxLength={300}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
-                placeholder={t("For example, check gravity or prepare to bottle")}
+                placeholder={t(stage === "vegetables" ? "Measure the pH" : "For example, check gravity or prepare to bottle")}
                 className="rounded-lg border border-white/20 bg-black/40 p-3 text-white"
               />
             </label>

@@ -2,10 +2,9 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import BackButton from "@/app/components/BackButton";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import BanAppealActions from "./BanAppealActions";
+import AdminPage from "@/app/admin/AdminPage";
+import * as ui from "@/app/admin/styles";
 
 interface Member {
   id: string;
@@ -206,24 +205,14 @@ export default function MemberModerationClient() {
     appeals.length + banAppeals.filter((appeal) => appeal.status === "pending").length;
 
   return (
-    <main className="min-h-screen px-3 py-12 text-white sm:px-6">
-      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-4 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
-        <div className="absolute left-4 top-4">
-          <BackButton />
-        </div>
-        <div className="absolute right-4 top-4">
-          <MenuOverlay current="admin" />
-        </div>
-        <PageHeading
-          title="Member moderation"
-          subtitle="Issue community warnings and temporary posting mutes, and review member appeals."
-        />
-        <div className="mb-6 flex justify-center">
+    <>
+    <AdminPage width="max-w-4xl" title="Member moderation" subtitle="Issue community warnings and temporary posting mutes, and review member appeals.">
+        <div className="mb-8 flex">
           <button
             type="button"
             onClick={() => setAppealsOpen(true)}
             aria-label={`Appeals, ${pendingAppealCount} pending`}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-4 py-2 font-semibold transition-colors hover:border-white/25 hover:bg-white/10"
+            className={ui.pill(false)}
           >
             <span>Appeals</span>
             {pendingAppealCount > 0 && (
@@ -237,12 +226,12 @@ export default function MemberModerationClient() {
           </button>
         </div>
 
-        {error && <p role="alert" className="mb-4 rounded-lg border border-red-400/30 bg-red-900/30 p-3 text-sm text-red-100">{error}</p>}
-        {notice && <p role="status" className="mb-4 rounded-lg border border-green-400/30 bg-green-900/20 p-3 text-sm text-green-100">{notice}</p>}
+        {error && <p role="alert" className={ui.alert}>{error}</p>}
+        {notice && <p role="status" className={ui.notice}>{notice}</p>}
 
-        <section className="rounded-xl border border-white/10 bg-white/5 p-4 sm:p-6">
-          <h2 className="text-xl font-semibold text-green-200">Find a member</h2>
-          <form onSubmit={(event) => void searchMembers(event)} className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <section aria-labelledby="find-member-heading">
+          <h2 id="find-member-heading" className={ui.heading}>Find a member</h2>
+          <form onSubmit={(event) => void searchMembers(event)} className="flex flex-col gap-3 sm:flex-row">
             <label className="flex-1">
               <span className="sr-only">Search member username</span>
               <input
@@ -251,24 +240,24 @@ export default function MemberModerationClient() {
                 minLength={2}
                 maxLength={50}
                 placeholder="Search by username"
-                className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+                className={ui.field}
               />
             </label>
             <button
               type="submit"
               disabled={loadingMembers || query.trim().length < 2}
-              className="rounded-lg border border-white/20 bg-white/10 px-5 py-3 font-semibold hover:bg-white/20 disabled:opacity-50"
+              className={ui.button}
             >
               {loadingMembers ? "Searching…" : "Search members"}
             </button>
           </form>
-          <p className="mt-2 text-xs text-white/50">Search returns regular member accounts only. Moderator, admin, and Developer accounts are not listed.</p>
+          <p className="mt-2 text-sm text-white/60">Search returns regular member accounts only. Moderator, admin, and Developer accounts are not listed.</p>
 
           {members.length > 0 && (
-            <ul className="mt-4 space-y-3">
+            <ul className={`${ui.list} mt-6`}>
               {members.map((member) => (
-                <li key={member.id} className="rounded-lg border border-white/10 bg-black/20 p-4">
-                  <h3 className="font-semibold text-green-100">@{member.username || "member"}</h3>
+                <li key={member.id} className="p-4 sm:p-5">
+                  <h3 className="font-semibold">@{member.username || "member"}</h3>
                   {member.activeMute && (
                     <p className="mt-2 text-xs text-amber-100/80">
                       Active posting mute
@@ -278,7 +267,7 @@ export default function MemberModerationClient() {
                       {member.activeMute.reason ? ` · ${member.activeMute.reason}` : ""}
                     </p>
                   )}
-                  <label className="mt-3 block text-xs font-semibold uppercase tracking-wide text-white/55">
+                  <label className="mt-3 block text-sm font-medium text-white/75">
                     Action reason
                     <textarea
                       value={reason[member.id] ?? ""}
@@ -288,7 +277,7 @@ export default function MemberModerationClient() {
                       minLength={3}
                       maxLength={500}
                       placeholder="Record why this action is appropriate"
-                      className="mt-2 min-h-20 w-full resize-y rounded-lg border border-white/15 bg-black/40 p-3 text-sm normal-case"
+                      className={`${ui.field} mt-2 min-h-20 resize-y`}
                     />
                   </label>
                   <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -296,7 +285,7 @@ export default function MemberModerationClient() {
                       type="button"
                       disabled={Boolean(savingKey) || !reason[member.id]?.trim()}
                       onClick={() => void moderateMember(member, "warning")}
-                      className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-3 py-2 text-sm font-semibold text-amber-100 hover:bg-amber-300/20 disabled:opacity-40"
+                      className={ui.amberButton}
                     >
                       Issue warning
                     </button>
@@ -305,7 +294,7 @@ export default function MemberModerationClient() {
                       <select
                         value={durationDays}
                         onChange={(event) => setDurationDays(Number(event.target.value))}
-                        className="rounded-lg border border-white/20 bg-black/50 px-2 py-2 text-white"
+                        className="min-h-11 rounded-lg border border-white/15 bg-black/40 px-3 text-white"
                       >
                         {[1, 3, 7, 14].map((days) => <option key={days} value={days}>{days} days</option>)}
                       </select>
@@ -314,7 +303,7 @@ export default function MemberModerationClient() {
                       type="button"
                       disabled={Boolean(savingKey) || !reason[member.id]?.trim() || Boolean(member.activeMute)}
                       onClick={() => void moderateMember(member, "mute")}
-                      className="rounded-lg border border-orange-300/25 bg-orange-300/10 px-3 py-2 text-sm font-semibold text-orange-100 hover:bg-orange-300/20 disabled:opacity-40"
+                      className={ui.amberButton}
                     >
                       Apply posting mute
                     </button>
@@ -324,17 +313,16 @@ export default function MemberModerationClient() {
             </ul>
           )}
           {!loadingMembers && query.trim().length >= 2 && members.length === 0 && (
-            <p className="mt-4 rounded-lg border border-white/10 bg-black/20 p-4 text-center text-sm text-white/60">
+            <p className={ui.empty}>
               No regular members matched that username.
             </p>
           )}
         </section>
-
-      </div>
+      </AdminPage>
 
       {appealsOpen && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-3 sm:p-6"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-3 text-white sm:p-6"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setAppealsOpen(false);
           }}
@@ -347,7 +335,7 @@ export default function MemberModerationClient() {
           >
             <header className="flex items-center justify-between gap-4 border-b border-white/10 p-4 sm:p-6">
               <div>
-                <h2 id="moderation-appeals-title" className="text-xl font-semibold text-green-200">
+                <h2 id="moderation-appeals-title" className="text-xl font-semibold text-green-300">
                   Appeals
                 </h2>
                 <p className="mt-1 text-sm text-white/55">Ban appeals and community moderation appeals.</p>
@@ -356,19 +344,19 @@ export default function MemberModerationClient() {
                 type="button"
                 autoFocus
                 onClick={() => setAppealsOpen(false)}
-                className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20"
+                className={ui.button}
               >
                 Close
               </button>
             </header>
             <div className="overflow-y-auto p-4 sm:p-6">
               {error && error !== appealsLoadError && error !== banAppealsLoadError && (
-                <p role="alert" className="mb-4 rounded-lg border border-red-400/30 bg-red-900/30 p-3 text-sm text-red-100">
+                <p role="alert" className={ui.alert}>
                   {error}
                 </p>
               )}
               <section aria-labelledby="ban-appeals-title">
-                <h3 id="ban-appeals-title" className="text-lg font-semibold text-green-100">
+                <h3 id="ban-appeals-title" className="text-lg font-semibold text-green-300">
                   Ban appeals
                 </h3>
                 {loadingBanAppeals ? (
@@ -376,7 +364,7 @@ export default function MemberModerationClient() {
                 ) : banAppealsLoadError ? (
                   <p role="alert" className="mt-3 text-sm text-red-300">{banAppealsLoadError}</p>
                 ) : banAppeals.length === 0 ? (
-                  <p className="mt-3 rounded-lg border border-white/10 bg-white/5 p-4 text-center text-sm text-white/60">
+                  <p className="mt-2 text-sm text-white/60">
                     No ban appeals.
                   </p>
                 ) : (
@@ -386,12 +374,12 @@ export default function MemberModerationClient() {
                         (message) => message.sender_role === "user"
                       );
                       return (
-                      <li key={appeal.user_id} className="rounded-xl border border-white/10 bg-white/5 p-4 sm:p-5">
+                      <li key={appeal.user_id} className={ui.panel}>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                          <span className="rounded-full border border-red-400/30 bg-red-500/10 px-3 py-1 font-semibold text-red-200">
+                          <span className={`${ui.badge} ${ui.tones.red}`}>
                             Ban appeal · {appeal.status.replace("_", " ")}
                           </span>
-                          <time className="text-xs text-white/50">
+                          <time className="text-xs text-white/60">
                             Updated {new Date(appeal.updated_at).toLocaleString("en-GB")}
                           </time>
                         </div>
@@ -405,7 +393,7 @@ export default function MemberModerationClient() {
                           </Link>
                         </p>
                         <div className="mt-4 rounded-lg border border-white/10 bg-white/5 p-3">
-                          <h4 className="text-xs font-semibold uppercase tracking-wide text-white/55">
+                          <h4 className="text-sm font-medium text-white/75">
                             Ban reason
                           </h4>
                           <p className="mt-1 whitespace-pre-wrap text-sm text-white/85">
@@ -413,7 +401,7 @@ export default function MemberModerationClient() {
                           </p>
                         </div>
                         <div className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3">
-                          <h4 className="text-xs font-semibold uppercase tracking-wide text-white/55">
+                          <h4 className="text-sm font-medium text-white/75">
                             User&apos;s plea
                           </h4>
                           <p className="mt-1 whitespace-pre-wrap text-sm text-white/85">
@@ -432,7 +420,7 @@ export default function MemberModerationClient() {
                                     : "border-white/10 bg-black/20"
                                 }`}
                               >
-                                <div className="flex flex-wrap justify-between gap-2 text-xs text-white/50">
+                                <div className="flex flex-wrap justify-between gap-2 text-xs text-white/60">
                                   <span>{message.sender_role === "admin" ? "Admin request" : "User reply"}</span>
                                   <time>{new Date(message.created_at).toLocaleString("en-GB")}</time>
                                 </div>
@@ -455,7 +443,7 @@ export default function MemberModerationClient() {
               </section>
 
               <section aria-labelledby="community-appeals-title" className="mt-8">
-                <h3 id="community-appeals-title" className="text-lg font-semibold text-green-100">
+                <h3 id="community-appeals-title" className="text-lg font-semibold text-green-300">
                   Community moderation appeals
                 </h3>
                 {loadingAppeals ? (
@@ -463,21 +451,21 @@ export default function MemberModerationClient() {
                 ) : appealsLoadError ? (
                   <p role="alert" className="mt-3 text-sm text-red-300">{appealsLoadError}</p>
                 ) : appeals.length === 0 ? (
-                  <p className="mt-3 rounded-lg border border-white/10 bg-white/5 p-4 text-center text-sm text-white/60">
+                  <p className="mt-2 text-sm text-white/60">
                     No pending community moderation appeals.
                   </p>
                 ) : (
                   <ul className="mt-4 space-y-4">
                     {appeals.map((appeal) => (
-                      <li key={appeal.id} className="rounded-xl border border-white/10 bg-white/5 p-4 sm:p-5">
+                      <li key={appeal.id} className={ui.panel}>
                         <p className="text-sm font-semibold text-green-100">
                           @{appeal.appellant} · {appeal.actionType} · issued by {appeal.originalActor}
                         </p>
-                        <p className="mt-2 text-xs text-white/50">
+                        <p className="mt-2 text-xs text-white/60">
                           {new Date(appeal.created_at).toLocaleString()}
                         </p>
                         <div className="mt-4 rounded-lg border border-white/10 bg-white/5 p-3">
-                          <h4 className="text-xs font-semibold uppercase tracking-wide text-white/55">
+                          <h4 className="text-sm font-medium text-white/75">
                             {appeal.actionType} reason
                           </h4>
                           <p className="mt-1 whitespace-pre-wrap text-sm text-white/85">
@@ -485,7 +473,7 @@ export default function MemberModerationClient() {
                           </p>
                         </div>
                         <div className="mt-3 rounded-lg border border-white/10 bg-white/5 p-3">
-                          <h4 className="text-xs font-semibold uppercase tracking-wide text-white/55">
+                          <h4 className="text-sm font-medium text-white/75">
                             User&apos;s appeal
                           </h4>
                           <p className="mt-1 whitespace-pre-wrap text-sm text-white/85">
@@ -502,14 +490,14 @@ export default function MemberModerationClient() {
                               minLength={3}
                               maxLength={1000}
                               placeholder="Decision note for the member"
-                              className="mt-3 min-h-16 w-full resize-y rounded-lg border border-white/15 bg-black/40 p-3 text-sm"
+                              className={`${ui.field} mt-3 min-h-16 resize-y`}
                             />
                             <div className="mt-3 flex flex-wrap gap-2">
                               <button
                                 type="button"
                                 disabled={Boolean(savingKey) || !resolutionNotes[appeal.id]?.trim()}
                                 onClick={() => void resolveAppeal(appeal, "upheld")}
-                                className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20 disabled:opacity-40"
+                                className={ui.button}
                               >
                                 Uphold action
                               </button>
@@ -517,7 +505,7 @@ export default function MemberModerationClient() {
                                 type="button"
                                 disabled={Boolean(savingKey) || !resolutionNotes[appeal.id]?.trim()}
                                 onClick={() => void resolveAppeal(appeal, "overturned")}
-                                className="rounded-lg border border-green-300/25 bg-green-300/10 px-3 py-2 text-sm font-semibold text-green-100 hover:bg-green-300/20 disabled:opacity-40"
+                                className={ui.greenButton}
                               >
                                 Overturn action
                               </button>
@@ -537,6 +525,6 @@ export default function MemberModerationClient() {
           </section>
         </div>
       )}
-    </main>
+    </>
   );
 }

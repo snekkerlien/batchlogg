@@ -11,6 +11,7 @@ export type BatchEntryType =
   | "Wine"
   | "Mead"
   | "Seltzer"
+  | "Vegetables"
   | "Other";
 
 export default function BatchEntryGuide({
@@ -34,10 +35,10 @@ export default function BatchEntryGuide({
       title: t("Start date"),
       description: t("Use the date you brewed or started fermenting. Change it if that was earlier than today."),
     },
-    {
+    ...(batchType === "Vegetables" ? [] : [{
       title: t("Original gravity (OG)"),
       description: t("Enter a gravity reading taken before fermentation begins. Use your recipe or kit target if you have one."),
-    },
+    }]),
   ];
 
   const typeSections: Record<BatchEntryType, PageGuideSection[]> = {
@@ -147,6 +148,20 @@ export default function BatchEntryGuide({
       {
         title: t("Yeast and fermentation"),
         description: t("Choose the yeast and note nutrients, fermentation temperature, and flavor additions."),
+      },
+    ],
+    Vegetables: [
+      {
+        title: t("Dry salt or brine"),
+        description: t("Use dry salt for shredded vegetables that make their own liquid, and a brine for whole or large pieces."),
+      },
+      {
+        title: t("Weights and salt"),
+        description: t("Weigh the vegetables after trimming. The salt is worked out from the total weight of the vegetables and the water."),
+      },
+      {
+        title: t("Following the pH"),
+        description: t("Log the pH on the vessel page. It should fall below 4.6 before you taste the vegetables."),
       },
     ],
     Other: [

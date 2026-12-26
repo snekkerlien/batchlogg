@@ -1,13 +1,10 @@
 import { createClient, type User } from "@supabase/supabase-js";
-import Link from "next/link";
 import { supabaseServer } from "../../../lib/supabase/supabaseServerFinal";
 import { loadAllRows } from "../../../lib/supabase/loadAllRows";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import { normalizePlanTier } from "@/lib/auth/plan";
-import BackButton from "@/app/components/BackButton";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import AdminUsersList from "./AdminUsersList";
+import AdminPage, { AdminDenied } from "@/app/admin/AdminPage";
 
 export const runtime = "nodejs";
 
@@ -20,20 +17,7 @@ export default async function UsersPage() {
   const role = await getMembershipRole(supabase, user);
   if (!hasPermission(role, "manage_users")) {
     return (
-      <main className="min-h-screen flex items-center justify-center px-6 text-white">
-        <div className="rounded-xl border border-red-500/30 bg-black/60 p-8 text-center backdrop-blur-md">
-          <h1 className="text-2xl font-bold text-red-300">Access denied</h1>
-          <p className="mt-2 text-white/70">
-            This page is only available to administrators.
-          </p>
-          <Link
-            href="/"
-            className="mt-6 inline-block rounded-lg border border-white/20 bg-white/10 px-4 py-2 font-semibold transition hover:bg-white/20"
-          >
-            Go to main site
-          </Link>
-        </div>
-      </main>
+      <AdminDenied>This page is only available to administrators.</AdminDenied>
     );
   }
 
@@ -90,22 +74,9 @@ export default async function UsersPage() {
   });
 
   return (
-    <main className="min-h-screen px-6 py-12 text-white">
-      <div className="relative mx-auto max-w-4xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
-        <div className="absolute left-4 top-2 z-40 sm:top-4">
-          <BackButton />
-        </div>
-        <div className="absolute right-4 top-2 z-40 sm:top-4">
-          <MenuOverlay current="admin" />
-        </div>
-
-        <PageHeading
-          title="Manage users"
-          subtitle="Review accounts and update user details."
-        />
+    <AdminPage width="max-w-4xl" title="Manage users" subtitle="Review accounts and update user details.">
 
         <AdminUsersList users={merged} />
-      </div>
-    </main>
+      </AdminPage>
   );
 }

@@ -14,6 +14,8 @@ import BrewProcessFields from "@/app/components/BrewProcessFields";
 import { MaltExtractInput } from "@/app/components/MaltExtract";
 import { renameMalt } from "@/lib/brewing/rememberedExtract";
 import { useRememberedExtracts } from "@/lib/brewing/useRememberedExtracts";
+import VegetableFields from "@/app/components/VegetableFields";
+import { VEGETABLES } from "@/lib/recipes/vegetables";
 import YeastFields from "@/app/components/YeastFields";
 import YeastPackageCountField from "@/app/components/YeastPackageCountField";
 
@@ -780,10 +782,16 @@ export default function BatchEditTypeFields({
         </>
       )}
 
-      {batch.type === "Other"
-        ? <YeastPackageCountField defaultValue={batch.yeast_package_count} />
-        : <YeastFields recipe={batch} />}
-      <BatchEditAdditiveFields defaultValue={batch.additives ?? ""} />
+      {batch.type === VEGETABLES ? (
+        <VegetableFields ingredients={batch.ingredients} process={batch.brew_process} />
+      ) : (
+        <>
+          {batch.type === "Other"
+            ? <YeastPackageCountField defaultValue={batch.yeast_package_count} />
+            : <YeastFields recipe={batch} />}
+          <BatchEditAdditiveFields defaultValue={batch.additives ?? ""} />
+        </>
+      )}
       <div>
         <label className="mb-1 block font-semibold">{t("Full process")}</label>
         <PublicMentionTextarea

@@ -2,12 +2,11 @@
 
 import PageLoading from "@/app/components/PageLoading";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import BackButton from "@/app/components/BackButton";
 import DatePickerInput from "@/app/components/DatePickerInput";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
+import AdminPage from "@/app/admin/AdminPage";
+import * as ui from "@/app/admin/styles";
 
 interface ChangelogEntry {
   version: string;
@@ -173,43 +172,37 @@ export function AdminContentClient() {
   }
 
   return (
-    <main className="min-h-screen px-5 py-12 text-white">
-      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-6 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
-        <div className="absolute left-4 top-4">
-          <BackButton />
-        </div>
-        <div className="absolute right-4 top-4"><MenuOverlay current="admin" /></div>
-        <PageHeading title="Site content" subtitle="Manage update notes and member announcements." />
-        {error && <p role="alert" className="my-4 rounded border border-red-400/40 bg-red-900/30 p-3">{error}</p>}
-        {saved && <p role="status" className="my-4 rounded border border-green-400/40 bg-green-900/20 p-3">{saved}</p>}
+    <AdminPage title="Site content" subtitle="Manage update notes and member announcements.">
+        {error && <p role="alert" className={ui.alert}>{error}</p>}
+        {saved && <p role="status" className={ui.notice}>{saved}</p>}
 
         <div className="grid items-stretch gap-8 lg:grid-cols-2">
-          <section className="flex h-full flex-col space-y-4">
-            <h2 className="text-xl font-semibold text-green-200">Changelogs</h2>
-            <form onSubmit={saveChangelog} className="flex flex-1 flex-col gap-3 rounded-xl border border-white/10 bg-white/5 p-4">
-              <label className="block text-sm">Version
-                <input required maxLength={32} value={version} onChange={(event) => setVersion(event.target.value)} placeholder="0.3.0" className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+          <section className="flex h-full min-w-0 flex-col">
+            <h2 className={ui.heading}>Changelogs</h2>
+            <form onSubmit={saveChangelog} className={`${ui.panel} flex flex-1 flex-col gap-4`}>
+              <label className="block text-sm font-medium text-white/75">Version
+                <input required maxLength={32} value={version} onChange={(event) => setVersion(event.target.value)} placeholder="0.3.0" className={`${ui.field} mt-1`} />
               </label>
-              <label className="block text-sm">Release date
-                <DatePickerInput required type="date" value={date} onValueChange={setDate} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+              <label className="block text-sm font-medium text-white/75">Release date
+                <DatePickerInput required type="date" value={date} onValueChange={setDate} className={`${ui.field} mt-1`} />
               </label>
-              <label className="block text-sm">Title
-                <input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+              <label className="block text-sm font-medium text-white/75">Title
+                <input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} className={`${ui.field} mt-1`} />
               </label>
-              <label className="block text-sm">Markdown body
-                <textarea required maxLength={10000} rows={6} value={body} onChange={(event) => setBody(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+              <label className="block text-sm font-medium text-white/75">Markdown body
+                <textarea required maxLength={10000} rows={6} value={body} onChange={(event) => setBody(event.target.value)} className={`${ui.field} mt-1`} />
               </label>
               <div className="mt-auto space-y-2 pt-3">
-                <button disabled={saving} className="self-start rounded border border-green-400/40 bg-green-800/60 px-4 py-2 font-semibold disabled:opacity-50">
+                <button disabled={saving} className={ui.primaryButton}>
                   {saving ? "Saving…" : "Save release note"}
                 </button>
               </div>
             </form>
-            <section className="rounded-xl border border-white/10 bg-white/5 p-3">
+            <section className={`${ui.panel} mt-4 !py-3`}>
               <div className="flex w-full items-center justify-between gap-3 text-left">
                 <span className="flex items-center gap-2 font-medium">
                   <span>Saved changelogs</span>
-                  <span className="text-sm text-white/50">
+                  <span className="text-sm text-white/60">
                     {loading ? "Loading…" : `${changelog.length} ${changelog.length === 1 ? "entry" : "entries"}`}
                   </span>
                 </span>
@@ -230,7 +223,7 @@ export function AdminContentClient() {
                 ) : (
                   <ul className="space-y-2">
                     {changelog.map((entry) => (
-                      <li key={entry.version} className="flex items-center justify-between gap-3 rounded border border-white/10 p-3">
+                      <li key={entry.version} className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-black/20 p-3">
                         <button type="button" onClick={() => {
                           setVersion(entry.version);
                           setDate(entry.entry_date);
@@ -238,9 +231,9 @@ export function AdminContentClient() {
                           setBody(entry.body);
                         }} className="min-w-0 text-left hover:text-green-200">
                           <span className="block font-medium">{entry.version} · {entry.title}</span>
-                          <span className="text-xs text-white/50">{entry.entry_date}</span>
+                          <span className="text-xs text-white/60">{entry.entry_date}</span>
                         </button>
-                        <button type="button" onClick={() => setPendingRemoval({ kind: "changelog", id: entry.version })} className="text-xs text-red-300 underline">Delete</button>
+                        <button type="button" onClick={() => setPendingRemoval({ kind: "changelog", id: entry.version })} className="min-h-11 px-2 text-sm text-red-300 underline underline-offset-4">Delete</button>
                       </li>
                     ))}
                   </ul>
@@ -249,36 +242,36 @@ export function AdminContentClient() {
             </section>
           </section>
 
-          <section className="flex h-full flex-col space-y-4">
-            <h2 className="text-xl font-semibold text-green-200">Announcements</h2>
-            <form onSubmit={saveAnnouncement} className="flex flex-1 flex-col gap-3 rounded-xl border border-white/10 bg-white/5 p-4">
-              <label className="block text-sm">Title
-                <input required maxLength={160} value={announcementTitle} onChange={(event) => setAnnouncementTitle(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+          <section className="flex h-full min-w-0 flex-col">
+            <h2 className={ui.heading}>Announcements</h2>
+            <form onSubmit={saveAnnouncement} className={`${ui.panel} flex flex-1 flex-col gap-4`}>
+              <label className="block text-sm font-medium text-white/75">Title
+                <input required maxLength={160} value={announcementTitle} onChange={(event) => setAnnouncementTitle(event.target.value)} className={`${ui.field} mt-1`} />
               </label>
-              <label className="block text-sm">Message
-                <textarea required maxLength={5000} rows={5} value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+              <label className="block text-sm font-medium text-white/75">Message
+                <textarea required maxLength={5000} rows={5} value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} className={`${ui.field} mt-1`} />
               </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={announcementActive} onChange={(event) => setAnnouncementActive(event.target.checked)} />
+              <label className="flex min-h-11 items-center gap-3 text-sm">
+                <input type="checkbox" className="h-5 w-5 accent-green-600" checked={announcementActive} onChange={(event) => setAnnouncementActive(event.target.checked)} />
                 Active immediately (optional schedule still applies)
               </label>
-              <label className="block text-sm">Starts (optional)
-                <DatePickerInput type="datetime-local" value={announcementStarts} onValueChange={setAnnouncementStarts} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+              <label className="block text-sm font-medium text-white/75">Starts (optional)
+                <DatePickerInput type="datetime-local" value={announcementStarts} onValueChange={setAnnouncementStarts} className={`${ui.field} mt-1`} />
               </label>
-              <label className="block text-sm">Ends (optional)
-                <DatePickerInput type="datetime-local" value={announcementEnds} onValueChange={setAnnouncementEnds} className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2" />
+              <label className="block text-sm font-medium text-white/75">Ends (optional)
+                <DatePickerInput type="datetime-local" value={announcementEnds} onValueChange={setAnnouncementEnds} className={`${ui.field} mt-1`} />
               </label>
               <div className="mt-auto pt-3">
-                <button disabled={saving} className="self-start rounded border border-green-400/40 bg-green-800/60 px-4 py-2 font-semibold disabled:opacity-50">
+                <button disabled={saving} className={ui.primaryButton}>
                   {saving ? "Saving…" : "Create announcement"}
                 </button>
               </div>
             </form>
-            <section className="rounded-xl border border-white/10 bg-white/5 p-3">
+            <section className={`${ui.panel} mt-4 !py-3`}>
               <div className="flex w-full items-center justify-between gap-3 text-left">
                 <span className="flex items-center gap-2 font-medium">
                   <span>Saved announcements</span>
-                  <span className="text-sm text-white/50">
+                  <span className="text-sm text-white/60">
                     {loading ? "Loading…" : `${announcements.length} ${announcements.length === 1 ? "entry" : "entries"}`}
                   </span>
                 </span>
@@ -299,13 +292,13 @@ export function AdminContentClient() {
                 ) : (
                   <ul className="space-y-2">
                     {announcements.map((announcement) => (
-                      <li key={announcement.id} className="flex items-start justify-between gap-3 rounded border border-white/10 p-3">
+                      <li key={announcement.id} className="flex items-start justify-between gap-3 rounded-lg border border-white/10 bg-black/20 p-3">
                         <div className="min-w-0">
                           <p className="font-medium">{announcement.title}</p>
                           <p className="line-clamp-2 text-sm text-white/60">{announcement.body}</p>
-                          <p className="mt-1 text-xs text-white/45">{announcement.is_active ? "Active" : "Inactive"}</p>
+                          <p className="mt-1 text-xs text-white/60">{announcement.is_active ? "Active" : "Inactive"}</p>
                         </div>
-                        <button type="button" onClick={() => setPendingRemoval({ kind: "announcement", id: announcement.id })} className="shrink-0 text-xs text-red-300 underline">Delete</button>
+                        <button type="button" onClick={() => setPendingRemoval({ kind: "announcement", id: announcement.id })} className="min-h-11 shrink-0 px-2 text-sm text-red-300 underline underline-offset-4">Delete</button>
                       </li>
                     ))}
                   </ul>
@@ -314,27 +307,27 @@ export function AdminContentClient() {
             </section>
           </section>
         </div>
-        <section className="mt-8 rounded-xl border border-amber-300/20 bg-amber-300/5 p-5">
-          <h2 className="text-xl font-semibold text-amber-100">Maintenance notice</h2>
-          <p className="mt-1 text-sm text-white/55">
+        <section className="mt-10">
+          <h2 className="text-lg font-semibold text-green-300">Maintenance notice</h2>
+          <p className="mt-1 text-sm text-white/60">
             This displays an announcement banner across the site; it does not disable access or put the app in read-only mode.
           </p>
-          <form onSubmit={saveMaintenance} className="mt-4 space-y-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={maintenanceEnabled} onChange={(event) => setMaintenanceEnabled(event.target.checked)} />
+          <form onSubmit={saveMaintenance} className={`${ui.panel} mt-3 space-y-4`}>
+            <label className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="checkbox" className="h-5 w-5 accent-green-600" checked={maintenanceEnabled} onChange={(event) => setMaintenanceEnabled(event.target.checked)} />
               Show service notice
             </label>
-            <label className="block text-sm">Notice
+            <label className="block text-sm font-medium text-white/75">Notice
               <textarea
                 value={maintenanceMessage}
                 onChange={(event) => setMaintenanceMessage(event.target.value)}
                 maxLength={500}
                 rows={2}
                 placeholder="We will be performing maintenance…"
-                className="mt-1 w-full rounded border border-white/20 bg-black/40 p-2"
+                className={`${ui.field} mt-1`}
               />
             </label>
-            <button disabled={savingMaintenance} className="rounded border border-amber-300/30 bg-amber-900/30 px-4 py-2 text-sm font-semibold disabled:opacity-50">
+            <button disabled={savingMaintenance} className={ui.amberButton}>
               {savingMaintenance ? "Saving…" : "Save service notice"}
             </button>
           </form>
@@ -351,7 +344,6 @@ export function AdminContentClient() {
           }
           onCancel={() => setPendingRemoval(null)}
         />
-      </div>
-    </main>
+      </AdminPage>
   );
 }

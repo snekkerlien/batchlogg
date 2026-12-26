@@ -6,6 +6,8 @@ import { Qty, UnitAwareText } from "@/app/components/Units";
 import ExpandableText from "@/app/components/ExpandableText";
 import IngredientTotalLines from "@/app/components/IngredientTotalLines";
 import BrewProcessDetails from "@/app/components/BrewProcessDetails";
+import VegetableDetails from "@/app/components/VegetableDetails";
+import { VEGETABLES } from "@/lib/recipes/vegetables";
 import YeastDetails from "@/app/components/YeastDetails";
 import PublicMentionText from "@/app/components/PublicMentionText";
 import { useTranslation } from "@/lib/i18n/useTranslation";
@@ -30,6 +32,7 @@ function brewTypeLabel(
   batch: Pick<Batch, "type"> & Partial<Pick<Batch, "beer_subtype">>,
   t: (key: string) => string
 ): string {
+  if (batch.type === VEGETABLES) return t(VEGETABLES);
   if (batch.type !== "Beer") return batch.type;
 
   const method = batch.beer_subtype ? BEER_METHODS[batch.beer_subtype] : undefined;
@@ -80,6 +83,7 @@ export default function BatchRecipeCard({
     isWineCiderOrSeltzer &&
     (hasText(batch.juice_type) || batch.sugar_amount != null || hasText(batch.yeast) || batch.yeast_package_count != null)
   );
+  const methodTitle = batch.type === VEGETABLES ? "Full process" : "Brewing method";
   const hasOtherDetails = Boolean(
     batch.type === "Other" &&
     (batch.other_style ||
@@ -259,11 +263,15 @@ export default function BatchRecipeCard({
           </RecipeSection>
         )}
 
+        {batch.type === VEGETABLES && (
+          <RecipeSection title="Vegetables and salt"><VegetableDetails recipe={batch} /></RecipeSection>
+        )}
+
         {hasText(batch.additives) && (
           <RecipeSection title="Additives"><p className="whitespace-pre-line"><UnitAwareText text={batch.additives} /></p></RecipeSection>
         )}
         {hasText(batch.full_process) && (
-          <RecipeSection title="Brewing method"><ExpandableText label="Brewing method"><p className="whitespace-pre-line"><PublicMentionText text={batch.full_process} unitAware /></p></ExpandableText></RecipeSection>
+          <RecipeSection title={methodTitle}><ExpandableText label={methodTitle}><p className="whitespace-pre-line"><PublicMentionText text={batch.full_process} unitAware /></p></ExpandableText></RecipeSection>
         )}
         {showNotes && hasText(batch.notes) && (
           <RecipeSection title="Brewer’s notes"><ExpandableText label="Brewer’s notes"><p className="whitespace-pre-line"><PublicMentionText text={batch.notes} unitAware /></p></ExpandableText></RecipeSection>

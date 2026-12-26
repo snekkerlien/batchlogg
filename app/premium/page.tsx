@@ -613,7 +613,7 @@ export default function PremiumPage() {
               <div className="mt-4 sm:mt-0">
                 <h3 className="text-lg font-semibold text-white">{t("Put your recipe in the spotlight")}</h3>
                 <p className="mt-2 max-w-2xl text-sm leading-6 text-white/65">
-                  {t("Feature one of your public recipes on your profile, so visitors can find a brew you’re proud to share. The profile banner is available on Free too. Premium adds the featured recipe.")}
+                  {t("Feature one of your public recipes on your profile, so visitors can find a brew you’re proud to share. The profile banner is available on Free too. Premium adds the featured recipe and animated GIFs as your profile picture.")}
                 </p>
               </div>
             </section>

@@ -22,3 +22,21 @@ export function getOwnAvatarFile(
     return null;
   }
 }
+
+/** Whether a picture moves. It looks at the file itself, since its name and type can be anything. */
+export function isAnimatedPicture(file: Uint8Array) {
+  const text = (start: number, length: number) => String.fromCharCode(...file.subarray(start, start + length));
+  // Most GIFs move, and one that doesn't can be saved as another kind of picture.
+  if (text(0, 4) === "GIF8") return true;
+  if (text(0, 4) === "RIFF" && text(8, 8) === "WEBPVP8X") return (file[20] & 0b10) !== 0;
+  if (text(1, 3) === "PNG") {
+    const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
+    // An animated PNG says so before its first picture.
+    for (let at = 8; at + 8 <= file.length; at += view.getUint32(at) + 12) {
+      const kind = text(at + 4, 4);
+      if (kind === "acTL") return true;
+      if (kind === "IDAT") return false;
+    }
+  }
+  return false;
+}

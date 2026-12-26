@@ -292,6 +292,45 @@ const otherSteps = [
   },
 ] as const satisfies readonly ChecklistStep[];
 
+const vegetableSteps = [
+  {
+    id: "prepare",
+    title: "Clean jars, weights, and tools",
+    description:
+      "Wash everything that will touch the vegetables with hot water and soap, and rinse it well.",
+  },
+  {
+    id: "prepare-vegetables",
+    title: "Rinse, trim, and cut the vegetables",
+    description:
+      "Remove damaged or soft parts, then slice, shred, or leave them whole as the recipe says.",
+  },
+  {
+    id: "salt",
+    title: "Weigh the vegetables and the salt",
+    description:
+      "Weigh the vegetables after trimming. Use the salt amount in the recipe, and salt without iodine.",
+  },
+  {
+    id: "massage-or-brine",
+    title: "Work in the salt, or mix the brine",
+    description:
+      "Dry salt: massage until the vegetables release liquid. Brine: stir until all the salt is dissolved.",
+  },
+  {
+    id: "pack",
+    title: "Pack the jar and keep everything under the liquid",
+    description:
+      "Press out air pockets, put a weight on top, and leave some space for the liquid to rise.",
+  },
+  {
+    id: "seal",
+    title: "Close, label, and put the jar in place",
+    description:
+      "Use an airlock, or open the lid a little every day to let gas out. Write the date on the jar.",
+  },
+] as const satisfies readonly ChecklistStep[];
+
 export const BREW_DAY_STEPS = {
   "Beer:all_grain": allGrainBeerSteps,
   "Beer:fresh_wort_kit": freshWortBeerSteps,
@@ -310,6 +349,7 @@ export const BREW_DAY_STEPS = {
   Cider: ciderSteps,
   Wine: wineSteps,
   Seltzer: seltzerSteps,
+  Vegetables: vegetableSteps,
   Other: otherSteps,
 } as const satisfies Record<string, readonly ChecklistStep[]>;
 

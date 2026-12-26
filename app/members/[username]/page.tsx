@@ -1,5 +1,6 @@
 "use client";
 
+import { VEGETABLES } from "@/lib/recipes/vegetables";
 import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -643,7 +644,7 @@ const secondary = batchesRaw
             onClick={() => toggle(r.id)}
           />
         </div>
-        {expanded !== r.id && (
+        {expanded !== r.id && r.type !== VEGETABLES && (
           <div
             aria-label={`${r.name} ${t("recipe summary")}`}
             className="mt-3 grid grid-cols-3 gap-x-2 gap-y-1.5 text-sm sm:flex sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1"

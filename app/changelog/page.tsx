@@ -131,7 +131,7 @@ export default function ChangelogClient() {
                 : "smooth",
             })
           }
-          className="fixed bottom-5 right-5 z-50 inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 bg-zinc-900/95 px-4 py-2 text-sm font-semibold text-white shadow-lg hover:border-green-300/40 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-300"
+          className="fixed bottom-5 right-5 z-50 hidden min-h-11 items-center gap-2 rounded-full border border-white/20 bg-zinc-900/95 md:inline-flex px-4 py-2 text-sm font-semibold text-white shadow-lg hover:border-green-300/40 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-300"
         >
           <span aria-hidden="true">↑</span>
           {t("Back to top")}

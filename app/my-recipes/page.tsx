@@ -34,6 +34,8 @@ import { GuessedExtractNote, MaltExtractInput } from "@/app/components/MaltExtra
 import { renameMalt } from "@/lib/brewing/rememberedExtract";
 import { useRememberedExtracts } from "@/lib/brewing/useRememberedExtracts";
 import YeastFields from "@/app/components/YeastFields";
+import VegetableFields from "@/app/components/VegetableFields";
+import { readVegetableProcess, VEGETABLES } from "@/lib/recipes/vegetables";
 import BeerColorGlass from "@/app/components/BeerColorGlass";
 import BeerStyleSelect from "@/app/components/BeerStyleSelect";
 import ExpandArrowButton from "@/app/components/ExpandArrowButton";
@@ -100,8 +102,18 @@ const batchFormRoutes: Record<string, string> = {
   other: "other",
   seltzer: "hard%20seltzer",
   "hard seltzer": "hard%20seltzer",
+  vegetables: "vegetables",
   wine: "wine",
 };
+
+function vegetableStats(value: unknown, t: (key: string) => string): [string, string][] {
+  const { salt_percent, days, target_ph } = readVegetableProcess(value);
+  return [
+    [t("Salt"), salt_percent === null ? "—" : `${salt_percent}%`],
+    [t("Days"), String(days ?? "—")],
+    ["pH", String(target_ph ?? "—")],
+  ];
+}
 
 export default function RecipesPage() {
   const router = useRouter();
@@ -842,7 +854,10 @@ function removeDryHop(index: number) {
                   ? `Beer - ${r.ingredients.beer_style.trim()}`
                   : r.type === "Other" && getOtherRecipeStyle(r.ingredients)
                     ? getOtherRecipeStyle(r.ingredients)
-                    : r.type;
+                    : r.type === VEGETABLES ? t(VEGETABLES) : r.type;
+              const stats: [string, string][] = r.type === VEGETABLES
+                ? vegetableStats(r.brew_process, t)
+                : [["OG", og], ["FG", fg], ["ABV", `${abv}%`]];
 
               return (
                               <div
@@ -889,18 +904,12 @@ function removeDryHop(index: number) {
   aria-label={`${r.name} ${t("recipe summary")}`}
   className="mt-3 grid grid-cols-3 gap-x-2 gap-y-1.5 text-sm sm:flex sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-1"
 >
-  <span className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 bg-black/20 px-2 py-1 sm:gap-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
-    <strong className="text-[10px] text-white/55 sm:text-sm sm:text-white">OG:</strong>
-    <span className="text-xs sm:text-sm">{og}</span>
-  </span>
-  <span className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 bg-black/20 px-2 py-1 sm:gap-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
-    <strong className="text-[10px] text-white/55 sm:text-sm sm:text-white">FG:</strong>
-    <span className="text-xs sm:text-sm">{fg}</span>
-  </span>
-  <span className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 bg-black/20 px-2 py-1 sm:gap-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
-    <strong className="text-[10px] text-white/55 sm:text-sm sm:text-white">ABV:</strong>
-    <span className="text-xs sm:text-sm">{abv}%</span>
-  </span>
+  {stats.map(([label, value]) => (
+    <span key={label} className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 bg-black/20 px-2 py-1 sm:gap-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
+      <strong className="text-[10px] text-white/55 sm:text-sm sm:text-white">{label}:</strong>
+      <span className="text-xs sm:text-sm">{value}</span>
+    </span>
+  ))}
   {(r.type === "Beer" || r.type === "Braggot") && (
     <>
       <span className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap rounded-md border border-white/10 bg-black/20 px-2 py-1 sm:gap-1.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
@@ -1308,13 +1317,17 @@ function removeDryHop(index: number) {
           className="p-3 rounded bg-black/40 border border-white/20"
         />
 
-        <label className="font-semibold">OG</label>
-        <GravityField
-          name="og"
-          {...editGravity.og}
-          required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"}
-          className="w-full p-3 rounded bg-black/40 border border-white/20"
-        />
+        {editRecipe.type !== VEGETABLES && (
+          <>
+            <label className="font-semibold">OG</label>
+            <GravityField
+              name="og"
+              {...editGravity.og}
+              required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"}
+              className="w-full p-3 rounded bg-black/40 border border-white/20"
+            />
+          </>
+        )}
 
         {editRecipe.type === "Beer" && editBeerSubtype === "fresh_wort_kit" && (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -1352,7 +1365,7 @@ function removeDryHop(index: number) {
             </label>
           </div>
         )}
-        {!(editRecipe.type === "Beer" && editBeerSubtype !== "all_grain") && (
+        {editRecipe.type !== VEGETABLES && !(editRecipe.type === "Beer" && editBeerSubtype !== "all_grain") && (
           <>
             <label className="font-semibold">FG</label>
             <GravityField
@@ -1363,7 +1376,9 @@ function removeDryHop(index: number) {
           </>
         )}
 
-        <YeastFields key={`yeast-${editRecipe.id}`} recipe={editRecipe} label={t("Yeast")} required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"} />
+        {editRecipe.type === VEGETABLES
+          ? <VegetableFields key={`vegetables-${editRecipe.id}`} ingredients={editRecipe.ingredients} process={editRecipe.brew_process} />
+          : <YeastFields key={`yeast-${editRecipe.id}`} recipe={editRecipe} label={t("Yeast")} required={editRecipe.type === "Beer" && editBeerSubtype !== "all_grain"} />}
 
         {/* TYPE SPECIFIC */}
         {editRecipe.type === "Mead" && (
@@ -1854,12 +1869,14 @@ function removeDryHop(index: number) {
         )}
 
         {/* Shared fields */}
-        <div>
-          <label className="mb-2 block font-semibold">{t("Additives")}</label>
-          <RecipeAdditiveFields
-            defaultValue={String(editRecipe.additives ?? "")}
-          />
-        </div>
+        {editRecipe.type !== VEGETABLES && (
+          <div>
+            <label className="mb-2 block font-semibold">{t("Additives")}</label>
+            <RecipeAdditiveFields
+              defaultValue={String(editRecipe.additives ?? "")}
+            />
+          </div>
+        )}
 
         <label className="font-semibold">{t("Full process")}</label>
         <PublicMentionTextarea
@@ -1879,7 +1896,7 @@ function removeDryHop(index: number) {
           className="block w-full rounded border border-white/20 bg-black/40 p-3"
         />
 
-        <RecipeSecondaryFields
+        {editRecipe.type !== VEGETABLES && <RecipeSecondaryFields
           key={editRecipe.id}
           defaultValue={editRecipe.secondary_additions}
           defaultNotes={editRecipe.secondary_notes}
@@ -1887,7 +1904,7 @@ function removeDryHop(index: number) {
             editRecipe.had_secondary === true ||
             Boolean(editRecipe.secondary_additions || editRecipe.secondary_notes)
           }
-        />
+        />}
 
 
         <button
@@ -2001,7 +2018,7 @@ function removeDryHop(index: number) {
               <h2 className="text-2xl font-bold text-center mb-6">{t("Choose recipe type")}</h2>
 
               <div className="flex flex-col gap-4">
-                {["Mead", "Beer", "Cider", "Wine", "Seltzer", "Braggot", "Other"].map((type) => (
+                {["Mead", "Beer", "Cider", "Wine", "Seltzer", "Braggot", VEGETABLES, "Other"].map((type) => (
                   <button
                     key={type}
                     onClick={() => {

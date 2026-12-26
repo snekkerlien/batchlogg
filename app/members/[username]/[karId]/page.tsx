@@ -2,6 +2,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+import { VEGETABLES } from "@/lib/recipes/vegetables";
+import VegetableDetails from "@/app/components/VegetableDetails";
 import { supabaseServer } from "../../../../lib/supabase/supabaseServerFinal";
 import MenuOverlay from "./MenuOverlay";
 import BackButton from "./BackButton";
@@ -129,7 +131,7 @@ batch = translateOldRecipe(batch);
                 ? <TranslatedText text="Conditioning" />
                 : ["Sekundær", "secondary"].includes(batch.status)
                   ? <TranslatedText text="Secondary fermentation" />
-                  : <TranslatedText text="Primary fermentation" />
+                  : <TranslatedText text={batch.type === VEGETABLES ? "Fermenting" : "Primary fermentation"} />
           }
         />
 
@@ -167,7 +169,7 @@ batch = translateOldRecipe(batch);
                 </span>
               </p>
             <p className="opacity-80"><TranslatedText text="Volume:" /> <Qty kind="volume" value={batch.volume_l} /></p>
-            <p className="opacity-80">OG: {batch.og}</p>
+            {batch.type !== VEGETABLES && <p className="opacity-80">OG: {batch.og}</p>}
 
             {["Sekundær", "secondary"].includes(batch.status) && (
               <p className="opacity-80 mt-2">
@@ -294,6 +296,14 @@ batch = translateOldRecipe(batch);
         <p className="whitespace-pre-line"><strong><TranslatedText text="Additives:" /></strong><br />{batch.additives ? <UnitAwareText text={batch.additives} /> : <TranslatedText text="None" />}</p>
         <p className="whitespace-pre-line"><strong><TranslatedText text="Full process:" /></strong><br />{batch.full_process ? <PublicMentionText text={batch.full_process} unitAware /> : <TranslatedText text="No process described" />}</p>
         <p className="whitespace-pre-line"><strong><TranslatedText text="Notes:" /></strong><br />{batch.notes ? <PublicMentionText text={batch.notes} unitAware /> : <TranslatedText text="No notes" />}</p>
+      </>
+    )}
+
+    {batch.type === VEGETABLES && (
+      <>
+        <VegetableDetails recipe={batch} />
+        {batch.full_process && <p className="whitespace-pre-line"><strong><TranslatedText text="Full process:" /></strong><br /><PublicMentionText text={batch.full_process} unitAware /></p>}
+        {batch.notes && <p className="whitespace-pre-line"><strong><TranslatedText text="Notes:" /></strong><br /><PublicMentionText text={batch.notes} unitAware /></p>}
       </>
     )}
 

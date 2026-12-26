@@ -11,6 +11,7 @@
     import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
 import { brewProcessValue } from "@/lib/recipes/brewProcess";
 import { yeastListColumn } from "@/lib/recipes/yeasts";
+import { readVegetableForm, VEGETABLES } from "@/lib/recipes/vegetables";
 
 
     export const runtime = "nodejs";
@@ -184,6 +185,10 @@ import { yeastListColumn } from "@/lib/recipes/yeasts";
             fields.abv = null;
             fields.hops = [];
         }
+        }
+        if (fields.type === VEGETABLES) {
+            delete fields.ingredients;
+            if (fields.vegetables_json !== undefined) Object.assign(fields, readVegetableForm(fields.vegetables_json));
         }
         if (fields.type === "Other") {
             fields.ingredients = withOtherRecipeStyle(otherStyle, fields.ingredients);

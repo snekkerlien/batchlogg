@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import BackToTop from "./BackToTop";
 import TranslatedText from "./TranslatedText";
 
 const GROUPS = [
@@ -40,6 +41,7 @@ export default function SiteFooter() {
     <footer className="relative z-10 mt-12 w-full bg-black/30 text-center text-sm text-white/80 [text-shadow:0_1px_3px_rgb(0_0_0/80%)] md:text-left">
       <div aria-hidden="true" className="h-px bg-gradient-to-r from-transparent via-green-400/50 to-transparent" />
       <div className="mx-auto max-w-5xl px-6 pb-16 pt-7 md:pb-5">
+        <BackToTop />
         <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:flex md:justify-between md:gap-x-8">
           <div className="col-span-2 md:max-w-52">
             <Link href="/" className="inline-flex items-center gap-2.5 text-lg font-bold text-white transition hover:text-green-200">

@@ -2,6 +2,7 @@ import { loadTastingReminderIds } from "@/lib/brewing/tastingReminders";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { buildGravityReminders } from "@/lib/brewing/gravityReminders";
+import { VEGETABLES } from "@/lib/recipes/vegetables";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
 
   const { data: activeBatches, error: batchesError } = await serviceRole
     .from("batches")
-    .select("id, name, startdato, created_at, status")
+    .select("id, name, type, startdato, created_at, status")
     .eq("user_id", user.id)
     .in("status", ["Aktiv", "Sekundær", "secondary", "Conditioning"]);
 
@@ -64,7 +65,7 @@ export async function GET(request: NextRequest) {
     const { staleReadingReminders, stableGravityReminders } =
       buildGravityReminders(
         user.id,
-        activeBatches ?? [],
+        (activeBatches ?? []).filter((batch) => batch.type !== VEGETABLES),
         readings ?? [],
         Date.now()
       );

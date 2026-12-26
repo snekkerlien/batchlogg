@@ -14,6 +14,7 @@ import { validatePublicMentions } from "@/lib/community/mentions";
 import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
 import { brewProcessValue } from "@/lib/recipes/brewProcess";
 import { yeastListColumn } from "@/lib/recipes/yeasts";
+import { readVegetableForm, VEGETABLES } from "@/lib/recipes/vegetables";
 
 // -----------------------------
 // MAIN FUNCTION
@@ -259,8 +260,10 @@ export async function createRecipe(formData: FormData) {
   // Other
   const ingredients_json = formData.get("ingredients_json") as string;
   const otherIngredients = ingredients_json ? JSON.parse(ingredients_json) : null;
-  const ingredients =
-    type === "Beer"
+  const vegetables = type === VEGETABLES ? readVegetableForm(formData.get("vegetables_json")) : null;
+  const ingredients = vegetables
+    ? vegetables.ingredients
+    : type === "Beer"
       ? {
           beer_subtype: beerSubtype,
           beer_style: beerStyle,
@@ -301,7 +304,9 @@ export async function createRecipe(formData: FormData) {
     };
   }
 
-  const brewProcess = type === "Beer" && beerSubtype === "all_grain" ? brewProcessValue(formData.get("brew_process_json")) : null;
+  const brewProcess = vegetables
+    ? vegetables.brew_process
+    : type === "Beer" && beerSubtype === "all_grain" ? brewProcessValue(formData.get("brew_process_json")) : null;
 
   const { error } = await supabase.from("recipes").insert({
     user_id,

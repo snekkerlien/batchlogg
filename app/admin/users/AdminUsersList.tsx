@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { membershipLabel } from "@/lib/auth/membership";
 import { planTierLabel, type PlanTier } from "@/lib/auth/plan";
+import * as ui from "@/app/admin/styles";
 
 type AdminUser = {
   id: string;
@@ -30,74 +31,69 @@ export default function AdminUsersList({ users }: { users: AdminUser[] }) {
   }, [search, users]);
 
   return (
-    <section aria-label="User accounts" className="space-y-4">
-      <label className="block text-sm font-medium text-white/75">
+    <section aria-label="User accounts">
+      <label className={ui.fieldLabel}>
         Search users
         <input
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Username or email"
-          className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-black/30 px-3 text-white placeholder:text-white/40"
+          className={`${ui.field} mt-1`}
         />
       </label>
-      <p aria-live="polite" className="text-sm text-white/55">
+      <p aria-live="polite" className="mb-3 mt-4 text-sm text-white/60">
         {filteredUsers.length} of {users.length} users
       </p>
       {filteredUsers.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-center text-white/60">
+        <p className={ui.empty}>
           {users.length === 0 ? "No users found." : "No users match your search."}
-        </div>
+        </p>
       ) : (
-        <div className="space-y-4">
+        <ul className={ui.list}>
           {filteredUsers.map((user) => (
-            <Link
-              key={user.id}
-              href={`/admin/users/${user.id}`}
-              className="group block rounded-xl border border-white/10 bg-white/5 p-5 transition hover:border-green-400/30 hover:bg-white/10"
-            >
-              <div className="flex items-center gap-4">
+            <li key={user.id}>
+              <Link
+                href={`/admin/users/${user.id}`}
+                className="group flex items-center gap-4 px-4 py-3 transition hover:bg-white/[0.06]"
+              >
                 {user.avatar_url ? (
                   <img
                     src={user.avatar_url}
                     alt=""
-                    className="h-12 w-12 rounded-full border border-white/20 object-cover"
+                    loading="lazy"
+                    className="h-11 w-11 shrink-0 rounded-full border border-white/20 object-cover"
                   />
                 ) : (
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60">
-                    ?
-                  </div>
+                  <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/30 font-semibold text-green-300">
+                    {/^\w/.test(user.username) ? user.username[0].toUpperCase() : "?"}
+                  </span>
                 )}
-                <div className="min-w-0">
-                  <p className="truncate text-lg font-semibold text-green-300">
-                    {user.username}
-                  </p>
-                  <p className="break-all text-sm text-white/80">
-                    {user.email || "No email"}
-                  </p>
-                  <p className="mt-1 text-sm text-zinc-400">
-                    Created: {new Date(user.created_at).toLocaleString()}
-                  </p>
-                  <p className="mt-1 text-sm text-zinc-400">
-                    {user.is_public ? "Public profile" : "Private profile"}
-                  </p>
-                  <p className="mt-1 text-sm text-green-200/75">
-                    Role: {membershipLabel(user.membership_status)}
-                  </p>
-                  <p className="mt-1 text-sm text-green-200">
-                    Tier: {planTierLabel(user.account_tier)}
-                  </p>
-                </div>
-                <span
-                  aria-hidden="true"
-                  className="ml-auto text-xl text-green-300 transition group-hover:translate-x-1"
-                >
-                  →
+                <span className="min-w-0 flex-1 md:flex md:items-center md:gap-4">
+                  <span className="block min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{user.username}</span>
+                    <span className="block break-all text-sm text-white/70">{user.email || "No email"}</span>
+                    <span className="block text-sm text-white/55">
+                      Created {new Date(user.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Oslo" })}
+                    </span>
+                  </span>
+                  <span className="mt-2 flex flex-wrap gap-1.5 md:mt-0 md:max-w-[45%] md:justify-end">
+                    <span className={`${ui.badge} ${user.membership_status === "member" ? ui.tones.plain : ui.tones.amber}`}>
+                      {membershipLabel(user.membership_status)}
+                    </span>
+                    <span className={`${ui.badge} ${user.account_tier === "free" ? ui.tones.plain : ui.tones.green}`}>
+                      {planTierLabel(user.account_tier)}
+                    </span>
+                    <span className={`${ui.badge} ${ui.tones.plain}`}>
+                      {user.is_public ? "Public profile" : "Private profile"}
+                    </span>
+                  </span>
                 </span>
-              </div>
-            </Link>
+                <span aria-hidden="true" className="text-white/40 transition group-hover:translate-x-1 group-hover:text-white">›</span>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </section>
   );

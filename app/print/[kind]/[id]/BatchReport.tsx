@@ -5,6 +5,7 @@ import { buildReplay, type ReplayData, replayLines } from "@/lib/brewing/replay"
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { formatQuantity } from "@/lib/units";
 import { brewProcessGroups } from "@/lib/recipes/brewProcess";
+import { vegetablePlan, VEGETABLES } from "@/lib/recipes/vegetables";
 import { IngredientGroups, KeyNumbers, type Numbers, PrintText, useDateText, useRecipeNumbers } from "./PrintParts";
 import PrintGraph from "./PrintGraph";
 
@@ -20,6 +21,7 @@ export default function BatchReport({ data, recipe, options }: { data: ReplayDat
   const { start, moments } = buildReplay(data);
   const { gravity, temperature } = replayLines(data, start);
   const numbers: Numbers = [...useRecipeNumbers(recipe ?? { type: batch.type ?? "Other", volume: batch.volume_l, og: batch.og, fg: batch.fg, abv: batch.abv })];
+  if (recipe?.type === VEGETABLES) numbers.push(...vegetablePlan({ brew_process: recipe.brew_process }, system, t));
   const packaged = formatQuantity("volume", batch.packaged_volume_l, system);
   if (packaged) numbers.push([t("Packaged volume"), packaged]);
   if (batch.rating !== null) numbers.push([t("Rating"), `${batch.rating}/5`]);

@@ -1,4 +1,5 @@
 import { brewProcessValue } from "@/lib/recipes/brewProcess";
+import { readVegetableForm, VEGETABLES } from "@/lib/recipes/vegetables";
 import { yeastListColumn } from "@/lib/recipes/yeasts";
 type RecipeCsvRow = Record<string, string>;
 type RecipeInsertRow = Record<string, unknown>;
@@ -19,6 +20,7 @@ const recipeTypes = new Set([
   "Mead",
   "Other",
   "Seltzer",
+  "Vegetables",
   "Wine",
 ]);
 
@@ -201,8 +203,13 @@ export function recipeCsvRowToInsert(
     row.yeast_package_count = parseYeastPackageCount(csvRow.yeast_package_count);
   }
   Object.assign(row, yeastListColumn(row.yeast, csvRow.yeasts));
-  const brewProcess = brewProcessValue(csvRow.brew_process);
-  if (brewProcess) row.brew_process = brewProcess;
+  if (row.type === VEGETABLES) {
+    const process = csvRow.brew_process ? parseJson(csvRow.brew_process, "brew_process") : null;
+    Object.assign(row, readVegetableForm(JSON.stringify({ ingredients: row.ingredients, process })));
+  } else {
+    const brewProcess = brewProcessValue(csvRow.brew_process);
+    if (brewProcess) row.brew_process = brewProcess;
+  }
   if ("had_secondary" in csvRow) {
     row.had_secondary = parseBoolean(csvRow.had_secondary);
   }

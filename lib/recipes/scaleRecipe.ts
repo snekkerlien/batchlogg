@@ -1,6 +1,7 @@
 import { scaleBrewProcess } from "@/lib/recipes/brewProcess";
 import { getOtherRecipeIngredients } from "@/lib/recipes/otherRecipe";
 import { parseSecondaryAdditions } from "@/lib/recipes/secondaryAdditions";
+import { scaleVegetableProcess, VEGETABLES } from "@/lib/recipes/vegetables";
 
 const NUMBER_FIELDS = ["honey_amount", "sugar_amount", "base_liquid_amount", "boil_volume"];
 
@@ -48,7 +49,12 @@ export function scaleRecipe<Recipe extends Record<string, unknown>>(recipe: Reci
   for (const field of NUMBER_FIELDS) {
     if (field in recipe) scaled[field] = scaleAmount(recipe[field], "kg", factor);
   }
-  if (recipe.brew_process) scaled.brew_process = scaleBrewProcess(recipe.brew_process, factor);
+  if (recipe.type === VEGETABLES) {
+    scaled.ingredients = scaleRows(recipe.ingredients, "g");
+    scaled.brew_process = scaleVegetableProcess(recipe.brew_process, factor);
+  } else if (recipe.brew_process) {
+    scaled.brew_process = scaleBrewProcess(recipe.brew_process, factor);
+  }
   if (recipe.type === "Other") {
     const items = scaleRows(getOtherRecipeIngredients(recipe.ingredients), "kg");
     scaled.ingredients = Array.isArray(recipe.ingredients) || !recipe.ingredients

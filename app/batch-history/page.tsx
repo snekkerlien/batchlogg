@@ -1,5 +1,7 @@
 "use client";
 
+import { readVegetableProcess, VEGETABLES } from "@/lib/recipes/vegetables";
+import VegetableDetails from "@/app/components/VegetableDetails";
 import PageLoading from "@/app/components/PageLoading";
 import { Suspense, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -687,6 +689,8 @@ function BatchHistoryContent() {
                   : ["aktiv", "active"].includes(normalizedStatus)
                     ? t("Primary")
                     : status;
+              const isVegetables = batch.type === VEGETABLES;
+              const vegetablePlan = readVegetableProcess(batch.brew_process);
               const originalGravity = Number(batch.og);
               const finalGravity =
                 batch.fg === null || batch.fg === undefined
@@ -709,7 +713,11 @@ function BatchHistoryContent() {
                 Number(batch.packaged_volume_l) >= 0
                   ? (Number(batch.packaged_volume_l) / Number(batch.volume_l)) * 100
                   : null;
-              const batchMetrics = [
+              const batchMetrics = isVegetables ? [
+                { label: t("Salt"), value: vegetablePlan.salt_percent === null ? "—" : `${vegetablePlan.salt_percent}%` },
+                { label: t("Days"), value: String(vegetablePlan.days ?? "—") },
+                { label: t("Target pH"), value: String(vegetablePlan.target_ph ?? "—") },
+              ] : [
                 {
                   label: "OG",
                   value: Number.isFinite(originalGravity)
@@ -801,7 +809,7 @@ function BatchHistoryContent() {
                           {t("Recipe at brew time")}: {String(recipeSnapshot.name)}
                         </p>
                     ) : null}
-                    {isFinished && batch.packaged_volume_l != null && (
+                    {isFinished && !isVegetables && batch.packaged_volume_l != null && (
                         <p className="mt-2 text-sm text-green-100/80">
                           <strong>{t("Outcome")}:</strong>{" "}
                           <Qty kind="volume" value={batch.packaged_volume_l} /> {t("packaged")}
@@ -1053,9 +1061,11 @@ function BatchHistoryContent() {
                       </p>
                     )}
 
-                    <p className="text-sm">
-                      <strong>OG:</strong> {Number(batch.og).toFixed(3)}
-                    </p>
+                    {!isVegetables && (
+                      <p className="text-sm">
+                        <strong>OG:</strong> {Number(batch.og).toFixed(3)}
+                      </p>
+                    )}
 
                     {batch.fg && (
                       <p className="text-sm">
@@ -1074,7 +1084,7 @@ function BatchHistoryContent() {
                       {new Date(batch.startdato).toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB")}
                     </p>
 
-                    <section className="mt-6" aria-label={t("SG development chart")}>
+                    {!isVegetables && <section className="mt-6" aria-label={t("SG development chart")}>
                       <h3 className="text-xl font-bold mb-3 text-green-300">
                         {t("SG development")}
                       </h3>
@@ -1148,7 +1158,7 @@ function BatchHistoryContent() {
                           />
                         </section>
                       )}
-                    </section>
+                    </section>}
 
                     {(batch.type === "Beer" || batch.type === "Braggot") && (
                       <>
@@ -1357,6 +1367,8 @@ function BatchHistoryContent() {
                             <p><strong>{t("Sugar added")}:</strong> <Qty kind="kg" value={batch.sugar_amount} /></p>
                           </>
                         )}
+
+                        {isVegetables && <VegetableDetails recipe={batch} />}
 
                         {batch.type === "Other" && (
                           <>

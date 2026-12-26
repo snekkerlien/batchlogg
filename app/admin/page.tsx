@@ -1,12 +1,9 @@
 import { supabaseServer } from "../../lib/supabase/supabaseServerFinal";
 import { getMembershipRole, hasPermission } from "@/lib/auth/permissions";
 import { isFeatureEnabled } from "@/lib/features/toggles";
-import Link from "next/link";
-import BackButton from "../batch-history/BackButton";
-import MenuOverlay from "@/app/components/MenuOverlay";
-import PageHeading from "@/app/components/PageHeading";
 import AdminMilestones from "./AdminMilestones";
 import AdminTools, { type AdminToolGroup } from "./AdminTools";
+import AdminPage, { AdminDenied } from "@/app/admin/AdminPage";
 
 type CountQuery = PromiseLike<{
   count: number | null;
@@ -25,7 +22,7 @@ async function loadNotificationCount(
   return { count: count ?? 0, error: null };
 }
 
-export default async function AdminPage() {
+export default async function AdminPanelPage() {
   const { supabase, serviceRole } = supabaseServer();
 
   const {
@@ -35,20 +32,7 @@ export default async function AdminPage() {
   const role = await getMembershipRole(supabase, user);
   if (role === "member") {
     return (
-      <main className="min-h-screen flex items-center justify-center px-6 text-white">
-        <div className="rounded-xl border border-red-500/30 bg-black/60 p-8 text-center backdrop-blur-md">
-          <h1 className="text-2xl font-bold text-red-300">Access denied</h1>
-          <p className="mt-2 text-white/70">
-            This page is only available to administrators.
-          </p>
-          <Link
-            href="/"
-            className="mt-6 inline-block rounded-lg border border-white/20 bg-white/10 px-4 py-2 font-semibold hover:bg-white/20"
-          >
-            Go to main site
-          </Link>
-        </div>
-      </main>
+      <AdminDenied>This page is only available to administrators.</AdminDenied>
     );
   }
 
@@ -210,19 +194,7 @@ export default async function AdminPage() {
   ];
 
   return (
-    <main className="min-h-screen px-4 py-12 text-white sm:px-6">
-      <div className="relative mx-auto max-w-5xl rounded-xl border border-white/10 bg-black/60 p-5 pt-16 backdrop-blur-md sm:p-10 sm:pt-16">
-        <div className="absolute top-2 left-4 z-40 sm:top-4">
-          <BackButton />
-        </div>
-        <div className="absolute top-2 right-4 z-40 sm:top-4">
-          <MenuOverlay current="admin" />
-        </div>
-
-        <PageHeading
-          title={role === "moderator" ? "Moderator panel" : "Admin panel"}
-          subtitle={<>Signed in as <span className="text-white/90">{user?.email}</span></>}
-        />
+    <AdminPage title={role === "moderator" ? "Moderator panel" : "Admin panel"} subtitle={<>Signed in as <span className="text-white/90">{user?.email}</span></>}>
 
         {notificationErrors.length > 0 && (
           <p role="status" className="mb-6 rounded-lg border border-amber-300/20 bg-amber-950/20 p-3 text-center text-sm text-amber-100/80">
@@ -232,7 +204,6 @@ export default async function AdminPage() {
 
         {canManage && <AdminMilestones />}
         <AdminTools groups={groups} complete={notificationErrors.length === 0} />
-      </div>
-    </main>
+      </AdminPage>
   );
 }

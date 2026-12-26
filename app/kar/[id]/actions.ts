@@ -26,6 +26,7 @@ import { isBatchGuideDismissed } from "@/lib/brewing/batchGuide";
 import { parseYeastPackageCount } from "@/lib/brewing/yeastPackageCount";
 import { brewProcessValue } from "@/lib/recipes/brewProcess";
 import { yeastListColumn } from "@/lib/recipes/yeasts";
+import { readVegetableForm, VEGETABLES } from "@/lib/recipes/vegetables";
 import { packagingVolumesExceedTotal } from "@/lib/brewing/packagingVolume";
 import { getRecipeLimitStatus, recipeLimitError } from "@/lib/recipes/limits";
 import { recipeFromBatch } from "@/lib/recipes/fromBatch";
@@ -182,7 +183,9 @@ export async function createBatch(formData: FormData) {
   const inventoryBypassed =
     formData.get("inventory_bypass") === "true" &&
     sourceRecipeId !== null;
-  const useInventory = profile.use_inventory_for_batches === true && !inventoryBypassed;
+  // Stock has no vegetables, and their batches have no gravity.
+  const vegetables = formData.get("type") === VEGETABLES ? readVegetableForm(formData.get("vegetables_json")) : null;
+  const useInventory = profile.use_inventory_for_batches === true && !inventoryBypassed && !vegetables;
   let inventoryUsage: unknown[] = [];
   let inventorySelections: Record<string, string> = {};
   // Dry hops stay in stock until they are checked off on the batch.
@@ -328,7 +331,7 @@ export async function createBatch(formData: FormData) {
     kitUrl = parsedUrl.toString();
   }
 
-  if (!name || !volume_l || !startdato || !og) {
+  if (!name || !volume_l || !startdato || (!og && !vegetables)) {
     throw new Error("Mangler obligatoriske felter.");
   }
 
@@ -458,7 +461,9 @@ if (
 
 
   const boil_time = (formData.get("boil_time") as string) || "";
-  const brewProcess = type === "Beer" && beerSubtype === "all_grain" ? brewProcessValue(formData.get("brew_process_json")) : null;
+  const brewProcess = vegetables
+    ? vegetables.brew_process
+    : type === "Beer" && beerSubtype === "all_grain" ? brewProcessValue(formData.get("brew_process_json")) : null;
 
   const boil_volume_l = Number(formData.get("boil_volume_l") ?? formData.get("volume_l"));
   const manualIBURaw = formData.get("ibu");
@@ -500,7 +505,7 @@ if (type === "Beer" && beerSubtype === "fresh_wort_kit") {
 
   // Other fields
   const ingredients_json = formData.get("ingredients_json") as string;
-  const ingredients: Ingredient[] = ingredients_json ? JSON.parse(ingredients_json) : [];
+  const ingredients: Ingredient[] = vegetables ? vegetables.ingredients : ingredients_json ? JSON.parse(ingredients_json) : [];
   const otherStyleValue = formData.get("other_style");
   const other_style =
     type === "Other" && typeof otherStyleValue === "string"
@@ -1141,7 +1146,7 @@ ${notes}
       name,
       volume_l,
       startdato,
-      og,
+      og: vegetables ? null : og,
       type,
       beer_subtype: beerSubtype,
       beer_style: beerStyle,
@@ -1256,13 +1261,15 @@ ${notes}
     }
   }
 
-  const { error: sgError } = await serviceRole.from("sg_readings").insert({
-    batch_id: batch.id,
-    sg: og,
-    created_at: startdato,
-  });
-  if (sgError) {
-    throw new Error(`Could not save the initial SG reading: ${sgError.message}`);
+  if (!vegetables) {
+    const { error: sgError } = await serviceRole.from("sg_readings").insert({
+      batch_id: batch.id,
+      sg: og,
+      created_at: startdato,
+    });
+    if (sgError) {
+      throw new Error(`Could not save the initial SG reading: ${sgError.message}`);
+    }
   }
 
   // Without this, a batch that uses no stock of its own would leave the Brew Day waiting for one.
@@ -1320,7 +1327,7 @@ ${notes}
     if (linkedEvent && brewDayId) redirect(`/brew-days/${linkedEvent.id}?batch_started=1`);
   }
   const guideQuery =
-    isFirstBatch && !isBatchGuideDismissed(user, "first-batch")
+    isFirstBatch && !vegetables && !isBatchGuideDismissed(user, "first-batch")
       ? "?guide=first-batch"
       : "";
   redirect(`/kar/${karId}${guideQuery}`);
@@ -1873,10 +1880,6 @@ export async function finishBatch(formData: FormData) {
     }
   }
 
-  const fg = Number(fgRaw);
-  if (!Number.isFinite(fg) || fg <= 0) {
-    throw new Error("Enter a valid final gravity before finishing the batch");
-  }
   const ratingValue =
     typeof ratingRaw === "string" && ratingRaw.trim() !== ""
       ? Number(ratingRaw)
@@ -1896,6 +1899,7 @@ export async function finishBatch(formData: FormData) {
     "Bottles",
     "Keg",
     "Cans",
+    "Jars",
     "Mixed packaging",
     "Other",
   ]);
@@ -1965,6 +1969,10 @@ export async function finishBatch(formData: FormData) {
     throw new Error(`Could not load batch to finish: ${batchError.message}`);
   }
   if (!batch) throw new Error("Batch not found");
+  const fg = batch.type === VEGETABLES ? null : Number(fgRaw);
+  if (fg !== null && (!Number.isFinite(fg) || fg <= 0)) {
+    throw new Error("Enter a valid final gravity before finishing the batch");
+  }
   if (ratingValue !== null && batch.user_id !== user.id) {
     throw new Error("Only the batch owner can set a personal batch rating.");
   }
@@ -1988,7 +1996,7 @@ export async function finishBatch(formData: FormData) {
   }
 
   // Calculate ABV
-  const abv = (batch.og - fg) * 131.25;
+  const abv = fg === null ? null : (batch.og - fg) * 131.25;
 
   // Fetch batch notes
   const { data: batchNotes } = await supabase
@@ -2108,7 +2116,7 @@ export async function finishBatch(formData: FormData) {
   }
 
   const searchParams = new URLSearchParams();
-  if (!isBatchGuideDismissed(user, "bottling")) {
+  if (batch.type !== VEGETABLES && !isBatchGuideDismissed(user, "bottling")) {
     searchParams.set("guide", "bottling");
   }
   if (recipeLimitReached) {
@@ -2273,8 +2281,6 @@ export async function updateBatch(formData: FormData) {
     !name.trim() ||
     !Number.isFinite(volume_l) ||
     volume_l <= 0 ||
-    !Number.isFinite(og) ||
-    og <= 1 ||
     typeof startdato !== "string" ||
     !Number.isFinite(new Date(startdato).getTime())
   ) {
@@ -2293,6 +2299,10 @@ export async function updateBatch(formData: FormData) {
     throw new Error(`Could not verify batch: ${batchLookupError.message}`);
   }
   if (!batch) throw new Error("Batch not found or access denied");
+  const hasGravity = batch.type !== VEGETABLES;
+  if (hasGravity && (!Number.isFinite(og) || og <= 1)) {
+    throw new Error("Enter a valid batch name, volume, start date, and original gravity.");
+  }
 
   const typeUpdates: Record<string, unknown> = {};
   // Only sent for the stages the batch has been through. Empty means that it was not measured.
@@ -2501,6 +2511,8 @@ export async function updateBatch(formData: FormData) {
       throw new Error("Style or type must be 80 characters or fewer.");
     }
     typeUpdates.other_style = otherStyleValue.trim() || null;
+  } else if (batch.type === VEGETABLES) {
+    Object.assign(typeUpdates, readVegetableForm(formData.get("vegetables_json")));
   }
 
   const additives = formData.get("additives");
@@ -2529,7 +2541,9 @@ export async function updateBatch(formData: FormData) {
 
   let sgReadingChange: SGReadingChange | null = null;
 
-  if (firstReading) {
+  if (!hasGravity) {
+    // Vegetables are followed by their pH.
+  } else if (firstReading) {
     const { data: updatedReading, error: readingUpdateError } = await serviceRole
       .from("sg_readings")
       .update({ sg: og })
@@ -2565,7 +2579,7 @@ export async function updateBatch(formData: FormData) {
     .update({
       name: name.trim(),
       volume_l,
-      og,
+      ...(hasGravity ? { og } : {}),
       startdato,
       ...(formData.has("additives") ? { additives } : {}),
       ...(formData.has("notes") ? { notes } : {}),
@@ -2574,7 +2588,7 @@ export async function updateBatch(formData: FormData) {
         : {}),
       ...(formData.has("secondary_additions") ? { secondary_additions } : {}),
       ...(formData.has("secondary_notes") ? { secondary_notes } : {}),
-      ...(batch.fg != null && Number.isFinite(Number(batch.fg))
+      ...(hasGravity && batch.fg != null && Number.isFinite(Number(batch.fg))
         ? { abv: (og - Number(batch.fg)) * 131.25 }
         : {}),
       ...typeUpdates,

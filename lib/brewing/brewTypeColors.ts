@@ -9,6 +9,7 @@ export const BREW_TYPE_TONES: Record<string, BrewTypeTone> = {
   Braggot: { light: "#fdba74", dark: "#9a3412", glow: "#f97316", icon: "🍻" },
   "Hard Seltzer": { light: "#67e8f9", dark: "#0e7490", glow: "#06b6d4", icon: "🫧" },
   Seltzer: { light: "#67e8f9", dark: "#0e7490", glow: "#06b6d4", icon: "🫧" },
+  Vegetables: { light: "#86efac", dark: "#15803d", glow: "#22c55e", icon: "🥬" },
   Other: { light: "#c4b5fd", dark: "#5b21b6", glow: "#8b5cf6", icon: "🧪" },
 };
 

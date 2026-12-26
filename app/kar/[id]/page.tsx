@@ -29,6 +29,8 @@ import { isKnownRecipeType } from "@/lib/recipes/recipeTypes";
 import { brewTypeTone } from "@/lib/brewing/brewTypeColors";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import BatchReminders from "./BatchReminders";
+import PhLog from "./PhLog";
+import { VEGETABLES } from "@/lib/recipes/vegetables";
 import BatchRecipeCard, { beerSubtypeLabel } from "./BatchRecipeCard";
 import ActiveBatchOverview from "./ActiveBatchOverview";
 import DryHopPlanner from "./DryHopPlanner";
@@ -439,6 +441,8 @@ export default function KarPage({ params }: { params: { id: string } }) {
   const isOwner = kar.user_id === user.id;
   const canContribute = isOwner || isContributor;
   const hasActive = !!activeBatch;
+  // Salted vegetables have a pH log, and no gravity, racking, bottling or splitting.
+  const isVegetables = activeBatch?.type === VEGETABLES;
 
   const hasHistory = !!historyBatch;
   const splitVessels = [
@@ -684,7 +688,7 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
         ? t("Conditioning")
         : ["Sekundær", "secondary"].includes(activeBatch.status)
           ? t("Secondary fermentation")
-          : t("Primary fermentation")
+          : t(isVegetables ? "Fermenting" : "Primary fermentation")
     }
     title={vesselTitle}
     titleAction={isOwner && (
@@ -775,7 +779,7 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
         >
           {t("Start from a saved recipe")}
         </Link>
-        {["Mead", "Beer", "Cider", "Wine", "Hard Seltzer", "Braggot", "Other"].map((type) => (
+        {["Mead", "Beer", "Cider", "Wine", "Hard Seltzer", "Braggot", VEGETABLES, "Other"].map((type) => (
           <button
             key={type}
             onClick={() => {
@@ -1165,15 +1169,19 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
               className="p-3 rounded bg-black/40 border border-white/20"
             />
       
-            <label className="font-semibold">{t("Original Gravity (OG)")}</label>
-            <input
-              name="og"
-              type="number"
-              step="0.001"
-              defaultValue={activeBatch.og}
-              required
-              className="p-3 rounded bg-black/40 border border-white/20"
-            />
+            {!isVegetables && (
+              <>
+                <label className="font-semibold">{t("Original Gravity (OG)")}</label>
+                <input
+                  name="og"
+                  type="number"
+                  step="0.001"
+                  defaultValue={activeBatch.og}
+                  required
+                  className="p-3 rounded bg-black/40 border border-white/20"
+                />
+              </>
+            )}
 
             <BatchEditTypeFields batch={activeBatch} />
 
@@ -1226,7 +1234,7 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
 
 
     {/* Rack to secondary */}
-{hasActive && canContribute && activeBatch.status === "Aktiv" && (
+{hasActive && canContribute && !isVegetables && activeBatch.status === "Aktiv" && (
   <div className="mt-6 rounded-lg border border-white/10 bg-white/5 p-4">
     <div className="flex w-full items-center justify-between gap-3 font-semibold text-green-300">
       <span className="text-lg">{t("Rack to secondary")}</span>
@@ -1263,7 +1271,7 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
 )}
 
     {/* Rack to conditioning */}
-{hasActive && canContribute && ["Aktiv", "Sekundær", "secondary"].includes(activeBatch.status) && (
+{hasActive && canContribute && !isVegetables && ["Aktiv", "Sekundær", "secondary"].includes(activeBatch.status) && (
   <div className="mt-6 bg-white/5 border border-white/10 rounded-lg p-4">
     <div className="flex w-full items-center justify-between gap-3 font-semibold text-green-300">
       <span className="text-lg">{t("Rack to conditioning")}</span>
@@ -1337,7 +1345,11 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
 
         
 
-           {hasActive && canContribute && (
+{isVegetables && canContribute && (
+  <PhLog key={`ph-${activeBatch.id}`} batch={activeBatch} karId={String(kar.id)} notes={notes} onSaved={refreshBatchNotes} />
+)}
+
+           {hasActive && canContribute && !isVegetables && (
   <div id="sg-log" className="scroll-mt-6 bg-white/5 border border-white/10 rounded-lg p-4 mt-6 mb-6">
                <div className="flex w-full items-center justify-between gap-3 font-semibold text-green-300">
       <span className="text-lg">{t("Gravity & temperature")}</span>
@@ -1469,10 +1481,10 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
 {canContribute && hasActive && (
   <div id="finish-batch" className="scroll-mt-6 bg-white/5 border border-white/10 rounded-lg p-4 mt-6">
     <div className="flex w-full items-center justify-between gap-3 font-semibold text-green-300">
-      <span className="text-lg">{t("Finish & Bottle")}</span>
+      <span className="text-lg">{t(isVegetables ? "Finish batch" : "Finish & Bottle")}</span>
       <ExpandArrowButton
         expanded={openFinish}
-        label={t("Finish and bottle batch")}
+        label={t(isVegetables ? "Finish batch" : "Finish and bottle batch")}
         controls="finish-batch-content"
         onClick={() => setOpenFinish((open) => !open)}
       />
@@ -1508,7 +1520,9 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
           <input type="hidden" name="kar_id" value={kar.id} />
 
           <p className="text-sm text-white/70">
-            {t("Record how you bottled or stored this batch and how it turned out. These details will be saved with the finished batch.")}
+            {t(isVegetables
+              ? "Finish the batch when it tastes right and move it to the fridge. How it turned out is saved with the batch."
+              : "Record how you bottled or stored this batch and how it turned out. These details will be saved with the finished batch.")}
           </p>
           {lifecycleSchemaMessage && (
             <p role="alert" className="text-sm text-amber-300">
@@ -1516,15 +1530,17 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
             </p>
           )}
 
-          <input
-            type="number"
-            step="0.001"
-            name="fg"
-            aria-label={t("Final Gravity (FG)")}
-            placeholder={t("Final Gravity (FG)")}
-            className="p-3 rounded bg-black/40 border border-white/20"
-            required
-          />
+          {!isVegetables && (
+            <input
+              type="number"
+              step="0.001"
+              name="fg"
+              aria-label={t("Final Gravity (FG)")}
+              placeholder={t("Final Gravity (FG)")}
+              className="p-3 rounded bg-black/40 border border-white/20"
+              required
+            />
+          )}
 
           {isOwner && ratingsSchemaStatus === "ready" ? (
             <label className="flex flex-col gap-2 text-sm font-medium">
@@ -1549,6 +1565,17 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
             </p>
           ) : null}
 
+          {isVegetables ? (
+            <>
+              <input type="hidden" name="packaged_volume_l" value={currentVolume(activeBatch) ?? ""} />
+              <input type="hidden" name="packaging_method" value="Jars" />
+              <label className="flex flex-col gap-2 text-sm font-medium">
+                {t("Number of jars (optional)")}
+                <input name="package_count" type="number" min="1" step="1" className="p-3 rounded bg-black/40 border border-white/20" />
+              </label>
+            </>
+          ) : (
+          <>
           <label className="flex flex-col gap-2 text-sm font-medium">
             {t("Total finished volume")} (<UnitSymbol kind="volume" />)
             <UnitInput
@@ -1665,6 +1692,8 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
               </label>
             </div>
           </fieldset>
+          </>
+          )}
 
           <label className="flex w-full flex-col gap-2 text-sm font-medium">
             {t("Finishing notes (optional)")}
@@ -1696,7 +1725,7 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
           >
             {lifecycleSchemaStatus === "checking"
               ? t("Checking batch storage…")
-              : t("Finish & Bottle")}
+              : t(isVegetables ? "Finish batch" : "Finish & Bottle")}
           </button>
         </form>
       </div>
@@ -1747,7 +1776,7 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
   </>
 )}
 
-{hasActive && isOwner && splitVessels.length >= 2 && (
+{hasActive && isOwner && !isVegetables && splitVessels.length >= 2 && (
   <SplitBatchPanel
     key={`split-${activeBatch.id}`}
     batch={{ ...activeBatch, volume_l: currentVolume(activeBatch) }}
@@ -1760,7 +1789,9 @@ const beerColor = ["Beer", "Braggot"].includes(activeBatch?.type) && Number(acti
     key={`reminders-${activeBatch.id}`}
     batchId={activeBatch.id}
     stage={
-      activeBatch.status === "Conditioning"
+      isVegetables
+        ? "vegetables"
+        : activeBatch.status === "Conditioning"
         ? "conditioning"
         : ["Sekundær", "secondary"].includes(activeBatch.status)
           ? "secondary"

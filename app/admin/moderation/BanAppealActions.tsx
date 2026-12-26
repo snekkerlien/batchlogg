@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import * as ui from "@/app/admin/styles";
 
 type AppealAction = "request_info" | "dismiss" | "grant";
 type AppealStatus = "pending" | "info_requested" | "granted" | "dismissed";
@@ -83,12 +84,12 @@ export default function BanAppealActions({
             maxLength={3000}
             required
             rows={3}
-            className="w-full rounded-lg border border-white/20 bg-black/40 p-3 text-sm"
+            className={ui.field}
           />
           <button
             type="submit"
             disabled={busy !== null}
-            className="rounded-lg border border-amber-300/30 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-100 hover:bg-amber-500/20 disabled:opacity-50"
+            className={ui.amberButton}
           >
             {busy === "request_info" ? "Requesting…" : "Ask user for more information"}
           </button>
@@ -104,7 +105,7 @@ export default function BanAppealActions({
           type="button"
           onClick={() => setGrantConfirmationOpen(true)}
           disabled={busy !== null}
-          className="rounded-lg border border-green-400/40 bg-green-500/10 px-3 py-2 font-semibold text-green-300 hover:bg-green-500/20 disabled:cursor-wait disabled:opacity-50"
+          className={ui.greenButton}
         >
           {busy === "grant" ? "Granting…" : "Grant appeal and unban"}
         </button>
@@ -112,7 +113,7 @@ export default function BanAppealActions({
           type="button"
           onClick={() => void resolveAppeal("dismiss")}
           disabled={busy !== null}
-          className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 font-semibold hover:bg-white/20 disabled:cursor-wait disabled:opacity-50"
+          className={ui.button}
         >
           {busy === "dismiss" ? "Dismissing…" : "Dismiss appeal"}
         </button>

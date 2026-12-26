@@ -20,6 +20,7 @@ import { translateBatchError } from "@/lib/i18n/apiErrors";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { recallPage, rememberPage } from "@/lib/pageMemory";
 import { useAuthContext } from "@/app/providers/AuthProvider";
+import { VEGETABLES } from "@/lib/recipes/vegetables";
 
 
 interface KarType {
@@ -28,6 +29,7 @@ interface KarType {
   created_at: string;
   status: "Aktiv" | "Ledig" | "Sekundær" | "Conditioning";
   batchName?: string | null;
+  batchType?: string | null;
   activeBatchId?: string | null;
   latestReading?: { sg: number | string; created_at: string } | null;
   nextReminder?: {
@@ -73,8 +75,8 @@ function sharedVesselName(vessel: KarType & { ownerUsername: string }): string {
   return displayBatchName(vessel.batchName, `Vessel ${vessel.nummer}`);
 }
 
-function vesselStageLabel(status: KarType["status"], t: (key: string) => string): string {
-  if (status === "Aktiv") return t("Primary fermentation");
+function vesselStageLabel({ status, batchType }: KarType, t: (key: string) => string): string {
+  if (status === "Aktiv") return t(batchType === VEGETABLES ? "Fermenting" : "Primary fermentation");
   if (status === "Sekundær") return t("Secondary fermentation");
   if (status === "Conditioning") return t("Conditioning");
   return t("Empty vessel");
@@ -706,7 +708,7 @@ useEffect(() => {
             >
               {k.reservation && k.status === "Ledig"
                 ? <span className="line-clamp-2 break-words">{k.reservation.name || t("Unnamed recipe")}</span>
-                : vesselStageLabel(k.status, t)}
+                : vesselStageLabel(k, t)}
             </span>
             {k.reservation && (
               <span className="relative z-10 mt-1 text-center text-xs font-semibold leading-tight text-green-200">
@@ -904,7 +906,7 @@ useEffect(() => {
                   {sharedVesselName(vessel)}
                 </span>
                 <span className="relative z-10 mt-2 text-xs text-zinc-300">
-                  {vesselStageLabel(vessel.status, t)}
+                  {vesselStageLabel(vessel, t)}
                 </span>
                 {vessel.reservation && (
                   <span className="relative z-10 mt-1 text-xs font-semibold leading-tight text-green-200">

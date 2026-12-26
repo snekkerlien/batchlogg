@@ -1,5 +1,6 @@
 "use client";
 
+import { phReadings, VEGETABLES } from "@/lib/recipes/vegetables";
 import PageLoading from "@/app/components/PageLoading";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -205,6 +206,8 @@ export default function BatchInsightsPage() {
     };
   }, [batchId, t]);
 
+  const isVegetables = batch?.type === VEGETABLES;
+  const phLog = isVegetables ? phReadings(batchNotes) : [];
   const originalGravity = numberOrNull(batch?.og);
   const finalGravity = numberOrNull(batch?.fg);
   const finalAbv =
@@ -318,7 +321,7 @@ export default function BatchInsightsPage() {
             <header className="mt-6 rounded-xl border border-green-400/20 bg-green-500/10 p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <p className="text-sm font-medium text-green-200">
-                  {t("Batch packaged and finished")}
+                  {t(isVegetables ? "Finished" : "Batch packaged and finished")}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <PrintLink kind="batch" id={batch.id} className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-white/80 transition hover:border-white/20 hover:bg-white/10 hover:text-white sm:px-3 sm:text-sm" />
@@ -329,7 +332,7 @@ export default function BatchInsightsPage() {
                 {batch.name || t("Unnamed batch")}
               </h2>
               <p className="mt-1 text-sm text-white/60">
-                {[batch.type, finishedDate?.toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB")]
+                {[isVegetables ? t(VEGETABLES) : batch.type, finishedDate?.toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB")]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
@@ -343,6 +346,13 @@ export default function BatchInsightsPage() {
               aria-label={t("Batch results")}
               className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3"
             >
+              {isVegetables ? (
+                <>
+                  <Metric label="Last pH" value={phLog.length ? String(phLog[phLog.length - 1].ph) : "—"} />
+                  <Metric label="Jars" value={numberOrNull(batch.package_count) === null ? "—" : String(batch.package_count)} />
+                </>
+              ) : (
+              <>
               <Metric
                 label="Original gravity"
                 value={originalGravity === null ? "—" : originalGravity.toFixed(3)}
@@ -373,6 +383,8 @@ export default function BatchInsightsPage() {
                   ? `${conditioningRackLoss.toFixed(2)} L`
                   : t("Not recorded")}
               />
+              </>
+              )}
               <Metric
                 label="Fermentation time"
                 value={
@@ -381,10 +393,10 @@ export default function BatchInsightsPage() {
                     : `${fermentationDays} ${t(fermentationDays === 1 ? "day" : "days")}`
                 }
               />
-              {numberOrNull(batch.ibu) !== null && (
+              {!isVegetables && numberOrNull(batch.ibu) !== null && (
                 <Metric label="IBU" value={numberOrNull(batch.ibu)!.toFixed(1)} />
               )}
-              {numberOrNull(batch.ebc) !== null && (
+              {!isVegetables && numberOrNull(batch.ebc) !== null && (
                 <Metric label="Color (EBC)" value={numberOrNull(batch.ebc)!.toFixed(1)} />
               )}
             </section>
@@ -396,7 +408,20 @@ export default function BatchInsightsPage() {
 
             <section className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
               <h2 className="text-lg font-semibold text-green-200">{t("Fermentation readings")}</h2>
-              {readings.length === 0 ? (
+              {isVegetables ? (
+                phLog.length === 0 ? (
+                  <p className="mt-3 text-sm text-white/60">{t("No pH readings recorded.")}</p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-white/10 text-sm">
+                    {phLog.map((reading) => (
+                      <li key={reading.id} className="flex justify-between gap-4 py-2">
+                        <time dateTime={reading.time}>{new Date(reading.time).toLocaleString(language === "nb" ? "nb-NO" : "en-GB")}</time>
+                        <span className="font-semibold">pH {reading.ph}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : readings.length === 0 ? (
                 <p className="mt-3 text-sm text-white/60">{t("No gravity readings recorded.")}</p>
               ) : (
                 <SGReadingsList
@@ -414,10 +439,14 @@ export default function BatchInsightsPage() {
             <section className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
               <h2 className="text-lg font-semibold text-green-200">{t("Fermentation and conditioning timeline")}</h2>
               <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-                <TimelineDate label="Primary fermentation started" date={batch.startdato} />
-                <TimelineDate label="Secondary fermentation started" date={batch.secondary_startdate} />
-                <TimelineDate label="Conditioning started" date={batch.conditioning_startdate} />
-                <TimelineDate label="Packaged" date={batch.packaged_at} />
+                <TimelineDate label={isVegetables ? "Started" : "Primary fermentation started"} date={batch.startdato} />
+                {!isVegetables && (
+                  <>
+                    <TimelineDate label="Secondary fermentation started" date={batch.secondary_startdate} />
+                    <TimelineDate label="Conditioning started" date={batch.conditioning_startdate} />
+                    <TimelineDate label="Packaged" date={batch.packaged_at} />
+                  </>
+                )}
                 <TimelineDate label="Finished" date={batch.finished_date} />
               </dl>
               {(batch.secondary_additions || batch.secondary_notes) && (
@@ -485,7 +514,7 @@ export default function BatchInsightsPage() {
                     );
                   })}
                 </ol>
-              ) : (
+              ) : !isVegetables && (
                 <p className="mt-4 text-sm text-white/60">{t("No conditioning activity recorded.")}</p>
               )}
             </section>
@@ -578,7 +607,7 @@ export default function BatchInsightsPage() {
               )}
             </section>
 
-            <section className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
+            {!isVegetables && <section className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold text-green-200">
                   {t("Packaging")}
@@ -644,13 +673,13 @@ export default function BatchInsightsPage() {
                   />
                 )}
               </dl>
-            </section>
+            </section>}
 
             <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-5">
               <BatchTastings batchId={batch.id} />
             </div>
 
-            <BottleAging batchId={batch.id} />
+            {!isVegetables && <BottleAging batchId={batch.id} />}
 
             {batch.finished_notes && (
               <div className="mt-6">

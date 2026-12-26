@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { deleteAdminUser } from "./actions";
 import ConfirmDialog from "@/app/components/ConfirmDialog";
+import * as ui from "@/app/admin/styles";
 
 export default function DeleteUserButton({
   userId,
@@ -42,12 +43,14 @@ export default function DeleteUserButton({
   }
 
   return (
-    <div className="mt-10 max-w-md border-t border-red-400/30 pt-6">
+    <section className="mt-10">
+      <h2 className="mb-1 text-lg font-semibold text-red-300">Delete account</h2>
+      <p className="mb-3 text-sm text-white/60">Removes the user and everything they have saved. This cannot be undone.</p>
       <button
         type="button"
         onClick={() => setConfirmOpen(true)}
         disabled={pending}
-        className="rounded-lg bg-red-700 px-4 py-3 font-semibold hover:bg-red-800 disabled:cursor-wait disabled:opacity-50"
+        className={ui.dangerButton}
       >
         {pending ? "Deleting user..." : "Delete User"}
       </button>
@@ -64,6 +67,6 @@ export default function DeleteUserButton({
         onConfirm={handleDelete}
         onCancel={() => setConfirmOpen(false)}
       />
-    </div>
+    </section>
   );
 }
