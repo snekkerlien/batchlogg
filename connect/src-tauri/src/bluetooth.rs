@@ -16,7 +16,7 @@ pub struct ScannerStatus {
     pub error: Option<String>,
 }
 
-/// A decoded advertisement from a hydrometer or a keg scale.
+/// A decoded advertisement from a hydrometer, or from a keg scale or keg flow meter.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Broadcast {
     Hydrometer(DeviceReport),
@@ -105,8 +105,13 @@ mod platform {
         let mut found = Vec::new();
         for section in advertisement.ManufacturerData()? {
             let bytes = read_buffer(&section.Data()?)?;
-            if let Some(report) = crate::tilt::decode(section.CompanyId()?, &bytes, rssi) {
+            let company_id = section.CompanyId()?;
+            if let Some(report) = crate::tilt::decode(company_id, &bytes, rssi) {
                 found.push(Broadcast::Hydrometer(report));
+            }
+            let address = args.BluetoothAddress()?;
+            if let Some(report) = crate::kegtron::decode(company_id, &bytes, address, rssi) {
+                found.push(Broadcast::Scale(report));
             }
         }
         for section in advertisement.DataSections()? {
@@ -130,10 +135,9 @@ mod platform {
     pub fn start(on_report: ReportHandler, on_status: StatusHandler) -> Result<Scanner, String> {
         let unavailable = |_| "unavailable".to_string();
         let watcher = BluetoothLEAdvertisementWatcher::new().map_err(unavailable)?;
-        // Tilt iBeacons and keg scale service data are in the advertisement itself, so there is no
-        // need to ask devices for more.
+        // Kegtron only sends its volumes when it is asked. Tilt and KegScale send theirs anyway.
         watcher
-            .SetScanningMode(BluetoothLEScanningMode::Passive)
+            .SetScanningMode(BluetoothLEScanningMode::Active)
             .map_err(unavailable)?;
 
         let throttle = Mutex::new(Throttle::default());

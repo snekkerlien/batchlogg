@@ -92,6 +92,12 @@ export function getPremiumAccessSources(profile: {
   return sources;
 }
 
+/** Pages in Batchlogg Connect for testing new equipment. Only for developers and moderators. */
+export function canTestEquipment(membershipStatus: unknown) {
+  const role = normalizeMembershipRole(membershipStatus);
+  return role === "developer" || role === "moderator";
+}
+
 export function hasPermission(role: MembershipRole, permission: Permission) {
   return rolePermissions[role].has(permission);
 }

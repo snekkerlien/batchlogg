@@ -1,5 +1,14 @@
 export const MAX_READINGS_PER_UPLOAD = 100;
-export const DEVICE_KINDS = ["tilt", "ispindel", "gravitymon", "brewfather", "other"] as const;
+export const DEVICE_KINDS = [
+  "tilt",
+  "ispindel",
+  "gravitymon",
+  "brewfather",
+  "brewpiless",
+  "brewblox",
+  "inkbird",
+  "other",
+] as const;
 export const DEVICE_TRANSPORTS = ["bluetooth", "wifi"] as const;
 
 const UUID_PATTERN =
@@ -16,8 +25,10 @@ export interface ConnectReading {
   batchId: string | null;
   // The batch the device had before Connect was updated, used until it is connected in Batchlogg.
   initialBatchId: string | null;
-  sg: number;
+  // Null for temperature controllers, which always have a temperature.
+  sg: number | null;
   temperatureC: number | null;
+  targetTemperatureC: number | null;
   batteryV: number | null;
   rssi: number | null;
   recordedAt: string;
@@ -66,10 +77,11 @@ export function parseConnectReading(
 
   const batchId = value.batchId ?? null;
   if (batchId !== null && !isUuid(batchId)) return reject("invalid_batch");
-  if (typeof value.sg !== "number" || !Number.isFinite(value.sg) || value.sg < 0.98 || value.sg > 1.2) {
+  const temperatureC = value.temperatureC ?? null;
+  const sg = value.sg ?? null;
+  if (sg === null ? temperatureC === null : typeof sg !== "number" || !(sg >= 0.98 && sg <= 1.2)) {
     return reject("invalid_sg");
   }
-  const temperatureC = value.temperatureC ?? null;
   if (
     temperatureC !== null &&
     (typeof temperatureC !== "number" || !Number.isFinite(temperatureC) || temperatureC < -20 || temperatureC > 110)
@@ -100,8 +112,9 @@ export function parseConnectReading(
       id,
       batchId: batchId === null ? null : batchId.toLowerCase(),
       initialBatchId: isUuid(value.initialBatchId) ? value.initialBatchId.toLowerCase() : null,
-      sg: Math.round(value.sg * 10000) / 10000,
+      sg: sg === null ? null : Math.round(Number(sg) * 10000) / 10000,
       temperatureC: temperatureC === null ? null : Math.round(temperatureC * 100) / 100,
+      targetTemperatureC: optionalNumber(value.targetTemperatureC, -20, 110, 2),
       batteryV: optionalNumber(value.batteryV, 0, 10, 2),
       rssi: optionalNumber(value.rssi, -200, 50, 0),
       recordedAt: new Date(recordedAt).toISOString(),

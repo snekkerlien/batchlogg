@@ -6,7 +6,7 @@ import TranslatedText from "@/app/components/TranslatedText";
 export const metadata: Metadata = {
   title: "Batchlogg Connect setup guides",
   description:
-    "Step-by-step guides for connecting Tilt, RAPT, iSpindel, GravityMon, KegScale and cameras to Batchlogg Connect.",
+    "Step-by-step guides for connecting Tilt, RAPT, iSpindel, GravityMon, Inkbird, BrewPiLess, Brewblox, KegScale, Kegtron and cameras to Batchlogg Connect.",
   alternates: { canonical: "/connect/guides" },
 };
 
@@ -99,6 +99,47 @@ const guides = [
     help: "The device must send gravity. Temperature is optional. Connect keeps at most one reading every 15 minutes from each device.",
   },
   {
+    id: "inkbird",
+    title: "Inkbird ITC-308 Wi-Fi (experimental)",
+    connection: "Wi-Fi",
+    intro: "Connect reads the temperature and the target over your local network. It never changes the temperature or other settings.",
+    steps: [
+      "Set up the controller in the Smart Life or Tuya Smart app, on the same network as the PC.",
+      "Find the device ID and local key. This takes some technical experience: create a free developer account at iot.tuya.com, make a Cloud Project, link it to your app account and run the wizard in the free tool TinyTuya. It lists both.",
+      "Find the controller’s IP address in your router and reserve it, so it does not change.",
+      "On the Temperature controllers card in Connect, select Add a controller and choose Inkbird ITC-308 Wi-Fi. Enter the IP address, device ID and local key, and select Add.",
+      "Open the batch in Batchlogg, select Connect a device and choose it there.",
+    ],
+    help: "No answer? Close other programs that read the controller over the local network. The local key changes when the controller is set up again in the app.",
+  },
+  {
+    id: "brewpiless",
+    title: "BrewPiLess (experimental)",
+    connection: "Wi-Fi",
+    intro: "BrewPiLess sends the temperature, the target and any gravity to the PC over your local network. Connect never changes the temperature.",
+    steps: [
+      "On the Temperature controllers card in Connect, select Add a controller and choose BrewPiLess. The card shows an address and a format.",
+      "Open the web page of BrewPiLess and go to its logging settings. Choose generic HTTP logging with POST, and paste the address and the format from Connect.",
+      "Set the data type to application/json and the log time period to 900 seconds. If BrewPiLess uses °F, change the C after tempUnit in the format to F. With more than one BrewPiLess, give each its own name in the format.",
+      "Save and wait for the first reading. BrewPiLess then appears under Devices.",
+      "Open the batch in Batchlogg, select Connect a device and choose it there.",
+    ],
+    help: "Connect uses the beer temperature, or the fridge temperature when there is no beer sensor. If readings stop, check whether the PC has a new IP address.",
+  },
+  {
+    id: "brewblox",
+    title: "Brewblox (experimental)",
+    connection: "Wi-Fi",
+    intro: "Connect listens to the temperatures that your Brewblox server publishes on the local network. It never changes the temperature.",
+    steps: [
+      "Connect the PC to the same network as the Brewblox server.",
+      "On the Temperature controllers card in Connect, select Add a controller and choose Brewblox. Enter the IP address of the server and select Find sensors.",
+      "Choose the sensor in the beer. You can also choose the setpoint, which is shown as the target. Then select Add.",
+      "Open the batch in Batchlogg, select Connect a device and choose it there.",
+    ],
+    help: "Connect uses port 1883. If your server uses another port, write it after the address, for example 192.168.1.30:1884.",
+  },
+  {
     id: "kegscale",
     title: "KegMaster KegScale KS-1",
     connection: "Bluetooth",
@@ -110,6 +151,18 @@ const guides = [
       "Open the keg or gas cylinder in the Taproom and choose the scale under Keg scale.",
     ],
     help: "Not showing up? Press the function button on the scale briefly. It then broadcasts every second, which makes it easier to find.",
+  },
+  {
+    id: "kegtron",
+    title: "Kegtron Gen 1 (experimental)",
+    connection: "Bluetooth",
+    intro: "The flow meter updates how many litres are left in a keg in your Taproom. It works with the Kegtron KT-100 and KT-200, and does not need to be paired with Windows.",
+    steps: [
+      "Set the keg size and the start volume of each tap in the Kegtron app.",
+      "Turn on Bluetooth on the PC and keep it near the Kegtron. It appears under Keg scales in Connect, with one entry for each tap.",
+      "Open the keg in the Taproom and choose the Kegtron under Keg scale or flow meter.",
+    ],
+    help: "Not showing up? A tap must be set up in the Kegtron app before Connect can see it. When you change the keg, reset the volume there too.",
   },
   {
     id: "usb-camera",

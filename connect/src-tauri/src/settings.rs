@@ -56,6 +56,10 @@ impl AppFiles {
         self.dir.join("scales.json")
     }
 
+    pub fn controllers_path(&self) -> PathBuf {
+        self.dir.join("controllers.json")
+    }
+
     pub fn cameras_path(&self) -> PathBuf {
         self.dir.join("cameras.json")
     }

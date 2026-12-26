@@ -35,6 +35,9 @@ pub struct Account {
     pub username: Option<String>,
     pub accent_color: Option<String>,
     pub avatar_url: Option<String>,
+    /// May see the pages for testing new equipment. Batchlogg decides this from the account's role.
+    #[serde(default)]
+    pub equipment_tests: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -319,7 +322,7 @@ impl ApiClient {
         token: &str,
         camera_name: &str,
         camera_key: &str,
-    ) -> Result<String, ApiError> {
+    ) -> Result<Value, ApiError> {
         let body = self
             .send(
                 self.http
@@ -334,8 +337,8 @@ impl ApiClient {
         body.get("sessionId")
             .and_then(Value::as_str)
             .filter(|id| uuid::Uuid::parse_str(id).is_ok())
-            .map(str::to_string)
-            .ok_or(ApiError::Server)
+            .ok_or(ApiError::Server)?;
+        Ok(body)
     }
 
     pub async fn brewcam_cameras(&self, token: &str) -> Result<Value, ApiError> {
@@ -347,13 +350,19 @@ impl ApiClient {
         .await
     }
 
-    /// Lists the viewers, and keeps the camera shared.
-    pub async fn brewcam_offer(&self, token: &str, session_id: &str) -> Result<Value, ApiError> {
+    /// Lists the viewers, and keeps the camera shared. For longer when Batchlogg can signal Connect.
+    pub async fn brewcam_offer(
+        &self,
+        token: &str,
+        session_id: &str,
+        signaled: bool,
+    ) -> Result<Value, ApiError> {
+        let keep = if signaled { "signal" } else { "1" };
         let session_id = uuid::Uuid::parse_str(session_id).map_err(|_| ApiError::Server)?;
         Self::send_brewcam_session_request(
             self.http
                 .get(self.url(&format!(
-                    "/api/connect/brewcam/sessions/{session_id}?keep=1"
+                    "/api/connect/brewcam/sessions/{session_id}?keep={keep}"
                 )))
                 .bearer_auth(token),
         )
@@ -472,8 +481,34 @@ impl ApiClient {
     }
 }
 
+/// Whether the server can be reached. Only opens a connection and sends no request, so it can be checked
+/// often without giving Batchlogg any work.
+pub fn is_reachable() -> bool {
+    can_connect(&api_base_url())
+}
+
+fn can_connect(url: &str) -> bool {
+    let addresses = reqwest::Url::parse(url)
+        .ok()
+        .and_then(|url| url.socket_addrs(|| None).ok())
+        .unwrap_or_default();
+    addresses.iter().any(|address| {
+        std::net::TcpStream::connect_timeout(address, std::time::Duration::from_secs(3)).is_ok()
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checks_the_connection_without_a_request() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        assert!(super::can_connect(&url));
+        drop(listener);
+        assert!(!super::can_connect(&url));
+        assert!(!super::can_connect("not an address"));
+    }
+
     use super::*;
 
     #[test]

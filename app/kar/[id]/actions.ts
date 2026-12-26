@@ -4,6 +4,8 @@ import { currentVolume, parseTransferredVolume } from "@/lib/brewing/batchVolume
 import { parseDryHops } from "@/lib/brewing/dryHopSchedule";
 import { availableStock, updateDryHopStock, type DryHopStock } from "@/lib/inventory/dryHopStock";
 import { withReservations } from "@/lib/inventory/loadReservations";
+import { findTakenStock, loadTakenStock } from "@/lib/inventory/brewDayStock";
+import { settleBrewDayStock } from "@/lib/brewDayStock";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -166,6 +168,17 @@ export async function createBatch(formData: FormData) {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(plannedBrewValue)
       ? plannedBrewValue
       : null;
+  const brewDayValue = formData.get("brew_day_id");
+  const brewDayId =
+    typeof brewDayValue === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(brewDayValue)
+      ? brewDayValue
+      : null;
+  // The Brew Day that already took the ingredients, also when the batch isn't started from it.
+  const batchStart = { planId: plannedBrewId, brewDayId, recipeId: sourceRecipeId };
+  const brewDayStock = findTakenStock(await loadTakenStock(serviceRole, userId), batchStart);
+  const linkedBrewDayId = brewDayId ?? brewDayStock?.event_id ?? null;
+  const finishedPlanId = plannedBrewId ?? brewDayStock?.plan_id ?? null;
   const inventoryBypassed =
     formData.get("inventory_bypass") === "true" &&
     sourceRecipeId !== null;
@@ -923,7 +936,7 @@ if (type === "Beer" && beerSubtype === "fresh_wort_kit") {
       const { inventory_item_id: itemId, amount } = entry as { inventory_item_id: string; amount: string };
       neededAmounts.set(itemId, (neededAmounts.get(itemId) ?? 0) + Number(amount));
     }
-    for (const item of await withReservations(supabase, userId, inventoryItems ?? [], plannedBrewId)) {
+    for (const item of await withReservations(supabase, userId, inventoryItems ?? [], batchStart)) {
       const needed = neededAmounts.get(item.id) ?? 0;
       const available = availableStock(item);
       if (needed > available + 1e-6) {
@@ -1178,10 +1191,11 @@ ${notes}
   // Without anything to subtract now, such as a kit with only dry hops in stock, it is a normal insert.
   const subtractsStock = useInventory && lifecycleSchemaAvailable && inventoryUsage.length > 0;
   if (subtractsStock) {
-    const { data, error } = await supabase.rpc("create_batch_with_inventory", {
-      p_batch: batchPayload,
-      p_inventory_usage: inventoryUsage,
-    });
+    const usage = { p_batch: batchPayload, p_inventory_usage: inventoryUsage };
+    // Puts back what the Brew Day took in the same step, so the ingredients are only used once.
+    const { data, error } = brewDayStock
+      ? await supabase.rpc("create_brew_day_batch_with_inventory", { p_event_id: brewDayStock.event_id, ...usage })
+      : await supabase.rpc("create_batch_with_inventory", usage);
     if (error) {
       if (error.message.includes("INSUFFICIENT_STOCK:")) {
         redirect(
@@ -1251,11 +1265,14 @@ ${notes}
     throw new Error(`Could not save the initial SG reading: ${sgError.message}`);
   }
 
-  if (plannedBrewId) {
+  // Without this, a batch that uses no stock of its own would leave the Brew Day waiting for one.
+  if (linkedBrewDayId) await settleBrewDayStock(supabase, linkedBrewDayId, useInventory);
+
+  if (finishedPlanId) {
     const { error } = await serviceRole
       .from("planned_brews")
       .delete()
-      .eq("id", plannedBrewId)
+      .eq("id", finishedPlanId)
       .eq("user_id", userId);
     if (error) console.error("Batch was created, but its planned brew could not be removed", error);
   }
@@ -1288,15 +1305,11 @@ ${notes}
       "The batch was started, but its dry hops could not be reserved. Update your inventory yourself when you add them."
     )}`);
   }
-  const brewDayId = formData.get("brew_day_id");
-  if (
-    typeof brewDayId === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(brewDayId)
-  ) {
+  if (linkedBrewDayId) {
     const { data: linkedEvent, error: brewDayLinkError } = await serviceRole
       .from("brew_day_events")
       .update({ batch_id: batch.id })
-      .eq("id", brewDayId)
+      .eq("id", linkedBrewDayId)
       .eq("host_id", userId)
       .is("batch_id", null)
       .select("id")
@@ -1304,7 +1317,7 @@ ${notes}
     if (brewDayLinkError) {
       console.error("Batch was created, but it could not be linked to the Brew Day", brewDayLinkError);
     }
-    if (linkedEvent) redirect(`/brew-days/${linkedEvent.id}?batch_started=1`);
+    if (linkedEvent && brewDayId) redirect(`/brew-days/${linkedEvent.id}?batch_started=1`);
   }
   const guideQuery =
     isFirstBatch && !isBatchGuideDismissed(user, "first-batch")

@@ -16,8 +16,13 @@ const KIND_LABELS: Record<string, string> = {
   ispindel: "iSpindel",
   gravitymon: "GravityMon",
   brewfather: "Brewfather",
+  brewpiless: "BrewPiLess",
+  brewblox: "Brewblox",
+  inkbird: "Inkbird ITC-308",
   rapt_pill: "RAPT Pill",
 };
+
+const CONTROLLER_KINDS = ["rapt_controller", "brewpiless", "brewblox", "inkbird"];
 
 function kindLabel(kind: string, t: (key: string) => string) {
   if (kind === "camera") return t("Camera");
@@ -25,7 +30,7 @@ function kindLabel(kind: string, t: (key: string) => string) {
 }
 
 function categoryLabel(kind: string, t: (key: string) => string) {
-  return kind === "rapt_controller" ? t("Temperature controllers") : t("Hydrometers");
+  return CONTROLLER_KINDS.includes(kind) ? t("Temperature controllers") : t("Hydrometers");
 }
 
 const cardClass = "rounded-lg border border-white/10 bg-black/20 p-4";

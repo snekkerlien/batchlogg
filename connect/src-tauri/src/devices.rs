@@ -13,6 +13,8 @@ pub const HISTORY_LEN: usize = 48;
 /// more often than every 15 minutes.
 const BLUETOOTH_SAMPLE_INTERVAL_MS: u64 = 15 * 60 * 1000;
 const WIFI_SAMPLE_INTERVAL_MS: u64 = 60 * 1000;
+/// BrewPiLess is set to log every 15 minutes, but its clock is not exact.
+const BREWPILESS_SAMPLE_INTERVAL_MS: u64 = 14 * 60 * 1000;
 const MIN_SG: f64 = 0.98;
 const MAX_SG: f64 = 1.2;
 
@@ -37,8 +39,10 @@ pub struct DeviceReport {
     pub kind: &'static str,
     pub transport: &'static str,
     pub name: String,
-    pub gravity: Gravity,
+    /// None for temperature controllers.
+    pub gravity: Option<Gravity>,
     pub temperature_c: Option<f64>,
+    pub target_temperature_c: Option<f64>,
     pub battery_v: Option<f64>,
     pub rssi: Option<i32>,
 }
@@ -46,8 +50,10 @@ pub struct DeviceReport {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceSample {
-    pub sg: f64,
+    pub sg: Option<f64>,
     pub temperature_c: Option<f64>,
+    #[serde(default)]
+    pub target_temperature_c: Option<f64>,
     pub battery_v: Option<f64>,
     pub rssi: Option<i32>,
     pub at_ms: u64,
@@ -188,9 +194,10 @@ impl DeviceRegistry {
         now_ms: u64,
         new_id: impl FnOnce() -> String,
     ) -> Result<Option<QueuedReading>, RecordError> {
+        let valid_temperature = |value: &f64| value.is_finite() && (-20.0..=110.0).contains(value);
         if report
             .temperature_c
-            .is_some_and(|value| !value.is_finite() || !(-20.0..=110.0).contains(&value))
+            .is_some_and(|value| !valid_temperature(&value))
         {
             return Err(RecordError::InvalidTemperature);
         }
@@ -198,16 +205,24 @@ impl DeviceRegistry {
         if existing.is_none() && self.devices.len() >= MAX_DEVICES {
             return Err(RecordError::TooManyDevices);
         }
-        let (sg, unit) = resolve_gravity(
-            report.gravity,
-            existing.and_then(|device| device.gravity_unit),
-        )
-        .ok_or(RecordError::InvalidGravity)?;
+        let (sg, unit) = match report.gravity {
+            Some(gravity) => {
+                let remembered = existing.and_then(|device| device.gravity_unit);
+                let (sg, unit) =
+                    resolve_gravity(gravity, remembered).ok_or(RecordError::InvalidGravity)?;
+                (Some((sg * 10_000.0).round() / 10_000.0), unit)
+            }
+            None if report.temperature_c.is_some() => (None, None),
+            None => return Err(RecordError::InvalidGravity),
+        };
+        let round = |value: f64| (value * 100.0).round() / 100.0;
         let sample = DeviceSample {
-            sg: (sg * 10_000.0).round() / 10_000.0,
-            temperature_c: report
-                .temperature_c
-                .map(|value| (value * 100.0).round() / 100.0),
+            sg,
+            temperature_c: report.temperature_c.map(round),
+            target_temperature_c: report
+                .target_temperature_c
+                .filter(valid_temperature)
+                .map(round),
             battery_v: report
                 .battery_v
                 .filter(|value| value.is_finite() && (0.0..=10.0).contains(value)),
@@ -215,10 +230,11 @@ impl DeviceRegistry {
             at_ms: now_ms,
         };
 
-        let interval = if report.transport == "bluetooth" || report.kind == "brewfather" {
-            BLUETOOTH_SAMPLE_INTERVAL_MS
-        } else {
-            WIFI_SAMPLE_INTERVAL_MS
+        let interval = match report.kind {
+            "brewpiless" => BREWPILESS_SAMPLE_INTERVAL_MS,
+            "brewfather" | "brewblox" | "inkbird" => BLUETOOTH_SAMPLE_INTERVAL_MS,
+            _ if report.transport == "bluetooth" => BLUETOOTH_SAMPLE_INTERVAL_MS,
+            _ => WIFI_SAMPLE_INTERVAL_MS,
         };
         let device = self
             .devices
@@ -262,6 +278,7 @@ impl DeviceRegistry {
             initial_batch_id: device.batch_id.clone(),
             sg: sample.sg,
             temperature_c: sample.temperature_c,
+            target_temperature_c: sample.target_temperature_c,
             battery_v: sample.battery_v,
             rssi: sample.rssi,
             recorded_at: iso_timestamp(now_ms),
@@ -383,8 +400,9 @@ mod tests {
             kind: "ispindel",
             transport,
             name: "iSpindel 123".to_string(),
-            gravity,
+            gravity: Some(gravity),
             temperature_c: Some(19.5),
+            target_temperature_c: None,
             battery_v: Some(4.1),
             rssi: Some(-70),
         }
@@ -433,8 +451,8 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(
-            (second.sg - 1.0047).abs() < 0.0005,
-            "remembered Plato: {}",
+            (second.sg.unwrap() - 1.0047).abs() < 0.0005,
+            "remembered Plato: {:?}",
             second.sg
         );
         assert_eq!(second.recorded_at, "1970-01-01T00:01:01.000Z");
@@ -490,6 +508,39 @@ mod tests {
             DeviceRegistry::load(path.clone()).unwrap().list()[0].batch_id,
             None
         );
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn records_temperature_controllers_without_gravity() {
+        let path = temp_path();
+        let mut registry = DeviceRegistry::load(path.clone()).unwrap();
+        let mut controller = report(Gravity::Sg(1.0), "wifi");
+        controller.kind = "inkbird";
+        controller.gravity = None;
+        controller.target_temperature_c = Some(18.0);
+        let reading = registry
+            .record(controller.clone(), 0, || "a".into())
+            .unwrap()
+            .unwrap();
+        assert_eq!(reading.sg, None);
+        assert_eq!(reading.target_temperature_c, Some(18.0));
+        let sent = serde_json::to_value(&reading).unwrap();
+        assert!(sent.get("sg").is_none(), "{sent}");
+
+        controller.target_temperature_c = Some(300.0);
+        registry
+            .record(controller.clone(), 1, || "b".into())
+            .unwrap();
+        let saved = registry.list().remove(0);
+        assert_eq!(saved.latest.target_temperature_c, None);
+
+        controller.temperature_c = None;
+        assert_eq!(
+            registry.record(controller, 2, || "c".into()),
+            Err(RecordError::InvalidGravity)
+        );
+        assert_eq!(DeviceRegistry::load(path.clone()).unwrap().list().len(), 1);
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

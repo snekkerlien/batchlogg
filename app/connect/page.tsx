@@ -71,7 +71,9 @@ export default function ConnectPage() {
                 <li><TranslatedText text="Tilt and Tilt Pro (Bluetooth)" /></li>
                 <li><TranslatedText text="iSpindel and GravityMon (Wi-Fi)" /></li>
                 <li><TranslatedText text="RAPT Pill and RAPT temperature controllers (RAPT Data Streams)" /></li>
+                <li><TranslatedText text="BrewPiLess, Brewblox and Inkbird ITC-308 Wi-Fi temperature controllers (experimental)" /></li>
                 <li><TranslatedText text="KegMaster KegScale KS-1 (Bluetooth)" /></li>
+                <li><TranslatedText text="Kegtron Gen 1 keg flow meters (Bluetooth, experimental)" /></li>
                 <li><TranslatedText text="Up to four USB or Wi-Fi cameras (BrewCam; Wi-Fi cameras are experimental)" /></li>
               </ul>
               <p className="mt-2 text-sm leading-6 text-white/70">
@@ -105,7 +107,7 @@ export default function ConnectPage() {
                 <TranslatedText text="Fermentation control and sensors, planned" />
               </h3>
               <p className="mt-2 text-sm leading-6 text-white/70">
-                <TranslatedText text="Log fermentation chamber temperatures, controllers and other sensors next to your gravity readings." />
+                <TranslatedText text="Connect more temperature controllers and other sensors, and log them next to your gravity readings." />
               </p>
             </div>
           </div>

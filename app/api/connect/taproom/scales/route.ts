@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 import { authenticateConnectRequest } from "@/lib/connect/auth";
 import {
-  applyScaleWeight,
+  applyScaleLevel,
   WEIGHED_CONTAINER_COLUMNS,
   type WeighedContainer,
 } from "@/lib/taproom/scaleLevels";
@@ -42,6 +42,7 @@ async function saveReports(serviceRole: SupabaseClient, userId: string, reports:
         external_id: report.externalId,
         name: report.name,
         weight_kg: report.grossWeightKg,
+        remaining_l: report.remainingL,
         battery_v: report.batteryV,
         last_seen_at: report.recordedAt,
       })),
@@ -85,11 +86,11 @@ async function saveReports(serviceRole: SupabaseClient, userId: string, reports:
     const container = containers.get(scale.container_id);
     const report = reportById.get(scale.external_id);
     if (!container || !report) continue;
-    const result = await applyScaleWeight(
+    const result = await applyScaleLevel(
       serviceRole,
       userId,
       container,
-      report.grossWeightKg,
+      { weightKg: report.grossWeightKg, remainingL: report.remainingL },
       report.recordedAt
     );
     if (result === "failed") return retryLater();
@@ -154,11 +155,11 @@ export async function POST(request: Request) {
       rejected.push({ containerId: reading.containerId, reason: "container_not_found" });
       continue;
     }
-    const outcome = await applyScaleWeight(
+    const outcome = await applyScaleLevel(
       serviceRole,
       userId,
       container,
-      reading.grossWeightKg,
+      { weightKg: reading.grossWeightKg, remainingL: null },
       reading.recordedAt
     );
     if (outcome === "failed") return retryLater();

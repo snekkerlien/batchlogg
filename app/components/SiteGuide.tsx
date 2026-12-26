@@ -43,9 +43,9 @@ const GUIDES = {
     description: "Plan a Brew Day around a recipe, invite friends, and follow the brew in one shared workspace.",
     sectionHeading: "How a Brew Day works",
     sections: [
-      { title: "Plan and invite", description: "Choose a recipe and a start time, and invite your friends. They must be friends with you in Batchlogg." },
+      { title: "Plan and invite", description: "Choose a recipe and a start time, or use a brew you have already planned. Invite friends now or later, also after the Brew Day has started or ended. They must be friends with you in Batchlogg." },
       { title: "Brew in the workspace", description: "It opens at the start time. Everyone who joins can tick off steps, run timers, and add notes, measurements and photos." },
-      { title: "Start or link a batch", description: "As the host, start a batch from the recipe in a free vessel, or link one you already have." },
+      { title: "Start or link a batch", description: "As the host, start a batch from the recipe in a free vessel, or link one you already have. If you use your inventory for batches, the ingredients are taken when the Brew Day starts, and not again with the batch." },
       { title: "Save it to the batch", description: "Use Import to batch to copy the notes, measurements and photos. You can do it again without getting duplicates." },
       { title: "Share the vessel", description: "With Premium, the crew can follow the batch afterwards. Their access ends when the batch is finished or cancelled." },
       { title: "End the Brew Day", description: "The workspace can then be read, but not changed." },

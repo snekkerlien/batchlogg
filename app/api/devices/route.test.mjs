@@ -28,7 +28,8 @@ function setup({
     },
     from(table) {
       const filters = {};
-      const result = () => ({ data: table === "batches" ? { status } : device, error: null });
+      const data = table === "batches" ? { status } : table === "brewcam_sessions" ? [{ id: "session" }] : device;
+      const result = () => ({ data, error: null });
       const query = {
         select: () => query,
         eq: (key, value) => {
@@ -59,6 +60,10 @@ function setup({
       saveLatestReading: async (_client, source, id, batchId) => calls.push(["latest", source, id, batchId]),
     },
     "@/lib/connect/readings": { isUuid },
+    "@/lib/brewcam/signal": {
+      confirmUserCameras: async () => {},
+      signalConnect: async (ids) => calls.push(["signal", ...ids]),
+    },
   };
   const exports = {};
   runInNewContext(source, { exports, URL, console: { error() {} }, require: (name) => modules[name] });
@@ -87,7 +92,7 @@ test("a camera can be moved between batches without saving a reading", async () 
   const { send, calls } = setup();
   assert.equal(await send({ source: "camera", id: ID, batchId: BATCH }), 200);
   assert.equal(await send({ source: "camera", id: ID, hidden: true }), 400);
-  assert.deepEqual(calls, [["set_brewcam_camera_batch", "user-1", BATCH]]);
+  assert.deepEqual(calls, [["set_brewcam_camera_batch", "user-1", BATCH], ["signal", "session"]]);
 });
 
 test("a device can be hidden", async () => {

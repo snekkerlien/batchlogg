@@ -30,6 +30,7 @@ import { findItemTypes, groupByType, shoppingListText, type ItemType } from "@/l
 import { getInventorySubcategoryOptions, INVENTORY_CATEGORIES, SNUS_CATEGORIES } from "@/lib/inventory/categories";
 import { findInventoryTarget, findNewItemDetails, findSameStock, type InventoryTarget } from "@/lib/inventory/boughtItem";
 import BoughtItemDialog, { type BoughtItemQuestion } from "./BoughtItemDialog";
+import ShopCartDialog from "./ShopCartDialog";
 
 type Recipe = Record<string, unknown> & {
   id: string;
@@ -158,6 +159,8 @@ export default function ShoppingListPage() {
   const lastSave = useRef<Promise<unknown>>(Promise.resolve());
   const [boughtQuestion, setBoughtQuestion] = useState<{ item: ShoppingItem; question: BoughtItemQuestion } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const closeShop = useCallback(() => setShopOpen(false), []);
   const [removed, setRemoved] = useState<{ item: ShoppingItem; index: number } | null>(null);
   const [canShare, setCanShare] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -605,6 +608,10 @@ export default function ShoppingListPage() {
                 description: t("Enter an ingredient or supply, and choose its category. It is filled in for you when the name is in your inventory or recipes. Amount and unit are optional."),
               },
               {
+                title: t("Buy at Homebrew.no"),
+                description: t("Batchlogg finds products in the Norwegian shop that fit your list, and opens the cart there. You check the products first and pay in the shop."),
+              },
+              {
                 title: t("Keep track while shopping"),
                 description: t("Check items off as you buy them, and they are added to your inventory. If you bought more or less than the list says, change the amount on the item. Uncheck an item to take it out again. Clearing the list doesn't change your inventory."),
               },
@@ -666,6 +673,15 @@ export default function ShoppingListPage() {
                       <span aria-live="polite">{copied ? t("Copied") : canShare ? t("Share list") : t("Copy list")}</span>
                     </button>
                   )}
+                  {!premiumRequired && uncheckedItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShopOpen(true)}
+                      className="min-h-11 rounded-lg border border-white/20 bg-white/10 px-4 text-sm font-semibold hover:bg-white/20"
+                    >
+                      {t("Buy at Homebrew.no")}
+                    </button>
+                  )}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-x-8">
                   <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-white/85">
@@ -686,75 +702,6 @@ export default function ShoppingListPage() {
 
             {showAdd && (
               <div id="add-items">
-                <section id="add-recipe-ingredients" className={`mb-8 rounded-xl border p-4 ${premiumRequired ? "border-green-400/25 bg-gradient-to-b from-green-500/10 to-white/5" : "border-white/10 bg-white/5"}`}>
-                  <SectionHeading className="mb-3 text-lg font-semibold text-green-300">{t("Add ingredients from a recipe")}</SectionHeading>
-                  <p className="mb-3 text-sm text-white/60">
-                    {t("Every ingredient in the recipe is added, and repeated ingredients are combined. Ingredients with no recorded amount are added without one.")}
-                  </p>
-                  {premiumRequired && (
-                    <div className="mb-4 rounded-lg border border-white/10 bg-black/20 p-3 text-sm text-white/75">
-                      <p className="font-semibold">{t("Sample inventory")}</p>
-                      <ul className="mt-2 flex flex-wrap gap-2">
-                        {PREVIEW_INVENTORY.map((item) => (
-                          <li key={item.id} className="rounded-md bg-white/10 px-2 py-1">
-                            {item.name} <span className="whitespace-nowrap text-white/85">· {item.amount} {item.unit}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                    <label className="min-w-0 flex-1">
-                      <span className="mb-1.5 block text-sm font-semibold">{t("Choose recipe")}</span>
-                      <select
-                        value={recipeId}
-                        onChange={(event) => {
-                          setRecipeId(event.target.value);
-                          setRecipeVolume(null);
-                        }}
-                        className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
-                      >
-                        <option value="">{t("Choose a recipe")}</option>
-                        {recipes.map((recipe) => (
-                          <option key={recipe.id} value={recipe.id}>
-                            {recipe.name} · {isKnownRecipeType(recipe.type) ? t(recipe.type) : recipe.type}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {savedVolume !== null && (
-                      <label className="sm:w-32">
-                        <span className="mb-1.5 block text-sm font-semibold">{t("Volume")} (<UnitSymbol kind="volume" />)</span>
-                        <UnitInput
-                          kind="volume"
-                          min={0.1}
-                          value={recipeVolume ?? String(savedVolume)}
-                          onValueChange={setRecipeVolume}
-                          className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
-                        />
-                      </label>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void addRecipeIngredients()}
-                      disabled={!chosenRecipe || busy || (savedVolume !== null && chosenVolume === null)}
-                      className="rounded-lg border border-green-500/50 bg-green-800 px-4 py-3 font-semibold hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {busy ? t("Adding…") : t("Add all ingredients")}
-                    </button>
-                  </div>
-                  {isScaled && (
-                    <p className="mt-3 text-xs leading-5 text-white/60">
-                      {t("The ingredients follow the volume. Additives and yeast keep the amounts in the recipe.")}
-                    </p>
-                  )}
-                  {recipes.length === 0 && (
-                    <p className="mt-3 text-sm text-white/60">
-                      {t("You don’t have any saved recipes yet.")} <Link href="/my-recipes" className="text-green-300 underline">{t("Create a recipe")}</Link>.
-                    </p>
-                  )}
-                </section>
-
                 <section className="mb-8 rounded-xl border border-white/10 bg-white/5 p-4">
                   <SectionHeading className="mb-3 text-lg font-semibold text-green-300">{t("Add an item")}</SectionHeading>
                   <form onSubmit={addManualItem} className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
@@ -852,6 +799,75 @@ export default function ShoppingListPage() {
                     </div>
                   </form>
                 </section>
+
+                <section id="add-recipe-ingredients" className={`mb-8 rounded-xl border p-4 ${premiumRequired ? "border-green-400/25 bg-gradient-to-b from-green-500/10 to-white/5" : "border-white/10 bg-white/5"}`}>
+                  <SectionHeading className="mb-3 text-lg font-semibold text-green-300">{t("Add ingredients from a recipe")}</SectionHeading>
+                  <p className="mb-3 text-sm text-white/60">
+                    {t("Every ingredient in the recipe is added, and repeated ingredients are combined. Ingredients with no recorded amount are added without one.")}
+                  </p>
+                  {premiumRequired && (
+                    <div className="mb-4 rounded-lg border border-white/10 bg-black/20 p-3 text-sm text-white/75">
+                      <p className="font-semibold">{t("Sample inventory")}</p>
+                      <ul className="mt-2 flex flex-wrap gap-2">
+                        {PREVIEW_INVENTORY.map((item) => (
+                          <li key={item.id} className="rounded-md bg-white/10 px-2 py-1">
+                            {item.name} <span className="whitespace-nowrap text-white/85">· {item.amount} {item.unit}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <label className="min-w-0 flex-1">
+                      <span className="mb-1.5 block text-sm font-semibold">{t("Choose recipe")}</span>
+                      <select
+                        value={recipeId}
+                        onChange={(event) => {
+                          setRecipeId(event.target.value);
+                          setRecipeVolume(null);
+                        }}
+                        className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+                      >
+                        <option value="">{t("Choose a recipe")}</option>
+                        {recipes.map((recipe) => (
+                          <option key={recipe.id} value={recipe.id}>
+                            {recipe.name} · {isKnownRecipeType(recipe.type) ? t(recipe.type) : recipe.type}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {savedVolume !== null && (
+                      <label className="sm:w-32">
+                        <span className="mb-1.5 block text-sm font-semibold">{t("Volume")} (<UnitSymbol kind="volume" />)</span>
+                        <UnitInput
+                          kind="volume"
+                          min={0.1}
+                          value={recipeVolume ?? String(savedVolume)}
+                          onValueChange={setRecipeVolume}
+                          className="w-full rounded-lg border border-white/20 bg-black/40 p-3"
+                        />
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void addRecipeIngredients()}
+                      disabled={!chosenRecipe || busy || (savedVolume !== null && chosenVolume === null)}
+                      className="rounded-lg border border-green-500/50 bg-green-800 px-4 py-3 font-semibold hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {busy ? t("Adding…") : t("Add all ingredients")}
+                    </button>
+                  </div>
+                  {isScaled && (
+                    <p className="mt-3 text-xs leading-5 text-white/60">
+                      {t("The ingredients follow the volume. Additives and yeast keep the amounts in the recipe.")}
+                    </p>
+                  )}
+                  {recipes.length === 0 && (
+                    <p className="mt-3 text-sm text-white/60">
+                      {t("You don’t have any saved recipes yet.")} <Link href="/my-recipes" className="text-green-300 underline">{t("Create a recipe")}</Link>.
+                    </p>
+                  )}
+                </section>
               </div>
             )}
 
@@ -890,6 +906,19 @@ export default function ShoppingListPage() {
                 </button>
               </div>,
               document.body
+            )}
+            {shopOpen && (
+              <ShopCartDialog
+                items={uncheckedItems.map((item) => ({
+                  id: item.id,
+                  name: item.name,
+                  amount: roundAmount(stock?.get(item.id)?.toBuy ?? item.amount),
+                  unit: item.unit,
+                  category: item.category || itemTypes.get(normalizeIngredientName(item.name))?.category || null,
+                  ebc: item.ebc ?? null,
+                }))}
+                onClose={closeShop}
+              />
             )}
             {boughtQuestion && (
               <BoughtItemDialog

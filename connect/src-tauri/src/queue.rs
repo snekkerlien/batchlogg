@@ -27,8 +27,12 @@ pub struct QueuedReading {
     /// The batch chosen before Connect was updated, passed on until Batchlogg has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial_batch_id: Option<String>,
-    pub sg: f64,
+    /// Missing for temperature controllers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sg: Option<f64>,
     pub temperature_c: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_temperature_c: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub battery_v: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -155,8 +159,9 @@ mod tests {
             id: id.to_string(),
             batch_id: Some("11111111-1111-4111-8111-111111111111".to_string()),
             initial_batch_id: None,
-            sg: 1.012,
+            sg: Some(1.012),
             temperature_c: Some(19.5),
+            target_temperature_c: None,
             battery_v: None,
             rssi: None,
             recorded_at: "2026-12-17T09:00:00.000Z".to_string(),
@@ -225,7 +230,8 @@ mod tests {
             id: "123e4567-e89b-42d3-a456-426614174000".to_string(),
             batch_id: Some("11111111-1111-4111-8111-111111111111".to_string()),
             initial_batch_id: None,
-            sg: 1.046,
+            sg: Some(1.046),
+            target_temperature_c: None,
             temperature_c: Some(20.1),
             battery_v: Some(4.08),
             rssi: Some(-60),

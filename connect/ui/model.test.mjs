@@ -131,6 +131,20 @@ test("devices saved by the desktop app render with their age and without missing
   assert.deepEqual(deviceWarnings({ ...device, transport: "bluetooth", rssi: null, secondsAgo: 5 }), []);
 });
 
+test("temperature controllers have a target and no gravity", () => {
+  const record = {
+    externalId: "inkbird-1", kind: "inkbird", transport: "wifi", name: "Fridge",
+    latest: { sg: null, temperatureC: 19.5, targetTemperatureC: 18, batteryV: null, rssi: null, atMs: 0 },
+    history: [{ sg: null, temperatureC: 19.5, atMs: 0 }],
+  };
+  const device = deviceFromRecord(record, 0);
+  assert.equal(device.model, "Inkbird ITC-308");
+  assert.equal(device.gravity, null);
+  assert.equal(device.hasGravity, false);
+  assert.equal(device.targetTemperatureC, 18);
+  assert.equal(deviceFromRecord({ ...record, history: [{ sg: 1.01, atMs: 0 }] }, 0).hasGravity, true);
+});
+
 test("connection warnings cover only connections in use", () => {
   const ok = { bluetooth: { listening: true }, wifi: { listening: true, address: "http://192.168.1.20:8085/readings" }, sync: { online: true }, devices: [], scaleCount: 0 };
   const down = { ...ok, bluetooth: { listening: false }, wifi: { listening: false } };

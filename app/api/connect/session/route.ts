@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
+import { canTestEquipment } from "@/lib/auth/permissions";
 import { authenticateConnectRequest, checkConnectAccess } from "@/lib/connect/auth";
 import { cleanComputerName } from "@/lib/connect/readings";
 import { DEFAULT_ACCENT_COLOR, isAccentColor } from "@/lib/theme/accentColor";
@@ -18,7 +19,7 @@ async function loadAccount(
 ) {
   const { data, error } = await serviceRole
     .from("profiles")
-    .select("username, avatar_url, theme_accent_color")
+    .select("username, avatar_url, theme_accent_color, membership_status")
     .eq("id", userId)
     .maybeSingle();
   if (error) console.error("Could not load Connect account profile", error);
@@ -28,6 +29,7 @@ async function loadAccount(
     accentColor: isAccentColor(data?.theme_accent_color)
       ? data.theme_accent_color.toLowerCase()
       : DEFAULT_ACCENT_COLOR,
+    equipmentTests: canTestEquipment(data?.membership_status),
   };
 }
 

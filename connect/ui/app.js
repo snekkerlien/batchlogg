@@ -24,6 +24,8 @@ import { GUIDES } from "./guides.js";
 import { createBrewCam } from "./brewcam.js";
 import { createKegScales } from "./kegscales.js";
 import { createRapt } from "./rapt.js";
+import { createG30 } from "./g30.js";
+import { createControllers } from "./controllers.js";
 
 const TICK_SECONDS = 5;
 const LANGUAGE_KEY = "batchlogg-connect-language";
@@ -94,6 +96,9 @@ const state = {
   // Batch names by device, chosen in Batchlogg. Null until they are loaded.
   links: null,
   update: null,
+  // Developers and moderators can test new equipment. Batchlogg decides, and Connect asks again before a test.
+  equipmentTests: false,
+  view: "main",
 };
 
 const loginView = document.getElementById("login-view");
@@ -171,6 +176,7 @@ const brewcam = createBrewCam({
   openBatchlogg: () => openExternal(DEVICES_URL),
   networkCameras: Boolean(desktop),
   timelapseCameras: savedTimelapseCameras(),
+  signalWorker: desktop ? new Worker("signal-worker.js", { type: "module" }) : null,
   formatTime: (value) => new Date(value).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }),
 });
 const kegScales = createKegScales({
@@ -197,6 +203,36 @@ const rapt = createRapt({
   onChange: () => renderConnectionAlert(),
 });
 
+const controllers = createControllers({
+  root: document.getElementById("controllers-card"),
+  t,
+  invoke,
+  desktop: Boolean(desktop),
+  formatTemperature: (celsius) => formatTemperatureUnit(celsius, locale(), state.settings.temperatureUnit),
+  // The user may have renamed the device.
+  deviceName: (id) => state.devices.find((device) => device.id === id)?.name,
+  receiverAddress: () => (!desktop || state.wifi?.address ? state.wifiAddress : null),
+});
+
+const g30 = createG30({
+  root: document.getElementById("g30-view"),
+  t,
+  english: (key) => translate(STRINGS.en, key),
+  formatTemperature: (celsius) => formatTemperatureUnit(celsius, locale(), state.settings.temperatureUnit),
+  invoke,
+  onClose: () => showView("main"),
+});
+
+function showView(view) {
+  state.view = view;
+  render();
+  window.scrollTo(0, 0);
+  if (view === "g30") {
+    void g30.open();
+    document.getElementById("g30-title").focus({ preventScroll: true });
+  } else accountToggle.focus();
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -209,6 +245,7 @@ function applyText(root) {
   for (const node of root.querySelectorAll("[data-i18n-aria-label]")) {
     node.setAttribute("aria-label", t(node.dataset.i18nAriaLabel));
   }
+  for (const node of root.querySelectorAll("[data-i18n-placeholder]")) node.placeholder = t(node.dataset.i18nPlaceholder);
 }
 
 // Signed-in users see their Batchlogg accent; the login screen always uses Batchlogg green.
@@ -234,6 +271,10 @@ function signOutView(errorKey = "") {
   state.session = null;
   state.loginErrorKey = errorKey;
   rapt.reset();
+  g30.reset();
+  controllers.reset();
+  state.equipmentTests = false;
+  state.view = "main";
   state.links = null;
   state.batches = desktop ? [] : SAMPLE_BATCHES;
   render();
@@ -249,6 +290,7 @@ async function loadBatches() {
   }
   void brewcam.loadBatches();
   void brewcam.startSaved();
+  void controllers.load();
   await loadDevices();
   await loadLinks();
   if (state.session) renderDevices();
@@ -298,7 +340,9 @@ function showDeviceRecords(records) {
   const next = records.map((record) => deviceFromRecord(record, now));
   const sameList = next.length === state.devices.length && next.every((device, index) => {
     const current = state.devices[index];
-    return current.id === device.id && current.name === device.name;
+    return current.id === device.id && current.name === device.name
+      && current.hasGravity === device.hasGravity
+      && (current.targetTemperatureC === null) === (device.targetTemperatureC === null);
   });
   state.devices = next;
   if (!state.session) return;
@@ -320,6 +364,7 @@ async function loadWifiReceiver() {
   }
   if (state.wifi.address) state.wifiAddress = state.wifi.address;
   if (state.session) renderConnections();
+  controllers.renderAddress();
 }
 
 async function loadBluetooth() {
@@ -385,7 +430,28 @@ document.getElementById("show-connections").addEventListener("click", () => {
 });
 
 function updateTrayLanguage() {
-  if (desktop) invoke("set_tray_language", { show: t("trayShow"), quit: t("trayQuit") }).catch(() => {});
+  if (!desktop) return;
+  const labels = {
+    show: t("trayShow"),
+    quit: t("trayQuit"),
+    active: t("trayActive"),
+    none: t("trayNone"),
+    more: t("trayMore"),
+    signedOut: t("traySignedOut"),
+    connected: t("trayConnected"),
+    offline: t("trayOffline"),
+    offlineWaiting: t("trayOfflineWaiting"),
+  };
+  invoke("set_tray_language", { labels }).catch(() => {});
+}
+
+let trayCameras = "[]";
+function updateTrayCameras() {
+  const names = brewcam.sharedNames();
+  const text = JSON.stringify(names);
+  if (!desktop || text === trayCameras) return;
+  trayCameras = text;
+  invoke("set_tray_cameras", { names }).catch(() => {});
 }
 
 function openExternal(url) {
@@ -436,11 +502,15 @@ function updateDevice(device) {
   const refs = deviceRefs.get(device.id);
   if (!refs) return;
   const missing = t("valueMissing");
-  refs.gravity.textContent = formatGravityUnit(device.gravity, locale(), state.settings.gravityUnit);
+  refs.gravity.textContent = typeof device.gravity === "number"
+    ? formatGravityUnit(device.gravity, locale(), state.settings.gravityUnit)
+    : missing;
   refs.temperature.textContent = typeof device.temperatureC === "number"
     ? formatTemperatureUnit(device.temperatureC, locale(), state.settings.temperatureUnit)
     : missing;
-  if (device.transport === "bluetooth") refs.extra.textContent = typeof device.rssi === "number" ? `${device.rssi} dBm` : missing;
+  if (typeof device.targetTemperatureC === "number") {
+    refs.extra.textContent = formatTemperatureUnit(device.targetTemperatureC, locale(), state.settings.temperatureUnit);
+  } else if (device.transport === "bluetooth") refs.extra.textContent = typeof device.rssi === "number" ? `${device.rssi} dBm` : missing;
   else refs.extra.textContent = typeof device.batteryV === "number" ? formatVoltage(device.batteryV, locale()) : missing;
   refs.lastSeen.textContent = formatAge(device.secondsAgo, STRINGS[activeLanguage()]);
   const batchName = connectedBatch(device);
@@ -478,9 +548,14 @@ function renderDevices() {
     const stats = element("dl", "stats");
     const gravity = stat("gravity");
     const temperature = stat("temperature");
-    const extra = stat(device.transport === "bluetooth" ? "signal" : "battery");
+    const hasTarget = typeof device.targetTemperatureC === "number";
+    const extra = stat(hasTarget ? "targetTemperature" : device.transport === "bluetooth" ? "signal" : "battery");
     const lastSeen = stat("lastSeen");
-    stats.append(gravity.wrapper, temperature.wrapper, extra.wrapper, lastSeen.wrapper);
+    if (device.hasGravity !== false) stats.append(gravity.wrapper);
+    stats.append(temperature.wrapper);
+    // A controller has neither a battery nor a signal to show.
+    if (hasTarget || device.hasGravity !== false) stats.append(extra.wrapper);
+    stats.append(lastSeen.wrapper);
 
     const upload = element("p", "upload-state");
     const choose = chooseBatchButton(device.name);
@@ -599,6 +674,7 @@ function renderDashboard() {
   renderDevices();
   kegScales.render();
   rapt.render();
+  controllers.render();
   renderSync();
 }
 
@@ -608,7 +684,13 @@ function render() {
   applyAccent(signedIn ? state.session.accentColor : null);
   loginView.hidden = signedIn;
   dashboardView.hidden = !signedIn;
-  if (signedIn) renderDashboard();
+  document.getElementById("open-g30").hidden = !state.equipmentTests;
+  document.getElementById("g30-view").hidden = state.view !== "g30";
+  document.getElementById("main-view").hidden = state.view === "g30";
+  if (signedIn) {
+    renderDashboard();
+    if (state.view === "g30") g30.render();
+  }
   else renderLogin();
 }
 
@@ -692,6 +774,7 @@ loginForm.addEventListener("submit", (event) => {
   loginSubmit.disabled = true;
   loginSubmit.textContent = t("loggingIn");
   const finishLogin = (account) => {
+    state.equipmentTests = account.equipmentTests === true;
     saveSession(account);
     if (rememberEmail.checked) localStorage.setItem(EMAIL_KEY, loginEmail.value.trim());
     else localStorage.removeItem(EMAIL_KEY);
@@ -708,7 +791,7 @@ loginForm.addEventListener("submit", (event) => {
   if (desktop) {
     invoke("connect_login", { email: loginEmail.value.trim(), password: loginPassword.value })
       .then((session) => {
-        finishLogin({ email: session.account.email ?? loginEmail.value, accentColor: session.account.accentColor, avatarUrl: session.account.avatarUrl });
+        finishLogin({ email: session.account.email ?? loginEmail.value, accentColor: session.account.accentColor, avatarUrl: session.account.avatarUrl, equipmentTests: session.account.equipmentTests });
         loadBatches();
       })
       .catch((error) => {
@@ -753,6 +836,10 @@ languageSelect.addEventListener("change", () => {
   updateTrayLanguage();
 });
 
+document.getElementById("open-g30").addEventListener("click", () => {
+  setAccountMenuOpen(false);
+  showView("g30");
+});
 document.getElementById("open-settings").addEventListener("click", () => {
   setAccountMenuOpen(false);
   // The dialog returns focus here when it closes.
@@ -873,6 +960,10 @@ for (const button of document.querySelectorAll("[data-guide]")) {
     guidesDialog.showModal();
   });
 }
+document.getElementById("controllers-guide").addEventListener("click", () => {
+  renderGuides(controllers.kind());
+  guidesDialog.showModal();
+});
 document.getElementById("guides-back").addEventListener("click", () => renderGuides());
 document.getElementById("close-guides").addEventListener("click", () => guidesDialog.close());
 
@@ -943,6 +1034,7 @@ setInterval(() => {
   }
   for (const device of state.devices) updateDevice(device);
   if (state.session) kegScales.update();
+  updateTrayCameras();
   if (!desktop) {
     if (state.syncOnline) state.previewLastUploadAt = Date.now();
     else state.queuedReadings += state.devices.length;
@@ -973,6 +1065,8 @@ if (desktop) {
     renderSync();
   });
   events.listen("connect://devices", (event) => showDeviceRecords(event.payload));
+  events.listen("connect://controllers", (event) => controllers.show(event.payload));
+  events.listen("connect://g30", (event) => void g30.add(event.payload));
   events.listen("connect://scales", (event) => kegScales.show(event.payload));
   events.listen("connect://signed-out", () => signOutView("errorSignedOut"));
   const showUpdate = (update) => {
@@ -1032,6 +1126,7 @@ if (desktop) {
         localStorage.removeItem(SESSION_KEY);
         return;
       }
+      state.equipmentTests = session.account.equipmentTests === true;
       render();
       loadBatches();
     })

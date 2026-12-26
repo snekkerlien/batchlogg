@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authenticateConnectRequest } from "@/lib/connect/auth";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
+import { POLLED_TTL_MS, SIGNALED_TTL_MS } from "@/lib/brewcam/signal";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -9,7 +10,6 @@ export const dynamic = "force-dynamic";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SDP_LENGTH = 48_000;
-const SESSION_TTL_MS = 60_000;
 type RouteContext = { params: { id: string } };
 
 function json(body: unknown, status = 200) {
@@ -51,11 +51,12 @@ async function loadHostSession(
 async function keepShared(
   serviceRole: ReturnType<typeof supabaseServer>["serviceRole"],
   sessionId: string,
-  connectSessionId: string
+  connectSessionId: string,
+  ttlMs = POLLED_TTL_MS
 ) {
   return serviceRole
     .from("brewcam_sessions")
-    .update({ expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString() })
+    .update({ expires_at: new Date(Date.now() + ttlMs).toISOString() })
     .eq("id", sessionId)
     .eq("connect_session_id", connectSessionId);
 }
@@ -89,7 +90,8 @@ async function verifyBatch(
 
 // Cameras whose batch is chosen in Batchlogg can have several viewers, which are listed. An offer is gone
 // once it has been answered. Connect 0.1.4 and older get their single viewer. With ?keep=1 this also keeps
-// the camera shared, so Connect 0.1.8 and newer don't need the PUT request below.
+// the camera shared, so Connect 0.1.8 and newer don't need the PUT request below. ?keep=signal keeps it
+// shared for longer: that Connect is connected to Supabase Realtime and is told when to ask again.
 export async function GET(_request: Request, { params }: RouteContext) {
   if (!UUID_PATTERN.test(params.id)) return json({ error: "Invalid session ID" }, 400);
   const { serviceRole } = supabaseServer();
@@ -110,8 +112,14 @@ export async function GET(_request: Request, { params }: RouteContext) {
 
   const denied = await verifyBatch(serviceRole, result.auth.userId, session);
   if (denied && denied !== "freed") return denied;
-  if (new URL(_request.url).searchParams.get("keep") === "1") {
-    const { error: keepError } = await keepShared(serviceRole, params.id, result.auth.sessionId);
+  const keep = new URL(_request.url).searchParams.get("keep");
+  if (keep === "1" || keep === "signal") {
+    const { error: keepError } = await keepShared(
+      serviceRole,
+      params.id,
+      result.auth.sessionId,
+      keep === "signal" ? SIGNALED_TTL_MS : POLLED_TTL_MS
+    );
     if (keepError) {
       console.error("Could not update BrewCam heartbeat", keepError);
       return json({ error: "Could not keep BrewCam active" }, 503);
@@ -203,7 +211,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     .update({
       answer,
       offer: null,
-      expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+      expires_at: new Date(Date.now() + POLLED_TTL_MS).toISOString(),
     })
     .eq("id", params.id)
     .eq("connect_session_id", result.auth.sessionId)

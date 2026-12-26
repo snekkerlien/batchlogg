@@ -5,10 +5,12 @@ export const MAX_CAMERAS = 4;
 const MAX_VIEWERS = 2;
 const NETWORK_CAMERA = "__network_camera__";
 const SAVED_CAMERA = "saved:";
-// Asks for new viewers and keeps the camera shared, which ends after a minute without it. Each time is a
-// request to Batchlogg for every shared camera, all day long, so it can't be often.
+// Asks for new viewers and keeps the camera shared, which ends after a minute without it. This is only done
+// while someone is watching, or while Batchlogg can't signal Connect (see signals.js).
 const OFFER_POLL_MS = 15_000;
 const OFFER_RETRY_MS = 5_000;
+// Batchlogg keeps a camera that can be signaled shared for a week.
+const SIGNALED_POLL_MS = 24 * 60 * 60_000;
 const FALLBACK_RTC_CONFIGURATION = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 // Relayed video is metered, so it is capped well below the default bitrate.
 const RELAY_MAX_BITRATE = 1_000_000;
@@ -188,6 +190,7 @@ async function makeCameraKey(installId, cameraId) {
 export function createBrewCam({
   root, t, invoke, installId, openBatchlogg, networkCameras = false,
   timelapseCameras = new Set(), formatTime = String, takePicture = capturePicture,
+  signalWorker = null,
 }) {
   const list = root.querySelector("#brewcam-slots");
   const tabs = root.querySelector("#brewcam-tabs");
@@ -380,6 +383,8 @@ export function createBrewCam({
     } catch (error) {
       console.warn("Could not save a timelapse picture; trying again later:", error);
       key = "brewcamTimelapseFailed";
+      // The batch may be finished, which is not signaled.
+      void pollOffer(slot);
     }
     // Something else, such as another batch, may have planned the next picture in the meantime.
     if (slot.pictureRun === pictureRun) planPicture(slot, delay, key);
@@ -474,7 +479,10 @@ export function createBrewCam({
   // Gives the place back to Batchlogg. If that fails, the next check finds the viewer and tries again.
   function releaseViewer(slot, viewerId) {
     invoke("brewcam_release_viewer", { sessionId: slot.sessionId, viewerId })
-      .catch((error) => console.warn("Could not release a BrewCam viewer:", error));
+      .catch((error) => {
+        console.warn("Could not release a BrewCam viewer:", error);
+        planPoll(slot, OFFER_POLL_MS);
+      });
   }
 
   function dropViewer(slot, viewer, emptyKey) {
@@ -495,6 +503,7 @@ export function createBrewCam({
     stopAutoShare(slot);
     const sessionId = slot.sessionId;
     clearTimers(slot);
+    leaveSignals(slot);
     slot.sessionId = null;
     slot.batchName = undefined;
     planPicture(slot, 0);
@@ -908,14 +917,45 @@ export function createBrewCam({
     }
   }
 
+  function planPoll(slot, delay) {
+    clearTimers(slot);
+    if (slot.sessionId) slot.pollTimer = setTimeout(() => pollOffer(slot), delay);
+  }
+
+  // Batchlogg has something for this camera, or can no longer say so.
+  function onSignal({ topic, type }) {
+    const slot = slots.find((other) => other.signalTopic === topic);
+    if (!slot) return;
+    if (type !== "check") slot.signaled = type === "up";
+    void pollOffer(slot);
+  }
+
+  function followSignals(slot, access) {
+    slot.signaled = false;
+    slot.signalTopic = access?.topic ?? null;
+    if (access) signalWorker?.postMessage({ follow: access });
+  }
+
+  function leaveSignals(slot) {
+    if (slot.signalTopic) signalWorker?.postMessage({ leave: slot.signalTopic });
+    followSignals(slot, null);
+  }
+
   async function pollOffer(slot) {
     const sessionId = slot.sessionId;
-    if (!sessionId || slot.polling) return;
+    if (!sessionId) return;
+    if (slot.polling) {
+      // What this is about may not be in the answer that is on its way.
+      slot.pollAgain = true;
+      return;
+    }
     slot.polling = true;
+    slot.pollAgain = false;
+    clearTimers(slot);
     // Someone who joins while Batchlogg is answering is not in the answer yet.
     const known = [...slot.viewers.values()];
     try {
-      const result = await invoke("brewcam_offer", { sessionId });
+      const result = await invoke("brewcam_offer", { sessionId, signaled: slot.signaled });
       if (slot.sessionId !== sessionId) return;
       slot.offerPollFailed = false;
       if (slot.batchName !== result.batchName) {
@@ -945,7 +985,9 @@ export function createBrewCam({
     } finally {
       if (slot.sessionId === sessionId) {
         slot.polling = false;
-        slot.pollTimer = setTimeout(() => pollOffer(slot), slot.offerPollFailed ? OFFER_RETRY_MS : OFFER_POLL_MS);
+        planPoll(slot, slot.offerPollFailed ? OFFER_RETRY_MS
+          : slot.pollAgain ? 0
+          : slot.signaled && !slot.viewers.size ? SIGNALED_POLL_MS : OFFER_POLL_MS);
       }
     }
   }
@@ -965,10 +1007,11 @@ export function createBrewCam({
         ? slot.cameraName || t("brewcamNetworkName", { number: slots.indexOf(slot) + 1 })
         : slot.refs.camera.selectedOptions[0]?.textContent || t("brewcamDefaultCamera"))
         .trim().replace(/\s+/g, " ").slice(0, 80);
-      const sessionId = await invoke("brewcam_start", {
+      const { sessionId, signal } = await invoke("brewcam_start", {
         cameraName,
         cameraKey: slot.cameraKey,
       });
+      slot.sharedName = cameraName;
       if (generation !== slot.generation || !slots.includes(slot)) {
         await invoke("brewcam_stop", { sessionId }).catch((error) => {
           console.error("Could not stop an abandoned BrewCam session:", error);
@@ -980,6 +1023,7 @@ export function createBrewCam({
       stopAutoShare(slot);
       slot.offerPollFailed = false;
       setShareStatus(slot, "brewcamWaitingViewer");
+      followSignals(slot, signal);
       void pollOffer(slot);
     } catch (error) {
       console.error("Could not start BrewCam sharing:", error);
@@ -1009,7 +1053,11 @@ export function createBrewCam({
       generation: 0,
       viewers: new Map(),
       polling: false,
+      pollAgain: false,
       pollTimer: null,
+      signalTopic: null,
+      // Batchlogg can tell this camera when there is something to ask for.
+      signaled: false,
       pictureTimer: null,
       pictureRun: 0,
       pictureKey: "",
@@ -1219,6 +1267,7 @@ export function createBrewCam({
     }
   }
 
+  signalWorker?.addEventListener("message", ({ data }) => onSignal(data));
   addButton.addEventListener("click", () => {
     const slot = addSlot();
     slot?.refs.camera.focus();
@@ -1227,5 +1276,8 @@ export function createBrewCam({
   void refreshCameras();
   navigator.mediaDevices?.addEventListener?.("devicechange", () => void refreshCameras());
 
-  return { render, loadBatches, startSaved, forgetBatches, stopAll, stopPreviewsOnly, releaseAll };
+  // For the tray menu.
+  const sharedNames = () => slots.filter((slot) => slot.sessionId).map((slot) => slot.sharedName);
+
+  return { sharedNames, render, loadBatches, startSaved, forgetBatches, stopAll, stopPreviewsOnly, releaseAll };
 }

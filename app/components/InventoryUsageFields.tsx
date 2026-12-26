@@ -87,6 +87,7 @@ export function BatchInventoryProvider({
     const searchParams = new URLSearchParams(window.location.search);
     const startedPlan = searchParams.get("plan") ?? "";
     setPlannedBrewId(startedPlan);
+    const starting = { planId: startedPlan, brewDayId: searchParams.get("brew_day"), recipeId };
     if (searchParams.get("skip_inventory") === "true") {
       setBypassInventory(true);
       setLoaded(true);
@@ -125,7 +126,7 @@ export function BatchInventoryProvider({
             .order("id")
             .range(from, to)
         );
-        const data = await withReservations(supabaseBrowser, user.id, rows, startedPlan);
+        const data = await withReservations(supabaseBrowser, user.id, rows, starting);
 
         if (active) {
           setItems(
@@ -153,7 +154,7 @@ export function BatchInventoryProvider({
     return () => {
       active = false;
     };
-  }, [t]);
+  }, [recipeId, t]);
 
   const setSelection = useCallback((key: string, itemId: string) => {
     setSelections((current) => {

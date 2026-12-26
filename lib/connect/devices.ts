@@ -26,7 +26,7 @@ export interface BrewingDevice {
 }
 
 const CONNECT_COLUMNS =
-  "id, external_id, name, kind, latest_sg, latest_temperature_c, last_seen_at, last_session_id, hidden, managed_by_computer";
+  "id, external_id, name, kind, latest_sg, latest_temperature_c, target_temperature_c, last_seen_at, last_session_id, hidden, managed_by_computer";
 const RAPT_COLUMNS =
   "id, external_id, name, batch_id, gravity, temperature_c, target_temperature_c, last_received_at";
 // A device's latest reading is saved with the batch right away unless it is older than this.
@@ -43,7 +43,7 @@ function fromConnect(row: any, computerName: string | null, batch: ActiveBatch |
     kind: row.kind,
     gravity: toNumber(row.latest_sg),
     temperatureC: toNumber(row.latest_temperature_c),
-    targetTemperatureC: null,
+    targetTemperatureC: toNumber(row.target_temperature_c),
     lastSeenAt: row.last_seen_at,
     sharing: false,
     computerName,
@@ -226,7 +226,7 @@ export async function saveLatestReading(
     source === "connect"
       ? await serviceRole
           .from("connect_devices")
-          .select("id, sg:latest_sg, temperature_c:latest_temperature_c, at:last_seen_at, reading_id:latest_reading_id")
+          .select("id, external_id, name, sg:latest_sg, temperature_c:latest_temperature_c, at:last_seen_at, reading_id:latest_reading_id")
           .eq("id", deviceId)
           .maybeSingle()
       : await serviceRole
@@ -237,7 +237,7 @@ export async function saveLatestReading(
   if (error) return console.error("Could not load the latest device reading", error);
   if (!data || Date.now() - Date.parse(data.at) > RECENT_READING_MS) return;
   if (data.sg === null) {
-    if (!("external_id" in data) || data.temperature_c === null) return;
+    if (data.temperature_c === null) return;
     const { error: temperatureError } = await serviceRole.from("batch_temperatures").upsert(
       {
         id: raptTemperatureId(data.id, batchId, Date.parse(data.at)),

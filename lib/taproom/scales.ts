@@ -53,7 +53,10 @@ export type ScaleReport = {
   name: string;
   /** The container chosen in Connect before the choice moved to the Taproom. */
   initialContainerId: string | null;
-  grossWeightKg: number;
+  /** From a scale. */
+  grossWeightKg: number | null;
+  /** From a flow meter, which has no weight. */
+  remainingL: number | null;
   batteryV: number | null;
   recordedAt: string;
 };
@@ -64,7 +67,11 @@ function cleanText(value: unknown, maxLength: number) {
   return text.length > 0 && text.length <= maxLength ? text : null;
 }
 
-/** Parses the latest weight of every scale, sent by Connect versions that leave the choice to Batchlogg. */
+function isAmount(value: unknown, min: number, max: number): value is number | null {
+  return value === null || (typeof value === "number" && value >= min && value <= max);
+}
+
+/** Parses the latest weight of every scale, or what a flow meter says is left, sent by Connect versions that leave the choice to Batchlogg. */
 export function parseScaleReports(
   body: unknown,
   now = Date.now()
@@ -78,15 +85,17 @@ export function parseScaleReports(
     const scale = item as Record<string, unknown> | null;
     const externalId = cleanText(scale?.externalId, 120);
     const name = cleanText(scale?.name, 80);
-    const grossWeightKg = scale?.grossWeightKg;
+    const grossWeightKg = scale?.grossWeightKg ?? null;
+    const remainingL = scale?.remainingL ?? null;
     const batteryV = scale?.batteryV;
     const initial = typeof scale?.initialContainerId === "string" ? scale.initialContainerId.toLowerCase() : "";
     const recordedMs = typeof scale?.recordedAt === "string" ? Date.parse(scale.recordedAt) : NaN;
     if (
       !externalId ||
       !name ||
-      typeof grossWeightKg !== "number" ||
-      !(grossWeightKg >= -10 && grossWeightKg <= 250) ||
+      (grossWeightKg === null) === (remainingL === null) ||
+      !isAmount(grossWeightKg, -10, 250) ||
+      !isAmount(remainingL, 0, 100) ||
       !Number.isFinite(recordedMs) ||
       recordedMs > now + MAX_CLOCK_SKEW_MS
     ) {
@@ -100,6 +109,7 @@ export function parseScaleReports(
       name,
       initialContainerId: UUID_PATTERN.test(initial) ? initial : null,
       grossWeightKg,
+      remainingL,
       batteryV:
         typeof batteryV === "number" && batteryV >= 0 && batteryV <= 10 ? Number(batteryV.toFixed(2)) : null,
       recordedAt,

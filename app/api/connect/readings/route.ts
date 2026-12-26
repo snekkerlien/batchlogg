@@ -7,6 +7,7 @@ import {
   type ConnectReading,
   type RejectedReading,
 } from "@/lib/connect/readings";
+import { raptTemperatureId } from "@/lib/connect/raptStream";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 
 export const runtime = "nodejs";
@@ -81,6 +82,7 @@ export async function POST(request: Request) {
         latest_reading_id: reading.id,
         latest_sg: reading.sg,
         latest_temperature_c: reading.temperatureC,
+        target_temperature_c: reading.targetTemperatureC,
         battery_v: reading.batteryV,
         rssi: reading.rssi,
         managed_by_computer: reading.batchId !== null,
@@ -139,8 +141,9 @@ export async function POST(request: Request) {
     };
   });
   if (!(await checkBatches(placed.map(({ batchId }) => batchId)))) return accessUnknown();
-  const rows = placed.flatMap(({ reading, deviceId, batchId }) =>
-    batchId !== null && access.get(batchId) === "allowed"
+  const allowed = placed.filter(({ batchId }) => batchId !== null && access.get(batchId) === "allowed");
+  const rows = allowed.flatMap(({ reading, deviceId, batchId }) =>
+    reading.sg !== null
       ? [{
           batch_id: batchId,
           sg: reading.sg,
@@ -157,6 +160,25 @@ export async function POST(request: Request) {
       .from("sg_readings")
       .upsert(rows, { onConflict: "client_reading_id", ignoreDuplicates: true });
     if (insertError) return retryLater("Could not save Connect readings", insertError);
+  }
+
+  // Like for RAPT controllers, one temperature an hour is kept for each device.
+  const temperatures = allowed.flatMap(({ reading, deviceId, batchId }) =>
+    reading.sg === null && deviceId && batchId
+      ? [{
+          id: raptTemperatureId(deviceId, batchId, Date.parse(reading.recordedAt)),
+          batch_id: batchId,
+          device_name: reading.device.name,
+          temperature_c: reading.temperatureC,
+          created_at: reading.recordedAt,
+        }]
+      : []
+  );
+  if (temperatures.length > 0) {
+    const { error: temperatureError } = await serviceRole
+      .from("batch_temperatures")
+      .upsert(temperatures, { onConflict: "id", ignoreDuplicates: true });
+    if (temperatureError) return retryLater("Could not save Connect temperatures", temperatureError);
   }
 
   return NextResponse.json({ accepted: readings.map((reading) => reading.id), rejected });

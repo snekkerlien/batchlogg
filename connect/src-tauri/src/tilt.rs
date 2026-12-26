@@ -40,7 +40,8 @@ pub fn decode(company_id: u16, data: &[u8], rssi: Option<i32>) -> Option<DeviceR
         kind: "tilt",
         transport: "bluetooth",
         name: format!("Tilt {color}"),
-        gravity: Gravity::Sg(sg),
+        gravity: Some(Gravity::Sg(sg)),
+        target_temperature_c: None,
         temperature_c: Some((temperature_f - 32.0) * 5.0 / 9.0),
         battery_v: None,
         rssi,
@@ -67,13 +68,13 @@ mod tests {
         let red = decode(APPLE_COMPANY_ID, &beacon(1, 68, 1046), Some(-62)).unwrap();
         assert_eq!(red.external_id, "tilt-red");
         assert_eq!(red.name, "Tilt Red");
-        assert_eq!(red.gravity, Gravity::Sg(1.046));
+        assert_eq!(red.gravity, Some(Gravity::Sg(1.046)));
         assert!((red.temperature_c.unwrap() - 20.0).abs() < 0.001);
         assert_eq!(red.rssi, Some(-62));
 
         let pink = decode(APPLE_COMPANY_ID, &beacon(8, 685, 10_462), None).unwrap();
         assert_eq!(pink.external_id, "tilt-pink");
-        assert_eq!(pink.gravity, Gravity::Sg(1.0462));
+        assert_eq!(pink.gravity, Some(Gravity::Sg(1.0462)));
         assert!((pink.temperature_c.unwrap() - 20.278).abs() < 0.001);
     }
 

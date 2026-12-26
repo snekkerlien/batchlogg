@@ -1,7 +1,8 @@
 import { kegScaleBatteryPercent } from "./model.js";
 
 // Keg scales sit under a taproom keg or gas cylinder. Connect sends their weight to Batchlogg,
-// which works out how much is left from the container's empty weight.
+// which works out how much is left from the container's empty weight. A flow meter such as a
+// Kegtron says how many litres are left instead.
 const PREVIEW_LINKS = [{ externalId: "kegscale-preview", containerName: "Keg 1", hasTare: true }];
 const PREVIEW_SCALES = [
   {
@@ -59,6 +60,10 @@ export function createKegScales({ root, t, invoke, desktop, locale, formatTemper
     update();
   }
 
+  const measuresLitres = (scale) => typeof scale.latest.remainingL === "number";
+  const formatLitres = (litres) =>
+    `${new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(litres)} L`;
+
   function showSection() {
     root.hidden = !taproomAvailable && scales.length === 0;
   }
@@ -85,10 +90,10 @@ export function createKegScales({ root, t, invoke, desktop, locale, formatTemper
       const { latest } = scale;
       const link = linkOf(scale);
       ref.item.classList.toggle("is-unassigned", linksKnown && !link);
-      ref.upload.classList.toggle("sync-error", Boolean(link && !link.hasTare));
+      ref.upload.classList.toggle("sync-error", Boolean(link && !link.hasTare && !measuresLitres(scale)));
       const status = statusText(scale);
       if (ref.upload.textContent !== status) ref.upload.textContent = status;
-      ref.weight.textContent = formatWeight(latest.weightKg);
+      ref.weight.textContent = measuresLitres(scale) ? formatLitres(latest.remainingL) : formatWeight(latest.weightKg);
       ref.temperature.textContent = typeof latest.temperatureC === "number" ? formatTemperature(latest.temperatureC) : missing;
       const batteryPercent = kegScaleBatteryPercent(latest.batteryV);
       ref.battery.textContent = batteryPercent === null
@@ -101,7 +106,7 @@ export function createKegScales({ root, t, invoke, desktop, locale, formatTemper
   function statusText(scale) {
     const link = linkOf(scale);
     if (!link) return linksKnown ? t("kegScaleNotSending") : "";
-    return t(link.hasTare ? "kegScaleSending" : "kegScaleNeedsTare", { name: link.containerName });
+    return t(link.hasTare || measuresLitres(scale) ? "kegScaleSending" : "kegScaleNeedsTare", { name: link.containerName });
   }
 
   function nameInput(scale) {
@@ -146,15 +151,18 @@ export function createKegScales({ root, t, invoke, desktop, locale, formatTemper
       const item = element("li", "card device");
       const head = element("div", "card-head");
       const title = element("div");
-      title.append(nameInput(scale), element("p", "muted device-model", "KegMaster KegScale KS-1"));
+      title.append(nameInput(scale), element("p", "muted device-model", measuresLitres(scale) ? "Kegtron Gen 1" : "KegMaster KegScale KS-1"));
       head.append(title, element("span", "badge badge-bluetooth", t("bluetoothTitle")));
 
-      const weight = stat("kegScaleWeight");
+      const weight = stat(measuresLitres(scale) ? "kegScaleRemaining" : "kegScaleWeight");
       const temperature = stat("temperature");
       const battery = stat("kegScaleBatteryEstimate");
       const lastSeen = stat("lastSeen");
       const stats = element("dl", "stats");
-      stats.append(weight.wrapper, temperature.wrapper, battery.wrapper, lastSeen.wrapper);
+      stats.append(weight.wrapper);
+      // A flow meter only reports litres.
+      if (!measuresLitres(scale)) stats.append(temperature.wrapper, battery.wrapper);
+      stats.append(lastSeen.wrapper);
 
       const upload = element("p", "upload-state");
       refs.set(scale.externalId, {

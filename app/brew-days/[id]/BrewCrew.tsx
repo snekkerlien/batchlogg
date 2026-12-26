@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 import { type Participant } from "./brewDayRoomShared";
+import type { ReactNode } from "react";
 
 export function Avatar({
   src,
@@ -36,7 +37,7 @@ export function Avatar({
   );
 }
 
-export default function BrewCrew({ participants }: { participants: Participant[] }) {
+export default function BrewCrew({ participants, children }: { participants: Participant[]; children?: ReactNode }) {
   const { t } = useTranslation();
   const joined = participants.filter((participant) => participant.status !== "invited");
   const onlineCount = joined.filter((participant) => participant.online).length;
@@ -88,6 +89,7 @@ export default function BrewCrew({ participants }: { participants: Participant[]
           </li>
         ))}
       </ul>
+      {children}
     </section>
   );
 }

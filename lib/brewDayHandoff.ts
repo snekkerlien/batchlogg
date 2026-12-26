@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasPremiumAccess } from "@/lib/auth/plan";
+import { loadBrewDayStock, type BrewDayStock } from "@/lib/brewDayStock";
 import {
   brewDayImportNote,
   brewDaySummaryNote,
@@ -31,9 +32,14 @@ type HandoffEvent = {
   starts_at: string;
   ends_at: string | null;
   batch_id: string | null;
+  recipe_id?: string | null;
 };
 
 export type BrewDayHandoff = {
+  /** The planned brew that is finished when a batch is started from this Brew Day. */
+  plan: { id: string; vesselId: string | null } | null;
+  /** What was taken from the host's inventory when the Brew Day started. */
+  stock: BrewDayStock | null;
   vessels: { id: string; number: number; occupied: boolean }[];
   batch: {
     id: string;
@@ -81,6 +87,25 @@ async function linkedHostBatch(serviceRole: SupabaseClient, event: HandoffEvent)
   return data;
 }
 
+// The day depends on the time zone, so the days around it count too.
+export async function brewDayPlan(serviceRole: SupabaseClient, event: HandoffEvent, startedPlanId?: string | null) {
+  if (event.batch_id || !event.recipe_id) return null;
+  const start = Date.parse(event.starts_at);
+  const day = (offset: number) => new Date(start + offset * 86_400_000).toISOString().slice(0, 10);
+  const plans = serviceRole
+    .from("planned_brews")
+    .select("id, kar_id, planned_date")
+    .eq("user_id", event.host_id)
+    .eq("recipe_id", event.recipe_id);
+  // Once the ingredients are taken it stays the same brew, also when it is moved to another day.
+  const { data, error } = await (startedPlanId
+    ? plans.eq("id", startedPlanId)
+    : plans.gte("planned_date", day(-1)).lte("planned_date", day(1)));
+  if (error) throw new Error(`Could not load the planned brew: ${error.message}`);
+  const plan = data?.find((row) => row.planned_date === day(0)) ?? data?.[0];
+  return plan ? { id: plan.id as string, vesselId: plan.kar_id as string | null } : null;
+}
+
 async function acceptedCrew(serviceRole: SupabaseClient, eventId: string) {
   const { data, error } = await serviceRole
     .from("brew_day_participants")
@@ -101,7 +126,9 @@ export async function loadBrewDayHandoff(
   serviceRole: SupabaseClient,
   event: HandoffEvent
 ): Promise<BrewDayHandoff> {
-  const [vessels, batch, crew, canShareVessel] = await Promise.all([
+  const stock = await loadBrewDayStock(serviceRole, event.id);
+  const [plan, vessels, batch, crew, canShareVessel] = await Promise.all([
+    brewDayPlan(serviceRole, event, stock?.status === "taken" ? stock.planId : null),
     hostVessels(serviceRole, event.host_id),
     linkedHostBatch(serviceRole, event),
     acceptedCrew(serviceRole, event.id),
@@ -131,6 +158,8 @@ export async function loadBrewDayHandoff(
   const shared = new Set((contributors ?? []).map((row) => row.user_id));
 
   return {
+    plan,
+    stock,
     vessels,
     batch: batch
       ? {

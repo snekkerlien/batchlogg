@@ -21,7 +21,9 @@ function normalizeRecipeType(type: unknown) {
 async function loadChosenVolume(recipeId: string) {
   const searchParams = new URLSearchParams(window.location.search);
   const planId = searchParams.get("plan");
-  if (!planId) return parseBatchVolume(searchParams.get("volume"));
+  // A Brew Day can have another volume than the planned brew it was made from.
+  const volume = parseBatchVolume(searchParams.get("volume"));
+  if (volume || !planId) return volume;
   const { data, error } = await supabaseBrowser
     .from("planned_brews")
     .select("volume_l")

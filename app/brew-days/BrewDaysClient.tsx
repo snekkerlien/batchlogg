@@ -1,16 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { FormEvent } from "react";
 import DatePickerInput from "@/app/components/DatePickerInput";
 import PageHeading from "@/app/components/PageHeading";
 import PremiumFeaturePrompt from "@/app/components/PremiumFeaturePrompt";
-import { FREE_MAX_BREW_DAY_INVITEES, isBrewDayOpen, MAX_BREW_DAY_INVITEES } from "@/lib/brewDays";
+import { Qty, UnitInput, UnitSymbol } from "@/app/components/Units";
+import {
+  FREE_MAX_BREW_DAY_INVITEES,
+  isBrewDayOpen,
+  MAX_BREW_DAY_INVITEES,
+  plannedBrewDayStart,
+  plansWithoutBrewDay,
+} from "@/lib/brewDays";
 import { useTranslation } from "@/lib/i18n/useTranslation";
 
-type Recipe = { id: string; name: string };
+type Recipe = { id: string; name: string; volume: number | string | null };
+type Plan = { id: string; recipe_id: string; planned_date: string; volume_l: number | string };
 type Friend = { id: string; username: string };
 type Batch = { id: string; name: string | null; status: string };
 type BrewDayEvent = {
@@ -20,6 +27,7 @@ type BrewDayEvent = {
   title: string;
   starts_at: string;
   ends_at: string | null;
+  recipe_id: string | null;
   recipe_snapshot: { name?: string } | null;
   batch_name: string | null;
   my_status: "host" | "invited" | "accepted";
@@ -38,6 +46,28 @@ function defaultStart() {
   return localDateTimeValue(start);
 }
 
+function StartChoice({ mark, title, detail, onClick }: {
+  mark: ReactNode;
+  title: ReactNode;
+  detail: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-4 px-5 py-3.5 text-left hover:bg-white/[0.06] focus-visible:bg-white/[0.06]"
+    >
+      <span className="w-10 shrink-0 text-center">{mark}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block break-words font-semibold">{title}</span>
+        <span className="mt-0.5 block text-sm text-white/70">{detail}</span>
+      </span>
+      <span aria-hidden="true" className="text-xl text-white/50">›</span>
+    </button>
+  );
+}
+
 export default function BrewDaysClient() {
   const { t, language } = useTranslation();
   const router = useRouter();
@@ -45,7 +75,11 @@ export default function BrewDaysClient() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [friends, setFriends] = useState<Friend[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  // The form is shown when a planned brew or a blank form has been chosen, or when nothing is planned.
+  const [formChosen, setFormChosen] = useState(false);
   const [recipeId, setRecipeId] = useState("");
+  const [volume, setVolume] = useState("");
   const [batchId, setBatchId] = useState("");
   const [title, setTitle] = useState("");
   const [startsAt, setStartsAt] = useState(defaultStart);
@@ -56,6 +90,13 @@ export default function BrewDaysClient() {
   const [hasPremium, setHasPremium] = useState<boolean | null>(null);
   const maxInvitees = hasPremium ? MAX_BREW_DAY_INVITEES : FREE_MAX_BREW_DAY_INVITEES;
   const hostsOpenBrewDay = events.some((event) => event.my_status === "host" && isBrewDayOpen(event.ends_at));
+
+  const suggestions = plansWithoutBrewDay(plans, events.filter((event) => event.my_status === "host"))
+    .flatMap((plan) => {
+      const recipe = recipes.find((item) => item.id === plan.recipe_id);
+      return recipe ? [{ plan, recipe }] : [];
+    });
+  const asking = suggestions.length > 0 && !formChosen;
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -80,11 +121,12 @@ export default function BrewDaysClient() {
       setHasPremium(eventsResult.hasPremium === true);
       setRecipes(loadedRecipes);
       setBatches(loadedBatches);
+      setPlans(eventsResult.plans ?? []);
       setFriends(friendsResult.friends ?? []);
       setRecipeId((current) =>
         loadedRecipes.some((recipe) => recipe.id === current)
           ? current
-          : loadedRecipes[0]?.id ?? ""
+          : ""
       );
     } catch (loadError) {
       console.error("Could not load Shared Brew Days", loadError);
@@ -109,6 +151,7 @@ export default function BrewDaysClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           recipeId,
+          volume: volume ? Number(volume) : null,
           batchId: batchId || null,
           title,
           startsAt: new Date(startsAt).toISOString(),
@@ -131,6 +174,23 @@ export default function BrewDaysClient() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function chooseRecipe(id: string) {
+    setRecipeId(id);
+    setVolume(String(recipes.find((recipe) => recipe.id === id)?.volume ?? ""));
+    setTitle("");
+  }
+
+  function openForm(suggestion?: (typeof suggestions)[number]) {
+    setRecipeId(suggestion?.recipe.id ?? "");
+    setVolume(String(suggestion?.plan.volume_l ?? ""));
+    setTitle(suggestion ? t("{name} Brew Day").replace("{name}", suggestion.recipe.name).slice(0, 120) : "");
+    setStartsAt(suggestion ? localDateTimeValue(plannedBrewDayStart(suggestion.plan.planned_date)) : defaultStart());
+    setBatchId("");
+    setInviteeIds([]);
+    setError("");
+    setFormChosen(true);
   }
 
   function toggleInvitee(userId: string) {
@@ -176,7 +236,53 @@ export default function BrewDaysClient() {
             <Link href="/premium" className="text-green-200 underline">{t("See Premium plan")}</Link>
           </p>
         )}
+        {asking ? (
+          <>
+            <p className="-mt-2 mb-4 text-sm text-white/70">
+              {t("Use a brew you have planned, or start with a blank form.")}
+            </p>
+            <ul className="-mx-5 -mb-5 divide-y divide-white/10 border-t border-white/10">
+              {suggestions.map((suggestion) => {
+                const date = new Date(`${suggestion.plan.planned_date}T12:00:00`);
+                const part = (options: Intl.DateTimeFormatOptions) =>
+                  date.toLocaleDateString(language === "nb" ? "nb-NO" : "en-GB", options);
+                return (
+                  <li key={suggestion.plan.id}>
+                    <StartChoice
+                      onClick={() => openForm(suggestion)}
+                      mark={
+                        <>
+                          <span className="block text-xl font-semibold leading-6 tabular-nums">{date.getDate()}</span>
+                          <span className="block text-xs text-white/70">{part({ month: "short" })}</span>
+                        </>
+                      }
+                      title={suggestion.recipe.name}
+                      detail={<>{part({ weekday: "long" })}{" · "}<Qty kind="volume" value={suggestion.plan.volume_l} /></>}
+                    />
+                  </li>
+                );
+              })}
+              <li>
+                <StartChoice
+                  onClick={() => openForm()}
+                  mark={<span aria-hidden="true" className="block text-2xl leading-10 text-white/70">+</span>}
+                  title={t("Blank form")}
+                  detail={t("Choose the recipe and time yourself")}
+                />
+              </li>
+            </ul>
+          </>
+        ) : (
         <form onSubmit={createBrewDay} className="space-y-4">
+          {suggestions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setFormChosen(false)}
+              className="min-h-11 text-sm text-green-200 underline underline-offset-4"
+            >
+              {t("Back to my planned brews")}
+            </button>
+          )}
           <div>
             <label htmlFor="brew-day-recipe" className="mb-1 block text-sm font-medium">
               {t("Choose a recipe")}
@@ -185,17 +291,17 @@ export default function BrewDaysClient() {
               id="brew-day-recipe"
               required
               value={recipeId}
-              onChange={(event) => {
-                setRecipeId(event.target.value);
-                setTitle("");
-              }}
+              onChange={(event) => chooseRecipe(event.target.value)}
               disabled={!recipes.length}
               className="min-h-11 w-full rounded-lg border border-white/20 bg-black/40 px-3 py-2"
             >
               {recipes.length ? (
-                recipes.map((recipe) => (
-                  <option key={recipe.id} value={recipe.id}>{recipe.name}</option>
-                ))
+                <>
+                  <option value="">{t("Choose a recipe")}</option>
+                  {recipes.map((recipe) => (
+                    <option key={recipe.id} value={recipe.id}>{recipe.name}</option>
+                  ))}
+                </>
               ) : (
                 <option value="">{t("Create a recipe before scheduling a Brew Day.")}</option>
               )}
@@ -206,6 +312,20 @@ export default function BrewDaysClient() {
               </Link>
             )}
           </div>
+
+          <label className="block sm:max-w-sm">
+            <span className="mb-1 block text-sm font-medium">{t("Volume")} (<UnitSymbol kind="volume" />)</span>
+            <UnitInput
+              kind="volume"
+              min={0.1}
+              value={volume}
+              onValueChange={setVolume}
+              className="min-h-11 w-full rounded-lg border border-white/20 bg-black/40 px-3 py-2"
+            />
+            <span className="mt-1 block text-xs text-white/55">
+              {t("The ingredients follow the volume. Additives and yeast keep the amounts in the recipe.")}
+            </span>
+          </label>
 
           <div>
             <label htmlFor="brew-day-title" className="mb-1 block text-sm font-medium">
@@ -294,6 +414,7 @@ export default function BrewDaysClient() {
             {saving ? t("Creating…") : t("Create Brew Day")}
           </button>
         </form>
+        )}
       </section>
       )}
 

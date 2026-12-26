@@ -99,13 +99,55 @@
                 <option value="nb">Norsk</option>
               </select>
             </label>
+            <button id="open-g30" type="button" class="account-menu-item" data-i18n="g30Title" hidden></button>
             <button id="open-settings" type="button" class="account-menu-item" data-i18n="settingsTitle"></button>
             <button id="logout" type="button" class="account-menu-item" data-i18n="logout"></button>
           </div>
         </div>
       </header>
 
-      <main class="dashboard">
+      <main id="g30-view" class="dashboard" aria-labelledby="g30-title" hidden>
+        <section>
+          <button id="g30-back" type="button" class="text-button" data-i18n="g30Back"></button>
+          <div class="section-head">
+            <h2 id="g30-title" class="section-title" tabindex="-1" data-i18n="g30Title"></h2>
+            <span id="g30-status" class="badge badge-idle" role="status"></span>
+          </div>
+          <p class="muted" data-i18n="g30Intro"></p>
+          <p id="g30-error" class="hint sync-error" role="alert"></p>
+        </section>
+        <article id="g30-find-card" class="card">
+          <h3 data-i18n="g30FindTitle"></h3>
+          <p class="muted" data-i18n="g30FindBody"></p>
+          <button id="g30-scan" type="button" class="button-secondary"></button>
+          <p id="g30-none" class="hint" data-i18n="g30None" hidden></p>
+          <ul id="g30-devices" class="guide-list"></ul>
+        </article>
+        <article id="g30-record-card" class="card" hidden>
+          <div id="g30-notes">
+            <h3 data-i18n="g30NotesTitle"></h3>
+            <p class="muted" data-i18n="g30NotesBody"></p>
+            <div id="g30-note-buttons" class="g30-buttons"></div>
+            <form id="g30-note-form" class="g30-note-form">
+              <input id="g30-note" type="text" maxlength="200" data-i18n-aria-label="g30NoteLabel" data-i18n-placeholder="g30NoteLabel" />
+              <button type="submit" class="button-secondary" data-i18n="g30NoteAdd"></button>
+            </form>
+            <p id="g30-noted" class="hint" role="status" aria-live="polite"></p>
+          </div>
+          <dl id="g30-values" class="stats" hidden></dl>
+          <h3 data-i18n="g30LogTitle"></h3>
+          <p id="g30-log-empty" class="hint" data-i18n="g30LogEmpty"></p>
+          <ol id="g30-log" class="g30-log"></ol>
+          <p class="address-label" data-i18n="g30FileLabel"></p>
+          <code id="g30-file" class="address"></code>
+          <div class="g30-buttons">
+            <button id="g30-show-file" type="button" class="button-secondary" data-i18n="g30ShowFile"></button>
+            <button id="g30-stop" type="button" class="button-secondary" data-i18n="g30Stop"></button>
+          </div>
+        </article>
+      </main>
+
+      <main id="main-view" class="dashboard">
         <p id="dashboard-notice" class="notice" role="note" data-preview-only data-i18n="previewNotice"></p>
         <div id="update-banner" class="notice update-notice" hidden>
           <p id="update-message" role="status" aria-live="polite"></p>
@@ -193,6 +235,74 @@
               </div>
               <button id="rapt-refresh" class="button-secondary" type="button" data-i18n="raptRefresh" hidden></button>
               <p id="rapt-status" class="hint" role="status" aria-live="polite"></p>
+            </article>
+            <article id="controllers-card" class="card">
+              <div class="card-head">
+                <h3 data-i18n="controllersTitle"></h3>
+              </div>
+              <p class="muted" data-i18n="controllersBody"></p>
+              <ul id="controllers-list" class="brewcam-slots"></ul>
+              <button id="controllers-open" type="button" class="button-secondary" data-i18n="controllersOpen"></button>
+              <form id="controllers-form" class="rapt-setup" hidden novalidate>
+                <label class="assign">
+                  <span data-i18n="controllersKind"></span>
+                  <select id="controllers-kind">
+                    <option value="inkbird">Inkbird ITC-308 Wi-Fi</option>
+                    <option value="brewpiless">BrewPiLess</option>
+                    <option value="brewblox">Brewblox</option>
+                  </select>
+                </label>
+                <button id="controllers-guide" type="button" class="text-button" data-i18n="wifiGuideButton"></button>
+                <div id="controllers-brewpiless" class="rapt-setup">
+                  <p class="address-label" data-i18n="controllersUrl"></p>
+                  <code id="controllers-url" class="address"></code>
+                  <button type="button" class="button-secondary" data-copy="controllers-url" data-i18n="controllersCopyUrl"></button>
+                  <p class="address-label" data-i18n="controllersFormat"></p>
+                  <code id="controllers-format" class="address"></code>
+                  <button type="button" class="button-secondary" data-copy="controllers-format" data-i18n="controllersCopyFormat"></button>
+                  <p class="hint" data-i18n="controllersBrewpilessHint"></p>
+                </div>
+                <div id="controllers-fields" class="rapt-setup">
+                  <label class="assign">
+                    <span data-i18n="controllersAddress"></span>
+                    <input id="controllers-address" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="192.168.1.30" />
+                  </label>
+                  <div id="controllers-inkbird" class="rapt-setup">
+                    <label class="assign">
+                      <span data-i18n="controllersDeviceId"></span>
+                      <input id="controllers-device-id" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+                    </label>
+                    <label class="assign">
+                      <span data-i18n="controllersLocalKey"></span>
+                      <input id="controllers-local-key" type="password" maxlength="40" autocomplete="off" />
+                    </label>
+                    <p class="hint" data-i18n="controllersKeyHint"></p>
+                  </div>
+                  <div id="controllers-brewblox" class="rapt-setup">
+                    <button id="controllers-search" type="button" class="button-secondary"></button>
+                    <div id="controllers-sensors" class="rapt-setup" hidden>
+                      <label class="assign">
+                        <span data-i18n="controllersSensor"></span>
+                        <select id="controllers-temperature"></select>
+                      </label>
+                      <label class="assign">
+                        <span data-i18n="controllersTarget"></span>
+                        <select id="controllers-target"></select>
+                      </label>
+                    </div>
+                  </div>
+                  <label class="assign">
+                    <span data-i18n="controllersName"></span>
+                    <input id="controllers-name" type="text" maxlength="40" />
+                  </label>
+                </div>
+                <p id="controllers-error" class="hint sync-error" role="alert"></p>
+                <div class="modal-actions">
+                  <button id="controllers-cancel" type="button" class="button-secondary" data-i18n="controllersClose"></button>
+                  <button id="controllers-add" type="submit" class="button-primary"></button>
+                </div>
+              </form>
+              <p id="controllers-status" class="hint" role="status" aria-live="polite"></p>
             </article>
             <article id="brewcam-card" class="card">
               <div class="card-head">

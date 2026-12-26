@@ -5,6 +5,7 @@ import { checkConnectAccess } from "@/lib/connect/auth";
 import { ACTIVE_BATCH_STATUSES } from "@/lib/connect/batches";
 import { loadOtherBatchDevices, loadUserDevices, saveLatestReading } from "@/lib/connect/devices";
 import { isUuid } from "@/lib/connect/readings";
+import { confirmUserCameras, signalConnect } from "@/lib/brewcam/signal";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
   const [denied, loaded] = await Promise.all([
     checkConnectAccess(serviceRole, userId),
     loadUserDevices(serviceRole, userId),
+    confirmUserCameras(serviceRole, userId),
   ]);
   if (denied) return denied;
   const batchId = new URL(request.url).searchParams.get("batchId");
@@ -141,6 +143,15 @@ export async function PATCH(request: Request) {
   if (error || !saved) {
     console.error("Could not connect the device to the batch", error);
     return NextResponse.json({ error: "Could not save the device" }, { status: 503 });
+  }
+  if (source === "camera") {
+    // Connect shows the batch, and disconnects those who were watching.
+    const { data: sessions, error: sessionsError } = await serviceRole
+      .from("brewcam_sessions")
+      .select("id")
+      .eq("camera_id", id);
+    if (sessionsError) console.error("Could not load the BrewCam session", sessionsError);
+    await signalConnect((sessions ?? []).map((session) => session.id));
   }
   if (isUuid(batchId) && source !== "camera") {
     if (device.hidden) {

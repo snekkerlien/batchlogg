@@ -47,6 +47,33 @@ pub fn clear_rapt_credentials() -> Result<(), String> {
     }
 }
 
+fn controller_entry(id: &str) -> Result<Entry, String> {
+    Entry::new(SERVICE, &format!("controller-{id}"))
+        .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))
+}
+
+/// The local key of a temperature controller.
+pub fn load_controller_key(id: &str) -> Result<String, String> {
+    controller_entry(id)?
+        .get_password()
+        .map_err(|error| format!("Could not read the saved controller key: {error}"))
+}
+
+pub fn save_controller_key(id: &str, key: &str) -> Result<(), String> {
+    controller_entry(id)?
+        .set_password(key)
+        .map_err(|error| format!("Could not save the controller key: {error}"))
+}
+
+pub fn clear_controller_key(id: &str) -> Result<(), String> {
+    match controller_entry(id)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(format!(
+            "Could not remove the saved controller key: {error}"
+        )),
+    }
+}
+
 fn camera_entry(id: &str) -> Result<Entry, String> {
     Entry::new(SERVICE, &format!("camera-{id}"))
         .map_err(|error| format!("Windows Credential Manager is unavailable: {error}"))

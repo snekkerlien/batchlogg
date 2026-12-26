@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 import { authenticateBrewCamViewer } from "@/lib/brewcam/auth";
+import { confirmSharing, needsConfirming } from "@/lib/brewcam/signal";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -43,6 +44,10 @@ export async function GET(request: Request) {
     console.error("Could not list BrewCam sessions", error);
     return json({ error: "Could not load BrewCam cameras" }, 503);
   }
+  await confirmSharing(
+    auth.serviceRole,
+    (sessions ?? []).filter((session) => needsConfirming(session.expires_at))
+  );
   return json({
     sessions: (sessions ?? []).map((session) => ({
       id: session.id,

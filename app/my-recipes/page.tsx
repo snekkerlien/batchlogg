@@ -382,7 +382,10 @@ export default function RecipesPage() {
           .range(from, to)
       );
 
-      const items: InventoryItem[] = (await withReservations(supabaseBrowser, user.id, inventory, plan?.id))
+      const items: InventoryItem[] = (await withReservations(supabaseBrowser, user.id, inventory, {
+        planId: plan?.id,
+        recipeId: String(recipe.id),
+      }))
         .filter((item) => !/\bwater\b/i.test(item.name))
         .map((item) => ({
           ...item,

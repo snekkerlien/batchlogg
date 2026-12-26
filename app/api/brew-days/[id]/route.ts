@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isParticipantOnline } from "@/lib/brewing/brewDayChecklist";
-import { isBrewDayLive } from "@/lib/brewDays";
-import { loadBrewDayHandoff, type BrewDayHandoff } from "@/lib/brewDayHandoff";
+import { isBrewDayLive, isBrewDayOpen } from "@/lib/brewDays";
+import { brewDayPlan, loadBrewDayHandoff, type BrewDayHandoff } from "@/lib/brewDayHandoff";
 import { loadBrewDayRecipe } from "@/lib/brewDayRecipe";
+import { settleBrewDayStock, takeBrewDayStock } from "@/lib/brewDayStock";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -139,6 +140,12 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
   let handoff: BrewDayHandoff | null = null;
   if (access.isHost) {
     try {
+      await takeBrewDayStock(access.serviceRole, access.event, () => brewDayPlan(access.serviceRole, access.event));
+    } catch (stockError) {
+      // The room still works, and it is tried again the next time the room is loaded.
+      console.error("Could not take the Brew Day ingredients", stockError);
+    }
+    try {
       handoff = await loadBrewDayHandoff(access.serviceRole, access.event);
     } catch (handoffError) {
       console.error("Could not load Brew Day batch handoff", handoffError);
@@ -272,10 +279,11 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
   if (!event) return NextResponse.json({ error: "Brew Day not found" }, { status: 404 });
 
   const batchId = typeof body.batchId === "string" && body.batchId ? body.batchId : null;
+  let batchUsedInventory = false;
   if (batchId) {
     const { data: batch, error: batchError } = await auth.serviceRole
       .from("batches")
-      .select("id")
+      .select("id, dry_hop_stock")
       .eq("id", batchId)
       .eq("user_id", auth.user.id)
       .maybeSingle();
@@ -284,6 +292,8 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
       return NextResponse.json({ error: "Could not verify the selected batch" }, { status: 500 });
     }
     if (!batch) return NextResponse.json({ error: "Choose one of your own batches" }, { status: 400 });
+    // Null for batches started without inventory.
+    batchUsedInventory = batch.dry_hop_stock !== null;
   }
 
   const { error: updateError } = await auth.serviceRole
@@ -294,6 +304,13 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
   if (updateError) {
     console.error("Could not update linked Brew Day batch", updateError);
     return NextResponse.json({ error: "Could not update linked batch" }, { status: 500 });
+  }
+  // A batch that took its own ingredients gets the ones from the Brew Day put back, so they count once.
+  if (batchId && !(await settleBrewDayStock(auth.serviceRole, params.id, batchUsedInventory))) {
+    return NextResponse.json(
+      { error: "The batch was linked, but your inventory could not be updated. Save it again." },
+      { status: 500 }
+    );
   }
   return NextResponse.json({ batchId });
 }
@@ -307,7 +324,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext) {
 
   const { data: event, error: eventError } = await auth.serviceRole
     .from("brew_day_events")
-    .select("id")
+    .select("id, ends_at")
     .eq("id", params.id)
     .eq("host_id", auth.user.id)
     .maybeSingle();
@@ -339,6 +356,10 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext) {
     }
   }
 
+  // The brew was made when the Brew Day has ended, so only an unfinished one puts its ingredients back.
+  if (!(await settleBrewDayStock(auth.serviceRole, params.id, isBrewDayOpen(event.ends_at)))) {
+    return NextResponse.json({ error: "Could not delete Brew Day" }, { status: 500 });
+  }
   const { error: deleteError } = await auth.serviceRole
     .from("brew_day_events")
     .delete()

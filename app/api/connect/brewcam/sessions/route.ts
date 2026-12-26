@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { authenticateConnectRequest } from "@/lib/connect/auth";
 import { listActiveBatches } from "@/lib/connect/batches";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
+import { confirmUserCameras, POLLED_TTL_MS, signalAccess } from "@/lib/brewcam/signal";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -9,7 +10,6 @@ export const dynamic = "force-dynamic";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SESSION_TTL_MS = 60_000;
 const MAX_CAMERAS_PER_CONNECT = 4;
 
 function json(body: unknown, status = 200) {
@@ -98,10 +98,12 @@ export async function POST(request: Request) {
     return json({ error: "Could not start BrewCam" }, 503);
   }
   if ((activeCount ?? 0) >= MAX_CAMERAS_PER_CONNECT) {
+    // Cameras left from a Connect that was closed abruptly are gone after a minute.
+    await confirmUserCameras(serviceRole, result.auth.userId);
     return json({ error: "Stop sharing another camera first" }, 409);
   }
 
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  const expiresAt = new Date(now.getTime() + POLLED_TTL_MS).toISOString();
   if (!choosesBatch) {
     const { data: camera, error: cameraError } = await serviceRole
       .from("brewcam_cameras")
@@ -137,7 +139,7 @@ export async function POST(request: Request) {
       console.error("Could not create BrewCam session", startError);
       return json({ error: "Could not start BrewCam" }, 503);
     }
-    return json({ sessionId }, 201);
+    return json({ sessionId, signal: signalAccess(sessionId) }, 201);
   }
 
   const { data: session, error: insertError } = await serviceRole

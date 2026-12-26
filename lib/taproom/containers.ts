@@ -198,6 +198,18 @@ export function remainingFromScale(
   return Math.round(Math.max(0, Math.min(container.capacity, amount)) * 100) / 100;
 }
 
+/** The same from either a weight or the litres a flow meter says are left, which only makes sense for a keg. */
+export function remainingFromLevel(
+  container: { kind: ContainerKind; capacity: number; tare_weight_kg: number | null },
+  level: { weightKg: number | null; remainingL: number | null }
+) {
+  if (level.remainingL === null) {
+    return level.weightKg === null ? null : remainingFromScale(container, level.weightKg);
+  }
+  if (container.kind !== "keg") return null;
+  return Math.round(Math.max(0, Math.min(container.capacity, level.remainingL)) * 100) / 100;
+}
+
 /** Only containers being drawn from can run low; filled kegs and spare cylinders cannot. */
 export function isRunningLow(container: {
   kind: ContainerKind;

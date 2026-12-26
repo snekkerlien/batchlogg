@@ -68,6 +68,7 @@ export const SHOPPING_LIST_ERROR_KEYS: Record<string, string> = Object.fromEntri
   "Could not load shopping list",
   "Invalid JSON body",
   "Add between 1 and 100 shopping-list items",
+  "Could not reach the shop. Try again in a little while.",
   "One or more shopping-list items are invalid",
   "Could not verify recipe ownership",
   "One or more recipes are unavailable",

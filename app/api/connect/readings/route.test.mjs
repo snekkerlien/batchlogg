@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
+import * as raptStream from "../../../../lib/connect/raptStream.ts";
 import * as deviceLinks from "../../../../lib/connect/deviceLinks.ts";
 
 const require = createRequire(import.meta.url);
@@ -85,6 +86,7 @@ function setup({ accessStatus = 404, links = [] } = {}) {
       }
       if (name === "@/lib/connect/readings") return readingsModule;
       if (name === "@/lib/connect/deviceLinks") return deviceLinks;
+      if (name === "@/lib/connect/raptStream") return raptStream;
       if (name === "@/lib/brewing/sgBatchAccess") {
         return {
           getAccessibleBatches: async (_client, _userId, [batchId]) =>
@@ -157,6 +159,28 @@ test("a device without a batch is saved, but its reading is not logged", async (
   assert.equal(savedDevice(calls).managed_by_computer, false);
   assert.deepEqual(stored(calls), []);
   assert.equal(calls.some((call) => call.rpc), false);
+});
+
+test("a temperature controller saves its temperature and target, and never a gravity", async () => {
+  const { sg: _sg, ...temperature } = reading(ID);
+  const controller = {
+    ...temperature,
+    targetTemperatureC: 18,
+    device: { externalId: "tilt-red", kind: "inkbird", transport: "wifi", name: "Fridge" },
+  };
+  const { POST, calls } = setup({ links: [link(OWN_BATCH)] });
+  const response = await POST(upload([controller, { ...controller, id: OWN_BATCH, temperatureC: null }]));
+  assert.deepEqual(await response.json(), {
+    accepted: [ID],
+    rejected: [{ id: OWN_BATCH, reason: "invalid_sg" }],
+  });
+  assert.equal(savedDevice(calls).latest_sg, null);
+  assert.equal(savedDevice(calls).target_temperature_c, 18);
+  assert.deepEqual(stored(calls), []);
+  const [row] = calls.find((call) => call.table === "batch_temperatures").rows;
+  assert.equal(row.batch_id, OWN_BATCH);
+  assert.equal(row.device_name, "Fridge");
+  assert.equal(row.temperature_c, 19.5);
 });
 
 test("readings go to the batch chosen in Batchlogg, unless the user has lost access to it", async () => {

@@ -124,7 +124,7 @@ export function deviceWarnings(device) {
   return warnings;
 }
 
-const DEVICE_MODELS = { tilt: "Tilt", ispindel: "iSpindel", gravitymon: "GravityMon", brewfather: "Brewfather" };
+const DEVICE_MODELS = { tilt: "Tilt", ispindel: "iSpindel", gravitymon: "GravityMon", brewfather: "Brewfather", brewpiless: "BrewPiLess", brewblox: "Brewblox", inkbird: "Inkbird ITC-308" };
 
 // Lists connections that need attention. A connection the user does not rely on is left out, so a PC
 // without Bluetooth is not warned about it forever; while nothing is set up yet, all are checked.
@@ -147,13 +147,16 @@ export function deviceFromRecord(record, now = Date.now()) {
     name: record.name,
     model: DEVICE_MODELS[record.kind] ?? record.kind,
     transport: record.transport,
-    gravity: latest.sg,
+    gravity: latest.sg ?? null,
+    // Temperature controllers have no gravity, unless a hydrometer is connected to them.
+    hasGravity: [latest, ...record.history].some((sample) => typeof sample.sg === "number"),
     temperatureC: latest.temperatureC ?? null,
+    targetTemperatureC: latest.targetTemperatureC ?? null,
     batteryV: latest.batteryV ?? null,
     rssi: latest.rssi ?? null,
     lastSeenAt: latest.atMs,
     secondsAgo: Math.max(0, (now - latest.atMs) / 1000),
-    history: record.history.map((sample) => ({ gravity: sample.sg, temperatureC: sample.temperatureC ?? null })),
+    history: record.history.map((sample) => ({ gravity: sample.sg ?? null, temperatureC: sample.temperatureC ?? null })),
   };
 }
 

@@ -16,10 +16,38 @@ type HandoffResult = {
   error?: string;
 };
 
+function TakenStock({ stock }: { stock: NonNullable<BrewDayHandoff["stock"]> }) {
+  const { t } = useTranslation();
+  if (!stock.taken.length && !stock.missing.length && !stock.unclear.length) return null;
+  const list = (rows: typeof stock.taken) =>
+    rows.map((row) => `${row.name} ${row.amount} ${row.unit}`).join(", ");
+  return (
+    <div className="mb-4 space-y-1.5 break-words border-b border-white/10 pb-4 text-sm leading-6">
+      {stock.taken.length > 0 && (
+        <>
+          <p className="text-white/85">
+            <span className="font-semibold text-green-200">{t("Taken from your inventory:")}</span> {list(stock.taken)}
+          </p>
+          <p className="text-xs text-white/55">{t("They are not taken again when you register the batch.")}</p>
+        </>
+      )}
+      {stock.missing.length > 0 && (
+        <p className="text-amber-100">
+          <span className="font-semibold">{t("Missing from your inventory:")}</span> {list(stock.missing)}
+        </p>
+      )}
+      {stock.unclear.length > 0 && (
+        <p className="text-white/60">{t("Check yourself:")} {stock.unclear.join(", ")}</p>
+      )}
+    </div>
+  );
+}
+
 export default function BrewDayBatchPanel({
   eventId,
   recipeId,
   recipeType,
+  volume,
   handoff,
   onChanged,
   onError,
@@ -28,6 +56,7 @@ export default function BrewDayBatchPanel({
   eventId: string;
   recipeId: string | null;
   recipeType: unknown;
+  volume: unknown;
   handoff: BrewDayHandoff;
   onChanged: () => Promise<void>;
   onError: (message: string) => void;
@@ -41,10 +70,12 @@ export default function BrewDayBatchPanel({
   const [confirmImport, setConfirmImport] = useState(false);
 
   useEffect(() => {
-    if (!freeVessels.some((vessel) => vessel.id === vesselId)) setVesselId(freeVessels[0]?.id ?? "");
-  }, [freeVessels, vesselId]);
+    if (freeVessels.some((vessel) => vessel.id === vesselId)) return;
+    const reserved = freeVessels.find((vessel) => vessel.id === handoff.plan?.vesselId);
+    setVesselId((reserved ?? freeVessels[0])?.id ?? "");
+  }, [freeVessels, handoff.plan?.vesselId, vesselId]);
 
-  const startPath = recipeId && vesselId ? brewDayBatchFormPath(vesselId, recipeType, recipeId, eventId) : null;
+  const startPath = recipeId && vesselId ? brewDayBatchFormPath(vesselId, recipeType, recipeId, eventId, { volume, planId: handoff.plan?.id }) : null;
   const batch = handoff.batch;
   const sharedCount = handoff.crew.filter((member) => member.shared).length;
   const allShared = handoff.crew.length > 0 && sharedCount === handoff.crew.length;
@@ -111,6 +142,8 @@ export default function BrewDayBatchPanel({
           {t("Apply the Brew Day batch handoff database migration first.")}
         </p>
       )}
+
+      {!batch && handoff.stock?.status === "taken" && <TakenStock stock={handoff.stock} />}
 
       {!batch ? (
         <div className="space-y-3">

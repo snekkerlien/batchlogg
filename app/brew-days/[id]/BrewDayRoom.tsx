@@ -10,6 +10,7 @@ import { useTranslation } from "@/lib/i18n/useTranslation";
 import ActivityComposer from "./ActivityComposer";
 import ActivityFeed, { describeActivity } from "./ActivityFeed";
 import BrewDayBatchPanel from "./BrewDayBatchPanel";
+import InviteFriends from "./InviteFriends";
 import BrewCrew, { Avatar } from "./BrewCrew";
 import { Confetti, ToastStack, type Toast } from "./Celebrations";
 import MobileBrewBar from "./MobileBrewBar";
@@ -450,7 +451,13 @@ export default function BrewDayRoom({
       <ConfirmDialog
         open={confirming === "delete"}
         title={t("Delete Brew Day")}
-        message={t("Delete this Brew Day and its shared updates?")}
+        message={[
+          t("Delete this Brew Day and its shared updates?"),
+          handoff?.stock?.status === "taken" && handoff.stock.taken.length > 0 &&
+            t(ended
+              ? "The ingredients it used are not put back in your inventory."
+              : "The ingredients it took are put back in your inventory."),
+        ].filter(Boolean).join(" ")}
         confirmLabel={t("Delete Brew Day")}
         onConfirm={deleteBrewDay}
         onCancel={closeConfirm}
@@ -629,7 +636,9 @@ export default function BrewDayRoom({
             />
           </div>
           <div className="order-5">
-            <BrewCrew participants={participants} />
+            <BrewCrew participants={participants}>
+              {isHost && <InviteFriends eventId={eventId} ended={!live && !upcoming} onInvited={loadRoom} />}
+            </BrewCrew>
           </div>
           <details className="order-6 group rounded-xl border border-white/10 bg-black/60 backdrop-blur-md">
             <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 px-5 py-3 text-sm font-semibold uppercase tracking-widest text-green-300">
@@ -647,6 +656,7 @@ export default function BrewDayRoom({
                 eventId={eventId}
                 recipeId={event.recipe_id}
                 recipeType={recipe.type}
+                volume={recipe.volume}
                 handoff={handoff}
                 onChanged={loadRoom}
                 onError={setError}

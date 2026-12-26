@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
+import * as invitations from "../../../lib/brewDayInvitations.ts";
 import * as brewDays from "../../../lib/brewDays.ts";
 
 const ts = createRequire(import.meta.url)("typescript");
@@ -14,7 +15,7 @@ const id = (number) => `11111111-1111-4111-8111-${String(number).padStart(12, "0
 const HOST = id(0);
 const friends = (count) => Array.from({ length: count }, (_, index) => id(index + 1));
 
-async function create({ premium, open = 0, invited = 0, openError = null }) {
+async function create({ premium, open = 0, invited = 0, openError = null, volume }) {
   const inserted = [];
   const serviceRole = {
     from(table) {
@@ -44,6 +45,11 @@ async function create({ premium, open = 0, invited = 0, openError = null }) {
     "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
     "@/lib/auth/plan": { hasPremiumAccess: async () => premium },
     "@/lib/brewDays": brewDays,
+    "@/lib/brewDayInvitations": invitations,
+    "@/lib/recipes/scaleRecipe": {
+      parseBatchVolume: (value) => (Number(value) > 0 ? Number(value) : null),
+      scaleRecipe: (recipe, liters) => ({ ...recipe, volume: liters }),
+    },
     "@/lib/supabase/supabaseServerFinal": {
       supabaseServer: () => ({
         serviceRole,
@@ -59,9 +65,12 @@ async function create({ premium, open = 0, invited = 0, openError = null }) {
       recipeId: id(99),
       startsAt: new Date(Date.now() + 3_600_000).toISOString(),
       inviteeIds: friends(invited),
+      volume,
     }),
   }));
-  return { status: response.status, created: inserted.some(([table]) => table === "brew_day_events") };
+  const event = inserted.find(([table]) => table === "brew_day_events")?.[1];
+  if (volume !== undefined) return { status: response.status, volume: event?.recipe_snapshot.volume };
+  return { status: response.status, created: Boolean(event) };
 }
 
 test("the free plan includes one open Brew Day with up to 3 friends", async () => {
@@ -73,6 +82,11 @@ test("the free plan includes one open Brew Day with up to 3 friends", async () =
 
 test("Premium can host several Brew Days with up to 20 friends", async () => {
   assert.deepEqual(await create({ premium: true, open: 5, invited: 20 }), { status: 201, created: true });
+});
+
+test("the recipe follows the chosen volume", async () => {
+  assert.deepEqual(await create({ premium: true, volume: 12 }), { status: 201, volume: 12 });
+  assert.deepEqual(await create({ premium: true, volume: -1 }), { status: 400, volume: undefined });
 });
 
 test("a Brew Day is open until it has ended", () => {

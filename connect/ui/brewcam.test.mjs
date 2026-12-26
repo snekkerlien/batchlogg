@@ -78,7 +78,7 @@ async function setup(t, respond, { getUserMedia, ...options } = {}) {
     invoke: async (command, args) => {
       if (command === "brewcam_cameras") return { cameras: [] };
       calls.push(command);
-      if (command === "brewcam_start") return "share";
+      if (command === "brewcam_start") return { sessionId: "share", signal: { url: "wss://example", topic: "topic" } };
       const result = await respond(command, args);
       return command === "brewcam_offer" ? { batchName: "Batch", ...result } : result;
     },
@@ -143,7 +143,7 @@ function setupNetwork(t, startBridge, cameras = () => ({ cameras: [] }), respond
       if (answer !== undefined) return answer;
       if (command === "open_camera" || command === "reopen_camera") return startBridge(command);
       if (command === "camera_bridge_offer") return "test-answer";
-      if (command === "brewcam_start") return "share";
+      if (command === "brewcam_start") return { sessionId: "share", signal: { url: "wss://example", topic: "topic" } };
       if (command === "brewcam_offer") return {};
     },
   });
@@ -419,6 +419,73 @@ test("a failed check preserves the share and is tried again sooner", async (t) =
   assert.equal(offers, 3);
   assert.equal(calls.includes("brewcam_stop"), false);
   assert.equal(status.textContent, "brewcamWaitingViewer");
+});
+
+function fakeSignals() {
+  const posted = [];
+  let listener;
+  return {
+    posted,
+    report: (type) => listener({ data: { topic: "topic", type } }),
+    worker: { postMessage: (message) => posted.push(message), addEventListener: (_name, callback) => { listener = callback; } },
+  };
+}
+
+test("Batchlogg is only asked when it signals, unless someone is watching or the connection is lost", async (t) => {
+  const { posted, report, worker } = fakeSignals();
+  const asked = [];
+  let viewers = [];
+  const { peers, shareActions } = await setup(t, (command, args) => {
+    if (command !== "brewcam_offer") return;
+    asked.push(args.signaled);
+    return { viewers };
+  }, { signalWorker: worker });
+  const wait = async (ms) => {
+    t.mock.timers.tick(ms);
+    await settle();
+  };
+  await settle();
+  assert.deepEqual(posted, [{ follow: { url: "wss://example", topic: "topic" } }]);
+  report("up");
+  await settle();
+  assert.deepEqual(asked, [false, true]);
+  await wait(23 * 60 * 60_000);
+  assert.equal(asked.length, 2, "nothing is sent while nobody is watching");
+
+  viewers = [{ viewerId: "first", offer: {} }];
+  report("check");
+  await settle();
+  assert.equal(peers.length, 1);
+  await wait(15_000);
+  assert.equal(asked.length, 4, "it is checked who is still watching");
+  viewers = [];
+  await wait(15_000);
+  assert.equal(peers[0].connectionState, "closed");
+  await wait(60 * 60_000);
+  assert.equal(asked.length, 5);
+
+  report("down");
+  await settle();
+  await wait(15_000);
+  assert.deepEqual(asked.slice(5), [false, false]);
+  shareActions.children[1].events.click();
+  assert.deepEqual(posted.at(-1), { leave: "topic" });
+});
+
+test("a signal that arrives during a check is not lost", async (t) => {
+  const { report, worker } = fakeSignals();
+  const answers = [];
+  await setup(t, (command) =>
+    command === "brewcam_offer" ? new Promise((resolve) => answers.push(resolve)) : undefined,
+  { signalWorker: worker });
+  await settle();
+  report("up");
+  report("check");
+  assert.equal(answers.length, 1);
+  answers[0]({});
+  await settle();
+  t.mock.timers.tick(0);
+  assert.equal(answers.length, 2);
 });
 
 test("an expired session stops sharing and is not checked again", async (t) => {

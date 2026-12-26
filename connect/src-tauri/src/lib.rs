@@ -3,20 +3,28 @@ pub mod bluetooth;
 pub mod camera_bridge;
 pub mod camera_stream;
 pub mod cameras;
+pub mod controllers;
 pub mod credentials;
 pub mod devices;
+pub mod g30;
+mod jump_list;
 pub mod kegscale;
+pub mod kegtron;
+pub mod mqtt;
 pub mod onvif;
 pub mod queue;
 pub mod scales;
 pub mod settings;
 pub mod tilt;
+pub mod tray;
+pub mod tuya;
 pub mod update;
 pub mod wifi;
 
 use api::{Account, ApiClient, ApiError, Batch};
 use camera_stream::Login;
 use cameras::{Camera, SavedCameraInfo, SavedCameras, Source};
+use controllers::{ControllerInfo, Controllers, NewController, Sensor};
 use devices::{DeviceRecord, DeviceRegistry, DeviceReport};
 use queue::{QueuedReading, UploadQueue};
 use scales::{ScaleRecord, ScaleRegistry};
@@ -25,15 +33,15 @@ use settings::{AppFiles, Settings};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent, Wry};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 const UPLOAD_BATCH_SIZE: usize = 100;
 const SYNC_INTERVAL: Duration = Duration::from_secs(30);
+const TRAY_INTERVAL: Duration = Duration::from_secs(3);
+const CONNECTION_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_BACKOFF_TICKS: u32 = 10;
 const MINIMIZED_ARG: &str = "--minimized";
 
@@ -68,11 +76,6 @@ struct WifiReceiverStatus {
     error: Option<String>,
 }
 
-struct TrayLabels {
-    show: MenuItem<Wry>,
-    quit: MenuItem<Wry>,
-}
-
 struct AppState {
     api: ApiClient,
     files: AppFiles,
@@ -80,9 +83,11 @@ struct AppState {
     queue: Mutex<UploadQueue>,
     devices: Mutex<DeviceRegistry>,
     scales: Mutex<ScaleRegistry>,
+    controllers: Mutex<Controllers>,
     wifi: Mutex<WifiReceiverStatus>,
     bluetooth: Mutex<bluetooth::ScannerStatus>,
     scanner: Mutex<Option<bluetooth::Scanner>>,
+    g30: Mutex<g30::G30Test>,
     camera_bridges: camera_bridge::CameraBridges,
     saved_cameras: Mutex<SavedCameras>,
     settings: Mutex<Settings>,
@@ -114,6 +119,7 @@ impl AppState {
     /// they are discarded rather than uploaded later under someone else's sign-in.
     fn sign_out_locally(&self) {
         *self.token.lock().unwrap() = None;
+        *self.g30.lock().unwrap() = g30::G30Test::default();
         if self.camera_bridges.stop_all().is_err() {
             eprintln!("Could not stop the camera bridge on sign-out.");
         }
@@ -398,6 +404,122 @@ fn restart_bluetooth(app: AppHandle) -> bluetooth::ScannerStatus {
     app.state::<AppState>().bluetooth.lock().unwrap().clone()
 }
 
+/// Asks Batchlogg every time, so a role that was removed counts at once. Offline, the last answer counts.
+async fn check_equipment_tests(state: &AppState) -> Result<(), String> {
+    let token = state.token().ok_or("signedOut")?;
+    let account = match state.api.account(&token).await {
+        Ok(account) => Some(account),
+        Err(ApiError::Offline) => state.files.load_account(),
+        Err(_) => None,
+    };
+    match account {
+        Some(account) if account.equipment_tests => Ok(()),
+        _ => Err("g30NotAllowed".into()),
+    }
+}
+
+#[tauri::command]
+async fn g30_scan(state: State<'_, AppState>) -> Result<Vec<g30::FoundDevice>, String> {
+    check_equipment_tests(&state).await?;
+    tauri::async_runtime::spawn_blocking(g30::scan)
+        .await
+        .map_err(|_| "g30BluetoothOff".to_string())?
+}
+
+/// Connects to the G30 and writes what it sends to a new file in Downloads.
+#[tauri::command]
+async fn g30_listen(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    address: String,
+    random_address: bool,
+    name: String,
+    stamp: String,
+) -> Result<g30::TestStatus, String> {
+    check_equipment_tests(&state).await?;
+    if stamp.is_empty()
+        || stamp.len() > 30
+        || !stamp
+            .chars()
+            .all(|letter| letter.is_ascii_digit() || letter == '-' || letter == ' ')
+    {
+        return Err("g30FileFailed".into());
+    }
+    let folder = app
+        .path()
+        .download_dir()
+        .map_err(|_| "g30FileFailed".to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        // Held until it is connected, so two connections can't be started at once.
+        let mut test = state.g30.lock().unwrap();
+        test.stop();
+        let events = app.clone();
+        let recorder = Arc::new(
+            g30::Recorder::create(
+                &folder,
+                &stamp,
+                Box::new(move |entry| {
+                    let _ = events.emit("connect://g30", entry);
+                }),
+            )
+            .map_err(|_| "g30FileFailed".to_string())?,
+        );
+        recorder.add(
+            g30::EntryKind::Info,
+            format!(
+                "Batchlogg Connect {} with {}",
+                env!("CARGO_PKG_VERSION"),
+                g30::clean_note(&name).unwrap_or_default()
+            ),
+        )?;
+        let listener = g30::listen(&address, random_address, recorder.clone())?;
+        *test = g30::G30Test::started(listener, recorder.clone());
+        Ok(recorder.status())
+    })
+    .await
+    .map_err(|_| "g30ConnectFailed".to_string())?
+}
+
+#[tauri::command]
+async fn g30_status(app: AppHandle) -> g30::TestStatus {
+    // Waits while it connects, so it must not hold up the window.
+    tauri::async_runtime::spawn_blocking(move || {
+        let recorder = app.state::<AppState>().g30.lock().unwrap().recorder();
+        recorder.map(|recorder| recorder.status())
+    })
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or_default()
+}
+
+/// Writes down what the person testing just did.
+#[tauri::command]
+fn g30_note(state: State<'_, AppState>, note: String) -> Result<(), String> {
+    let recorder = state.g30.lock().unwrap().recorder();
+    match (recorder, g30::clean_note(&note)) {
+        (Some(recorder), Some(note)) => recorder.add(g30::EntryKind::Note, note),
+        _ => Err("g30FileFailed".into()),
+    }
+}
+
+#[tauri::command]
+async fn g30_stop(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AppState>().g30.lock().unwrap().stop();
+    })
+    .await
+    .map_err(|_| "g30ConnectFailed".to_string())
+}
+
+#[tauri::command]
+fn g30_show_file(state: State<'_, AppState>) -> Result<(), String> {
+    let recorder = state.g30.lock().unwrap().recorder();
+    let recorder = recorder.ok_or("g30FileFailed")?;
+    tauri_plugin_opener::reveal_item_in_dir(recorder.path()).map_err(|_| "g30FileFailed".into())
+}
+
 #[tauri::command]
 fn connect_devices(state: State<'_, AppState>) -> Vec<DeviceRecord> {
     state.devices.lock().unwrap().list()
@@ -415,6 +537,65 @@ fn rename_device(
 #[tauri::command]
 fn forget_device(state: State<'_, AppState>, external_id: String) -> Result<(), String> {
     state.devices.lock().unwrap().forget(&external_id)
+}
+
+#[tauri::command]
+fn temperature_controllers(state: State<'_, AppState>) -> Vec<ControllerInfo> {
+    state.controllers.lock().unwrap().list()
+}
+
+/// Listens to a Brewblox server for a while and lists the temperatures it sends.
+#[tauri::command]
+async fn find_brewblox_sensors(
+    state: State<'_, AppState>,
+    address: String,
+) -> Result<Vec<Sensor>, String> {
+    if state.token().is_none() {
+        return Err("signedOut".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || controllers::find_sensors(&address))
+        .await
+        .map_err(|_| "controllerUnreachable".to_string())?
+        .map_err(str::to_owned)
+}
+
+/// Checks that the controller answers before it is saved.
+#[tauri::command]
+async fn add_controller(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    controller: NewController,
+) -> Result<Vec<ControllerInfo>, String> {
+    if state.token().is_none() {
+        return Err("signedOut".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let checked = controllers::check(controller)?;
+        let state = app.state::<AppState>();
+        let mut controllers = state.controllers.lock().unwrap();
+        controllers.add(checked)?;
+        Ok::<_, &'static str>(controllers.list())
+    })
+    .await
+    .map_err(|_| "controllerUnreachable".to_string())?
+    .map_err(str::to_owned)
+}
+
+/// Stops listening to a controller and removes it from the devices on this computer.
+#[tauri::command]
+fn forget_controller(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<ControllerInfo>, String> {
+    let mut controllers = state.controllers.lock().unwrap();
+    controllers.forget(&id)?;
+    let list = controllers.list();
+    drop(controllers);
+    let mut devices = state.devices.lock().unwrap();
+    devices.forget(&id)?;
+    let _ = app.emit("connect://devices", devices.list());
+    Ok(list)
 }
 
 #[tauri::command]
@@ -781,7 +962,7 @@ async fn brewcam_start(
     state: State<'_, AppState>,
     camera_name: String,
     camera_key: String,
-) -> Result<String, ApiError> {
+) -> Result<serde_json::Value, ApiError> {
     let camera_key = uuid::Uuid::parse_str(&camera_key).map_err(|_| ApiError::Server)?;
     let token = state.token().ok_or(ApiError::SignedOut)?;
     state
@@ -800,9 +981,10 @@ async fn brewcam_cameras(state: State<'_, AppState>) -> Result<serde_json::Value
 async fn brewcam_offer(
     state: State<'_, AppState>,
     session_id: String,
+    signaled: bool,
 ) -> Result<serde_json::Value, ApiError> {
     let token = state.token().ok_or(ApiError::SignedOut)?;
-    state.api.brewcam_offer(&token, &session_id).await
+    state.api.brewcam_offer(&token, &session_id, signaled).await
 }
 
 #[tauri::command]
@@ -903,50 +1085,53 @@ fn set_desktop_settings(
 }
 
 #[tauri::command]
-fn set_tray_language(
-    labels: State<'_, TrayLabels>,
-    show: String,
-    quit: String,
-) -> Result<(), String> {
-    let clean = |text: String| text.chars().take(60).collect::<String>();
-    labels
-        .show
-        .set_text(clean(show))
-        .map_err(|error| error.to_string())?;
-    labels
-        .quit
-        .set_text(clean(quit))
-        .map_err(|error| error.to_string())
+fn set_tray_language(tray: State<'_, tray::Tray>, labels: tray::Labels) {
+    tray.set_labels(labels);
 }
 
-fn create_tray(app: &AppHandle) -> tauri::Result<TrayLabels> {
-    let show = MenuItem::with_id(app, "show", "Open Batchlogg Connect", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Batchlogg Connect", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Batchlogg Connect")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main_window(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                show_main_window(tray.app_handle());
+/// The names of the cameras that are being shared.
+#[tauri::command]
+fn set_tray_cameras(tray: State<'_, tray::Tray>, names: Vec<String>) {
+    tray.set_cameras(names);
+}
+
+/// Keeps the connection and the devices in the tray menu and the taskbar menu up to date.
+fn start_tray_updates(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut checked: Option<Instant> = None;
+        let mut reachable = true;
+        let mut taskbar = jump_list::JumpList::default();
+        loop {
+            tokio::time::sleep(TRAY_INTERVAL).await;
+            let state = app.state::<AppState>();
+            let signed_in = state.token().is_some();
+            if signed_in && checked.is_none_or(|time| time.elapsed() >= CONNECTION_INTERVAL) {
+                reachable = tauri::async_runtime::spawn_blocking(api::is_reachable)
+                    .await
+                    .unwrap_or(false);
+                checked = Some(Instant::now());
             }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
-    Ok(TrayLabels { show, quit })
+            let status = state.status();
+            let connection = if !signed_in {
+                tray::Connection::SignedOut
+            } else if reachable && status.online {
+                tray::Connection::Connected
+            } else {
+                tray::Connection::Offline(status.queued)
+            };
+            let devices = state.devices.lock().unwrap().list();
+            let scales = state.scales.lock().unwrap().list();
+            let tray = app.state::<tray::Tray>();
+            let names = tray::active_names(&devices, &scales, &tray.cameras(), now_millis());
+            if let Err(error) = tray.update(&app, connection, &names) {
+                eprintln!("Could not update the tray menu: {error}");
+            }
+            let content = tray.jump_list(&app, connection, &names);
+            if let Err(error) = taskbar.update(&app.config().identifier, content) {
+                eprintln!("Could not update the taskbar menu: {error}");
+            }
+        }
+    });
 }
 
 fn start_background_sync(app: AppHandle) {
@@ -978,9 +1163,15 @@ fn start_background_sync(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    jump_list::set_app_id(&context.config().identifier);
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main_window(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|arg| arg == jump_list::QUIT_ARG) {
+                app.exit(0);
+            } else {
+                show_main_window(app);
+            }
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -994,6 +1185,10 @@ pub fn run() {
             _ => PermissionResponse::Default,
         })
         .setup(|app| {
+            // Chosen in an old taskbar menu when Connect is not running.
+            if std::env::args().any(|arg| arg == jump_list::QUIT_ARG) {
+                std::process::exit(0);
+            }
             let files = AppFiles {
                 dir: app.path().app_data_dir()?,
             };
@@ -1003,6 +1198,16 @@ pub fn run() {
             let mut scales =
                 ScaleRegistry::load(files.scales_path()).map_err(std::io::Error::other)?;
             scales.upload_all_next();
+            let report_app = app.handle().clone();
+            let change_app = app.handle().clone();
+            let controllers = Controllers::load(
+                files.controllers_path(),
+                Arc::new(move |report| handle_report(&report_app, report)),
+                Arc::new(move |change| {
+                    let _ = change_app.emit("connect://controllers", change);
+                }),
+            )
+            .map_err(std::io::Error::other)?;
             let token = credentials::load_token().unwrap_or_else(|error| {
                 eprintln!("{error}");
                 None
@@ -1016,9 +1221,11 @@ pub fn run() {
                 queue: Mutex::new(queue),
                 devices: Mutex::new(devices),
                 scales: Mutex::new(scales),
+                controllers: Mutex::new(controllers),
                 wifi: Mutex::new(WifiReceiverStatus::default()),
                 bluetooth: Mutex::new(bluetooth::ScannerStatus::default()),
                 scanner: Mutex::new(None),
+                g30: Mutex::new(g30::G30Test::default()),
                 camera_bridges: camera_bridge::CameraBridges::default(),
                 saved_cameras: Mutex::new(saved_cameras),
                 settings: Mutex::new(settings),
@@ -1029,8 +1236,8 @@ pub fn run() {
                 flushing: AtomicBool::new(false),
                 failed_flushes: AtomicU32::new(0),
             });
-            let labels = create_tray(app.handle())?;
-            app.manage(labels);
+            let tray = tray::Tray::create(app.handle(), show_main_window, |app| app.exit(0))?;
+            app.manage(tray);
             app.manage(update::UpdateState::default());
             if std::env::args().any(|arg| arg == MINIMIZED_ARG) {
                 if let Some(window) = app.get_webview_window("main") {
@@ -1038,11 +1245,13 @@ pub fn run() {
                 }
             }
             start_background_sync(app.handle().clone());
+            start_tray_updates(app.handle().clone());
             if let Err(error) = credentials::clear_rapt_credentials() {
                 eprintln!("{error}");
             }
             start_wifi_receiver(app.handle());
             start_bluetooth_scanner(app.handle());
+            app.state::<AppState>().controllers.lock().unwrap().start();
             update::start_update_checks(app.handle().clone());
             Ok(())
         })
@@ -1074,6 +1283,7 @@ pub fn run() {
             desktop_settings,
             set_desktop_settings,
             set_tray_language,
+            set_tray_cameras,
             connect_devices,
             rename_device,
             forget_device,
@@ -1091,8 +1301,18 @@ pub fn run() {
             stop_camera_bridge,
             camera_bridge_offer,
             wifi_receiver,
+            temperature_controllers,
+            find_brewblox_sensors,
+            add_controller,
+            forget_controller,
             bluetooth_scanner,
             restart_bluetooth,
+            g30_scan,
+            g30_listen,
+            g30_status,
+            g30_note,
+            g30_stop,
+            g30_show_file,
             brewcam_start,
             brewcam_cameras,
             brewcam_offer,
@@ -1104,6 +1324,11 @@ pub fn run() {
             update::update_status,
             update::install_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Batchlogg Connect");
+        .build(context)
+        .expect("error while running Batchlogg Connect")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                jump_list::clear(&app.config().identifier);
+            }
+        });
 }

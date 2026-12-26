@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { settleBrewDayStock } from "@/lib/brewDayStock";
 import { hasPremiumAccess } from "@/lib/auth/plan";
 import {
   brewDayRecipeSnapshot,
@@ -7,6 +8,8 @@ import {
   parseBrewDayStart,
   validInviteeIds,
 } from "@/lib/brewDays";
+import { loadFriendIds, notifyInvitees } from "@/lib/brewDayInvitations";
+import { parseBatchVolume, scaleRecipe } from "@/lib/recipes/scaleRecipe";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -66,23 +69,37 @@ export async function GET() {
     ...eventIds,
     ...(hostedEvents ?? []).map((event) => event.id),
   ])];
-  const { data: ownedBatches, error: batchesError } = await access.serviceRole
-    .from("batches")
-    .select("id, name, status")
-    .eq("user_id", access.user.id)
-    .order("startdato", { ascending: false })
-    .limit(MAX_EVENTS);
+  // The day before is included, since the date depends on the time zone.
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const [{ data: ownedBatches, error: batchesError }, { data: planRows, error: plansError }] = await Promise.all([
+    access.serviceRole
+      .from("batches")
+      .select("id, name, status")
+      .eq("user_id", access.user.id)
+      .order("startdato", { ascending: false })
+      .limit(MAX_EVENTS),
+    access.serviceRole
+      .from("planned_brews")
+      .select("id, recipe_id, planned_date, volume_l")
+      .eq("user_id", access.user.id)
+      .gte("planned_date", yesterday)
+      .order("planned_date")
+      .limit(MAX_EVENTS),
+  ]);
+  // Only a suggestion, so the page works without it.
+  if (plansError) console.error("Could not load planned brews for Brew Days", plansError);
+  const plans = planRows ?? [];
   if (batchesError) {
     console.error("Could not load batches for Brew Days", batchesError);
     return NextResponse.json({ error: "Could not load Brew Days" }, { status: 500 });
   }
   if (!ids.length) {
-    return NextResponse.json({ events: [], batches: ownedBatches ?? [], hasPremium });
+    return NextResponse.json({ events: [], batches: ownedBatches ?? [], plans, hasPremium });
   }
 
   const { data: events, error: eventsError } = await access.serviceRole
     .from("brew_day_events")
-    .select("id, host_id, title, starts_at, ends_at, recipe_snapshot, batch_id, created_at")
+    .select("id, host_id, title, starts_at, ends_at, recipe_id, recipe_snapshot, batch_id, created_at")
     .in("id", ids)
     .order("starts_at", { ascending: true })
     .limit(MAX_EVENTS);
@@ -138,6 +155,7 @@ export async function GET() {
   return NextResponse.json({
     hasPremium,
     batches: ownedBatches ?? [],
+    plans,
     events: (events ?? []).map((event) => ({
       ...event,
       host_name: usernames.get(event.host_id) ?? "Member",
@@ -170,6 +188,7 @@ export async function POST(request: NextRequest) {
   const batchId = typeof rawBatchId === "string" && rawBatchId ? rawBatchId : null;
   const startsAt = parseBrewDayStart(body.startsAt);
   const inviteeIds = validInviteeIds(body.inviteeIds, access.user.id);
+  const volume = body.volume === undefined || body.volume === null ? null : parseBatchVolume(body.volume);
   const title = typeof body.title === "string" ? body.title.trim() : "";
   if (
     typeof recipeId !== "string" ||
@@ -178,6 +197,7 @@ export async function POST(request: NextRequest) {
       rawBatchId !== null &&
       (typeof rawBatchId !== "string" || (rawBatchId !== "" && !UUID_PATTERN.test(rawBatchId)))) ||
     !startsAt ||
+    (volume === null && body.volume !== undefined && body.volume !== null) ||
     !inviteeIds ||
     inviteeIds.length > MAX_BREW_DAY_INVITEES ||
     title.length > 120
@@ -250,23 +270,19 @@ export async function POST(request: NextRequest) {
   }
 
   if (inviteeIds.length) {
-    const { data: friendships, error: friendshipsError } = await access.serviceRole
-      .from("community_friendships")
-      .select("user_a, user_b")
-      .or(`user_a.eq.${access.user.id},user_b.eq.${access.user.id}`);
-    if (friendshipsError) {
-      console.error("Could not verify Brew Day invitees", friendshipsError);
+    let friendIds: Set<string>;
+    try {
+      friendIds = await loadFriendIds(access.serviceRole, access.user.id);
+    } catch (friendsError) {
+      console.error("Could not verify Brew Day invitees", friendsError);
       return NextResponse.json({ error: "Could not verify invited friends" }, { status: 500 });
     }
-    const friendIds = new Set((friendships ?? []).map((friendship) =>
-      friendship.user_a === access.user.id ? friendship.user_b : friendship.user_a
-    ));
     if (inviteeIds.some((id) => !friendIds.has(id))) {
       return NextResponse.json({ error: "Only existing friends can be invited" }, { status: 400 });
     }
   }
 
-  const recipeSnapshot = brewDayRecipeSnapshot(recipe);
+  const recipeSnapshot = brewDayRecipeSnapshot(volume ? scaleRecipe(recipe, volume) : recipe);
   const eventTitle = title || `${recipe.name} Brew Day`;
   const { data: event, error: createError } = await access.serviceRole
     .from("brew_day_events")
@@ -285,6 +301,9 @@ export async function POST(request: NextRequest) {
     console.error("Could not create Brew Day", createError);
     return NextResponse.json({ error: "Could not create Brew Day" }, { status: 500 });
   }
+
+  // A batch that is already registered has its ingredients.
+  if (batchId) await settleBrewDayStock(access.serviceRole, event.id, false);
 
   const participants = [
     {
@@ -314,21 +333,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Could not save Brew Day invitations" }, { status: 500 });
   }
 
-  let notificationWarning = false;
-  if (inviteeIds.length) {
-    const { error: notificationError } = await access.serviceRole
-      .from("community_notifications")
-      .insert(inviteeIds.map((recipientId) => ({
-        recipient_id: recipientId,
-        actor_id: access.user.id,
-        type: "brew_day_invitation",
-        target_id: event.id,
-      })));
-    if (notificationError) {
-      notificationWarning = true;
-      console.error("Brew Day was created but invitation notifications failed", notificationError);
-    }
-  }
+  const notificationWarning = !(await notifyInvitees(access.serviceRole, event.id, access.user.id, inviteeIds));
 
   return NextResponse.json(
     { id: event.id, notificationWarning },

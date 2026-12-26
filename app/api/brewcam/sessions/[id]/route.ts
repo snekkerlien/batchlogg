@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAccessibleBatches } from "@/lib/brewing/sgBatchAccess";
 import { authenticateBrewCamViewer } from "@/lib/brewcam/auth";
+import { confirmSharing } from "@/lib/brewcam/signal";
 import { supabaseServer } from "@/lib/supabase/supabaseServerFinal";
 
 export const runtime = "nodejs";
@@ -103,6 +104,8 @@ export async function POST(request: Request, { params }: RouteContext) {
       console.error("Could not save BrewCam offer", error);
       return json({ error: "Could not start camera view" }, 503);
     }
+    // Also when it is full, since Connect frees the places of viewers who are gone.
+    if (joined !== "gone") await confirmSharing(auth.serviceRole, [session]);
     if (joined === "full") return json({ error: "This camera already has two viewers", limit: 2 }, 409);
     if (joined !== "ok") return json({ error: "Camera is no longer available" }, 404);
     return json({ success: true });

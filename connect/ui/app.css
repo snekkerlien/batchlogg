@@ -960,7 +960,7 @@ h3 {
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 1rem;
-  background: #101512;
+  background: #09090b;
   color: #fff;
   box-shadow: 0 25px 60px rgb(0 0 0 / 65%);
 }
@@ -1194,4 +1194,69 @@ h3 {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+#g30-view .card {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+#g30-view .card h3,
+#g30-view .card p {
+  margin: 0;
+}
+
+#g30-notes,
+#g30-view .guide-list,
+.g30-log {
+  width: 100%;
+}
+
+#g30-notes {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.g30-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.g30-note-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.g30-note-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.g30-log {
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.g30-entry {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  overflow-wrap: anywhere;
+}
+
+.g30-note {
+  color: var(--green-200);
+  font-weight: 600;
+}
+
+.g30-info {
+  color: var(--muted);
 }

@@ -66,8 +66,14 @@ type Scale = {
   id: string;
   name: string;
   container_id: string | null;
-  weight_kg: number;
+  weight_kg: number | null;
+  // From a flow meter, which has no weight.
+  remaining_l: number | null;
 };
+
+function scaleAmount({ weight_kg, remaining_l }: Scale) {
+  return remaining_l === null ? `${Number(weight_kg).toFixed(1)} kg` : `${Number(remaining_l).toFixed(1)} L`;
+}
 
 type Draft = {
   name: string;
@@ -667,6 +673,8 @@ export default function TaproomClient() {
     );
   }
 
+  const measuresLitres = scales.some(({ id, remaining_l }) => id === draft?.scale_id && remaining_l !== null);
+
   function renderKeg(keg: Container) {
     const weighed =
       keg.level_source === "scale" &&
@@ -741,7 +749,7 @@ export default function TaproomClient() {
           <KegGraphic percent={percent} color={color} label={`${percent}%`} />
           <span className={`mb-1 text-sm font-bold ${low ? "text-amber-300" : "text-white/80"}`}>
             {percent}%
-            {keg.level_source === "scale" && <ScaleMark label={t("Level measured by KegScale")} />}
+            {keg.level_source === "scale" && <ScaleMark label={t("Level measured automatically")} />}
           </span>
         </span>
         <span className="relative z-10 mt-2 line-clamp-1 w-full text-sm font-bold leading-tight text-green-300">
@@ -778,7 +786,7 @@ export default function TaproomClient() {
           <GasGraphic percent={percent} low={low} label={`${percent}%`} />
           <span className={`mb-1 text-sm font-bold ${low ? "text-amber-300" : "text-white/80"}`}>
             {percent}%
-            {cylinder.level_source === "scale" && <ScaleMark label={t("Level measured by KegScale")} />}
+            {cylinder.level_source === "scale" && <ScaleMark label={t("Level measured automatically")} />}
           </span>
         </span>
         <span className="relative z-10 mt-2 line-clamp-1 w-full text-sm font-bold leading-tight text-green-300">
@@ -998,9 +1006,10 @@ export default function TaproomClient() {
       {settings && <KegHistory refreshKey={kegs.map((keg) => `${keg.id}:${keg.status}:${keg.batch_id}`).join()} />}
 
       {hasProAccess && <section className="mx-auto mt-10 max-w-2xl rounded-xl border border-sky-400/20 bg-sky-950/20 px-5 py-4 text-center text-sm text-sky-100/80">
-        <p className="font-semibold text-sky-200">{t("Weigh kegs automatically with a KegScale")}</p>
+        <p className="font-semibold text-sky-200">{t("Measure kegs automatically")}</p>
         <p className="mt-1">
-          {t("Put a KegMaster KegScale under a keg or gas cylinder and add its empty weight here. Then choose the scale on the same form, and the level updates every few minutes while Batchlogg Connect is running.")}
+          {t("Put a KegMaster KegScale under a keg or gas cylinder and add its empty weight here. Then choose the scale on the same form, and the level updates every few minutes while Batchlogg Connect is running.")}{" "}
+          {t("A Kegtron Gen 1 flow meter is chosen the same way, and does not need the empty weight.")}
         </p>
       </section>}
 
@@ -1042,7 +1051,7 @@ export default function TaproomClient() {
                 </h2>
                 {!editor.filling && editedContainer?.level_updated_at && (
                   <p className="mt-1 text-xs text-white/50">
-                    {editedContainer.level_source === "scale" ? t("Level measured by KegScale") : t("Level updated by hand")}
+                    {editedContainer.level_source === "scale" ? t("Level measured automatically") : t("Level updated by hand")}
                     {" · "}
                     {new Date(editedContainer.level_updated_at).toLocaleString(locale)}
                   </p>
@@ -1293,7 +1302,7 @@ export default function TaproomClient() {
               )}
 
               {hasProAccess && <label className={`${LABEL} sm:col-span-2`}>
-                {t("Keg scale")}
+                {t(editor.kind === "keg" ? "Keg scale or flow meter" : "Keg scale")}
                 <select
                   value={draft.scale_id}
                   disabled={scales.length === 0}
@@ -1301,18 +1310,18 @@ export default function TaproomClient() {
                   className={`${INPUT} disabled:opacity-40`}
                 >
                   <option value="">{t("No scale")}</option>
-                  {scales.map((scale) => {
+                  {scales.filter((scale) => editor.kind === "keg" || scale.remaining_l === null).map((scale) => {
                     const other = containers.find(
                       ({ id }) => id === scale.container_id && id !== editor.id
                     );
                     return (
                       <option key={scale.id} value={scale.id}>
-                        {`${scale.name} · ${Number(scale.weight_kg).toFixed(1)} kg${other ? ` (${other.name})` : ""}`}
+                        {`${scale.name} · ${scaleAmount(scale)}${other ? ` (${other.name})` : ""}`}
                       </option>
                     );
                   })}
                 </select>
-                {draft.scale_id && !draft.tare_weight_kg && (
+                {draft.scale_id && !draft.tare_weight_kg && !measuresLitres && (
                   <span className="text-[11px] font-normal normal-case tracking-normal text-amber-200">
                     {t("Add the empty weight so Batchlogg can work out how much is left.")}
                   </span>

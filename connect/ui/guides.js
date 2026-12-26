@@ -88,6 +88,47 @@ export const GUIDES = {
       "help": "The device must send gravity. Temperature is optional. Connect keeps at most one reading every 15 minutes from each device."
     },
     {
+      "id": "inkbird",
+      "title": "Inkbird ITC-308 Wi-Fi (experimental)",
+      "connection": "Wi-Fi",
+      "intro": "Connect reads the temperature and the target over your local network. It never changes the temperature or other settings.",
+      "steps": [
+        "Set up the controller in the Smart Life or Tuya Smart app, on the same network as the PC.",
+        "Find the device ID and local key. This takes some technical experience: create a free developer account at iot.tuya.com, make a Cloud Project, link it to your app account and run the wizard in the free tool TinyTuya. It lists both.",
+        "Find the controller’s IP address in your router and reserve it, so it does not change.",
+        "On the Temperature controllers card in Connect, select Add a controller and choose Inkbird ITC-308 Wi-Fi. Enter the IP address, device ID and local key, and select Add.",
+        "Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "No answer? Close other programs that read the controller over the local network. The local key changes when the controller is set up again in the app."
+    },
+    {
+      "id": "brewpiless",
+      "title": "BrewPiLess (experimental)",
+      "connection": "Wi-Fi",
+      "intro": "BrewPiLess sends the temperature, the target and any gravity to the PC over your local network. Connect never changes the temperature.",
+      "steps": [
+        "On the Temperature controllers card in Connect, select Add a controller and choose BrewPiLess. The card shows an address and a format.",
+        "Open the web page of BrewPiLess and go to its logging settings. Choose generic HTTP logging with POST, and paste the address and the format from Connect.",
+        "Set the data type to application/json and the log time period to 900 seconds. If BrewPiLess uses °F, change the C after tempUnit in the format to F. With more than one BrewPiLess, give each its own name in the format.",
+        "Save and wait for the first reading. BrewPiLess then appears under Devices.",
+        "Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "Connect uses the beer temperature, or the fridge temperature when there is no beer sensor. If readings stop, check whether the PC has a new IP address."
+    },
+    {
+      "id": "brewblox",
+      "title": "Brewblox (experimental)",
+      "connection": "Wi-Fi",
+      "intro": "Connect listens to the temperatures that your Brewblox server publishes on the local network. It never changes the temperature.",
+      "steps": [
+        "Connect the PC to the same network as the Brewblox server.",
+        "On the Temperature controllers card in Connect, select Add a controller and choose Brewblox. Enter the IP address of the server and select Find sensors.",
+        "Choose the sensor in the beer. You can also choose the setpoint, which is shown as the target. Then select Add.",
+        "Open the batch in Batchlogg, select Connect a device and choose it there."
+      ],
+      "help": "Connect uses port 1883. If your server uses another port, write it after the address, for example 192.168.1.30:1884."
+    },
+    {
       "id": "kegscale",
       "title": "KegMaster KegScale KS-1",
       "connection": "Bluetooth",
@@ -99,6 +140,18 @@ export const GUIDES = {
         "Open the keg or gas cylinder in the Taproom and choose the scale under Keg scale."
       ],
       "help": "Not showing up? Press the function button on the scale briefly. It then broadcasts every second, which makes it easier to find."
+    },
+    {
+      "id": "kegtron",
+      "title": "Kegtron Gen 1 (experimental)",
+      "connection": "Bluetooth",
+      "intro": "The flow meter updates how many litres are left in a keg in your Taproom. It works with the Kegtron KT-100 and KT-200, and does not need to be paired with Windows.",
+      "steps": [
+        "Set the keg size and the start volume of each tap in the Kegtron app.",
+        "Turn on Bluetooth on the PC and keep it near the Kegtron. It appears under Keg scales in Connect, with one entry for each tap.",
+        "Open the keg in the Taproom and choose the Kegtron under Keg scale or flow meter."
+      ],
+      "help": "Not showing up? A tap must be set up in the Kegtron app before Connect can see it. When you change the keg, reset the volume there too."
     },
     {
       "id": "usb-camera",
@@ -216,6 +269,47 @@ export const GUIDES = {
       "help": "Enheten må sende SG. Temperatur er valgfritt. Connect beholder høyst én måling hvert 15. minutt fra hver enhet."
     },
     {
+      "id": "inkbird",
+      "title": "Inkbird ITC-308 Wi-Fi (eksperimentelt)",
+      "connection": "Wi-Fi",
+      "intro": "Connect leser temperaturen og måltemperaturen over lokalnettverket. Den endrer aldri temperaturen eller andre innstillinger.",
+      "steps": [
+        "Sett opp kontrolleren i appen Smart Life eller Tuya Smart, på samme nettverk som PC-en.",
+        "Finn enhets-ID-en og den lokale nøkkelen. Dette krever litt teknisk erfaring: opprett en gratis utviklerkonto på iot.tuya.com, lag et Cloud Project, koble det til appkontoen din og kjør veiviseren i gratisverktøyet TinyTuya. Den viser begge.",
+        "Finn IP-adressen til kontrolleren i ruteren, og reserver den så den ikke endrer seg.",
+        "Velg Legg til en kontroller på kortet Temperaturkontrollere i Connect, og velg Inkbird ITC-308 Wi-Fi. Skriv inn IP-adressen, enhets-ID-en og den lokale nøkkelen, og velg Legg til.",
+        "Åpne batchen i Batchlogg, velg Koble til en enhet, og velg enheten der."
+      ],
+      "help": "Får du ikke svar? Lukk andre programmer som leser kontrolleren over lokalnettverket. Den lokale nøkkelen endres når kontrolleren settes opp på nytt i appen."
+    },
+    {
+      "id": "brewpiless",
+      "title": "BrewPiLess (eksperimentelt)",
+      "connection": "Wi-Fi",
+      "intro": "BrewPiLess sender temperaturen, måltemperaturen og eventuell SG til PC-en over lokalnettverket. Connect endrer aldri temperaturen.",
+      "steps": [
+        "Velg Legg til en kontroller på kortet Temperaturkontrollere i Connect, og velg BrewPiLess. Kortet viser en adresse og et format.",
+        "Åpne nettsiden til BrewPiLess, og gå til loggeinnstillingene. Velg generisk HTTP-logging med POST, og lim inn adressen og formatet fra Connect.",
+        "Sett datatypen til application/json og loggeintervallet til 900 sekunder. Hvis BrewPiLess bruker °F, endrer du C etter tempUnit i formatet til F. Har du flere BrewPiLess, gir du hver sitt navn i formatet.",
+        "Lagre, og vent på den første målingen. BrewPiLess vises deretter under Enheter.",
+        "Åpne batchen i Batchlogg, velg Koble til en enhet, og velg enheten der."
+      ],
+      "help": "Connect bruker øltemperaturen, eller kjøleskapstemperaturen når det ikke er noen ølsensor. Hvis målingene stopper, bør du sjekke om PC-en har fått en ny IP-adresse."
+    },
+    {
+      "id": "brewblox",
+      "title": "Brewblox (eksperimentelt)",
+      "connection": "Wi-Fi",
+      "intro": "Connect lytter til temperaturene som Brewblox-serveren din sender ut på lokalnettverket. Den endrer aldri temperaturen.",
+      "steps": [
+        "Koble PC-en til det samme nettverket som Brewblox-serveren.",
+        "Velg Legg til en kontroller på kortet Temperaturkontrollere i Connect, og velg Brewblox. Skriv inn IP-adressen til serveren, og velg Finn sensorer.",
+        "Velg sensoren i ølet. Du kan også velge settpunktet, som vises som måltemperatur. Velg deretter Legg til.",
+        "Åpne batchen i Batchlogg, velg Koble til en enhet, og velg enheten der."
+      ],
+      "help": "Connect bruker port 1883. Hvis serveren din bruker en annen port, skriver du den etter adressen, for eksempel 192.168.1.30:1884."
+    },
+    {
       "id": "kegscale",
       "title": "KegMaster KegScale KS-1",
       "connection": "Bluetooth",
@@ -227,6 +321,18 @@ export const GUIDES = {
         "Åpne fatet eller gassflasken i Taproom, og velg vekten under Fatvekt."
       ],
       "help": "Vises den ikke? Trykk kort på funksjonsknappen på vekten. Da sender den hvert sekund og er lettere å finne."
+    },
+    {
+      "id": "kegtron",
+      "title": "Kegtron Gen 1 (eksperimentelt)",
+      "connection": "Bluetooth",
+      "intro": "Strømningsmåleren oppdaterer hvor mange liter som er igjen på et fat i Taproom. Den fungerer med Kegtron KT-100 og KT-200, og trenger ikke å pares med Windows.",
+      "steps": [
+        "Angi fatstørrelsen og startvolumet for hver kran i Kegtron-appen.",
+        "Slå på Bluetooth på PC-en, og ha den i nærheten av Kegtron. Den vises under Fatvekter i Connect, med én oppføring for hver kran.",
+        "Åpne fatet i Taproom, og velg Kegtron under Fatvekt eller strømningsmåler."
+      ],
+      "help": "Vises den ikke? En kran må være satt opp i Kegtron-appen før Connect kan se den. Når du bytter fat, må du også nullstille volumet der."
     },
     {
       "id": "usb-camera",

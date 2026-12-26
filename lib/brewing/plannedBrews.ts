@@ -21,6 +21,8 @@ export type PlannedBrew = {
   kar_id: string | null;
   created_at: string;
   recipe: (Record<string, unknown> & { id: string; name: string | null }) | null;
+  /** Its Brew Day has started and took the ingredients. See lib/inventory/brewDayStock.ts. */
+  stock_taken?: boolean;
 };
 
 export type PlanNeed = {
@@ -60,7 +62,11 @@ export function comparePlans(
 function planRequirements(plan: PlannedBrew): RecipeInventoryRequirement[] {
   if (!plan.recipe) return [];
   const yeasts = readYeasts(plan.recipe);
+  // Only the dry hops of a beer are still in stock after its Brew Day has started.
+  const waiting = (requirement: RecipeInventoryRequirement) =>
+    !plan.stock_taken || (plan.recipe?.type === "Beer" && requirement.selectionKey.startsWith("dryhop:"));
   return (recipeRequirementsFromSavedRecipe(scaleRecipe(plan.recipe, Number(plan.volume_l))) ?? [])
+    .filter(waiting)
     .map((requirement) => {
       if (isYeastSelectionKey(requirement.selectionKey)) {
         return { ...requirement, amount: yeastCount(yeasts, requirement.selectionKey) };

@@ -16,7 +16,9 @@ pub const UPLOAD_INTERVAL_MS: u64 = 5 * 60 * 1000;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScaleSample {
-    pub weight_kg: f64,
+    pub weight_kg: Option<f64>,
+    #[serde(default)]
+    pub remaining_l: Option<f64>,
     pub temperature_c: Option<f64>,
     pub battery_v: Option<f64>,
     pub rssi: Option<i32>,
@@ -44,7 +46,10 @@ pub struct ScaleUpload {
     pub external_id: String,
     pub name: String,
     pub initial_container_id: Option<String>,
-    pub gross_weight_kg: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gross_weight_kg: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remaining_l: Option<f64>,
     pub battery_v: Option<f64>,
     pub recorded_at: String,
 }
@@ -89,8 +94,10 @@ impl ScaleRegistry {
     /// Keeps the latest weight in memory. The list is only written when a new scale appears, since
     /// scales broadcast every 30 seconds and the next broadcast replaces a lost weight.
     pub fn record(&mut self, report: ScaleReport, now_ms: u64) -> Result<(), String> {
+        let round = |value: f64| (value * 1000.0).round() / 1000.0;
         let sample = ScaleSample {
-            weight_kg: (report.weight_kg * 1000.0).round() / 1000.0,
+            weight_kg: report.weight_kg.map(round),
+            remaining_l: report.remaining_l.map(round),
             temperature_c: report.temperature_c,
             battery_v: report.battery_v,
             rssi: report.rssi,
@@ -133,6 +140,7 @@ impl ScaleRegistry {
                     name: scale.name.clone(),
                     initial_container_id: scale.container_id.clone(),
                     gross_weight_kg: scale.latest.weight_kg,
+                    remaining_l: scale.latest.remaining_l,
                     battery_v: scale.latest.battery_v,
                     recorded_at: iso_timestamp(scale.latest.at_ms),
                 })
@@ -238,7 +246,8 @@ mod tests {
         ScaleReport {
             external_id: id.to_string(),
             name: "KegScale 8366".to_string(),
-            weight_kg,
+            weight_kg: Some(weight_kg),
+            remaining_l: None,
             temperature_c: Some(4.0),
             battery_v: Some(3.9),
             rssi: Some(-70),
@@ -266,7 +275,7 @@ mod tests {
         registry
             .record(report("a", 19.0), 1_000 + UPLOAD_INTERVAL_MS)
             .unwrap();
-        assert_eq!(registry.due()[0].gross_weight_kg, 19.0);
+        assert_eq!(registry.due()[0].gross_weight_kg, Some(19.0));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

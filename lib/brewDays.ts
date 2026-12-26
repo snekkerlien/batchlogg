@@ -26,6 +26,34 @@ export function isBrewDayOpen(endsAt: string | null, now = Date.now()) {
   return endsAt === null || Date.parse(endsAt) > now;
 }
 
+type PlannedBrewDate = { recipe_id: string; planned_date: string };
+
+function localDay(time: number) {
+  const date = new Date(time);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Planned brews from today on that the host has not made a Brew Day for yet. Days follow the browser's time zone. */
+export function plansWithoutBrewDay<Plan extends PlannedBrewDate>(
+  plans: Plan[],
+  hosted: { recipe_id: string | null; starts_at: string }[],
+  now = Date.now()
+): Plan[] {
+  const taken = new Set(hosted.map((event) => `${event.recipe_id} ${localDay(Date.parse(event.starts_at))}`));
+  return plans.filter((plan) =>
+    plan.planned_date >= localDay(now) && !taken.has(`${plan.recipe_id} ${plan.planned_date}`));
+}
+
+/** Ten in the morning on the planned day, or the next whole hour when that has passed. */
+export function plannedBrewDayStart(plannedDate: string, now = Date.now()): Date {
+  const start = new Date(`${plannedDate}T10:00:00`);
+  if (start.getTime() > now) return start;
+  const next = new Date(now);
+  next.setHours(next.getHours() + 1, 0, 0, 0);
+  return next;
+}
+
 /** Recipe columns frozen into a Brew Day so every crew member sees the complete, type-specific recipe. */
 export const BREW_DAY_RECIPE_FIELDS = [
   "name",
@@ -100,11 +128,14 @@ export function brewDayBatchFormPath(
   vesselId: string,
   recipeType: unknown,
   recipeId: string,
-  eventId: string
+  eventId: string,
+  { volume, planId }: { volume?: unknown; planId?: string | null } = {}
 ): string | null {
   const route = BATCH_FORM_ROUTES[String(recipeType ?? "").trim().toLowerCase()];
   if (!route) return null;
   const query = new URLSearchParams({ recipe: recipeId, brew_day: eventId });
+  if (Number(volume) > 0) query.set("volume", String(volume));
+  if (planId) query.set("plan", planId);
   return `/kar/${encodeURIComponent(vesselId)}/new/${route}?${query.toString()}`;
 }
 
